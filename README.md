@@ -108,6 +108,7 @@ user_data\
 ├── config.json
 └── history.json
 ```
+
 ## 使用说明
 
 启动后选择源语言、目标语言和翻译引擎，在输入框中输入文本，然后按 `Enter` 或点击“翻译”。
@@ -165,6 +166,8 @@ https://example.com/v1/chat/completions
 
 项目提供 `build.bat`，用于通过 PyInstaller 打包 Windows 可执行程序。
 
+打包可使用 Python 3.8 或更高版本，但不要使用 Python 3.10.0；该版本不受 PyInstaller 支持。源码运行不受此限制。
+
 ```bat
 build.bat
 ```
@@ -219,7 +222,7 @@ River Translate\
 │   └── images\              # README 演示图片
 ├── src\
 │   ├── config.py            # 默认配置、配置读写、历史管理
-│   ├── translator.py        # 翻译引擎实现
+│   ├── translator.py        # 自动语言解析和翻译引擎实现
 │   └── main.py              # tkinter 界面和交互逻辑
 ├── user_data\               # 本地运行数据，首次运行自动生成
 ├── build.bat                # PyInstaller 打包脚本
@@ -259,12 +262,6 @@ River Translate\
 <summary>百度、DeepL、自定义 AI 为什么不能直接用</summary>
 
 这些服务需要对应平台的账号、API Key 或接口地址。请在设置窗口中填写并保存后再使用。
-</details>
-
-<details>
-<summary>重新打包后配置和历史为什么没了</summary>
-
-`build.bat` 会在打包前删除整个 `dist\`。如果你运行的是打包后的程序，配置和历史位于 `dist\River Translate\user_data\`，因此会一起被删除。源码运行生成的根目录 `user_data\` 不受影响。
 </details>
 
 <details>

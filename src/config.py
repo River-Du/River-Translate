@@ -1,10 +1,15 @@
+# Copyright (c) 2026 RiverDu
+# SPDX-License-Identifier: MIT
+
 """
 配置管理与翻译历史管理
 """
 
 import copy
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 if getattr(sys, "frozen", False):
@@ -129,6 +134,34 @@ def config_int_requirement(field):
     return f"{min_value} ~ {max_value} 的整数"
 
 
+def _write_json(path, data):
+    """先写同目录临时文件再原子替换，避免写入中断破坏原文件。"""
+    temporary_path = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=str(path.parent),
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            json.dump(data, temporary_file, ensure_ascii=False, indent=2)
+        os.replace(temporary_path, path)
+        temporary_path = None
+        return True
+    except (OSError, TypeError, UnicodeError, ValueError):
+        return False
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink()
+            except OSError:
+                pass
+
+
 DEFAULT_CONFIG = {
     "current_engine": "google",
     "source_lang": "auto",
@@ -143,7 +176,12 @@ DEFAULT_CONFIG = {
     "engines": {
         "google": {"api_key": "", "current_api": "free", "max_chars": DEFAULT_MAX_CHARS},
         "baidu": {"app_id": "", "secret_key": "", "max_chars": DEFAULT_MAX_CHARS},
-        "deepl": {"api_key_free": "", "api_key_pro": "", "current_api": "free", "max_chars": DEFAULT_MAX_CHARS},
+        "deepl": {
+            "api_key_free": "",
+            "api_key_pro": "",
+            "current_api": "free",
+            "max_chars": DEFAULT_MAX_CHARS,
+        },
         "ai1": {
             "name": "自定义AI1",
             "api_key": "",
@@ -175,20 +213,14 @@ class ConfigManager:
 
     def load(self):
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
+            with open(self.path, "r", encoding="utf-8-sig") as f:
                 data = json.load(f)
             return self._merge_defaults(data)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return self._copy_default()
 
     def save(self, config):
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.path, "w", encoding="utf-8") as f:
-                json.dump(config, f, ensure_ascii=False, indent=2)
-            return True
-        except OSError:
-            return False
+        return _write_json(self.path, config)
 
     # ------- private -------
 
@@ -264,7 +296,9 @@ class ConfigManager:
                     engine_config[field] = coerce_config_int("max_chars", value)
                 elif field == "current_api":
                     modes = ENGINE_API_MODES.get(engine, ())
-                    engine_config[field] = value if isinstance(value, str) and value in modes else default
+                    engine_config[field] = (
+                        value if isinstance(value, str) and value in modes else default
+                    )
                 elif isinstance(default, str) and not isinstance(value, str):
                     engine_config[field] = default
 
@@ -285,9 +319,9 @@ class HistoryManager:
 
     def get_all(self):
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
+            with open(self.path, "r", encoding="utf-8-sig") as f:
                 data = json.load(f)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return []
         if not isinstance(data, list):
             return []
@@ -299,27 +333,22 @@ class HistoryManager:
 
     def add(self, entry):
         if not isinstance(entry, dict):
-            return
+            return False
         history = self.get_all()
         normalized = self._normalize_entry(entry)
         dedupe_key = self._dedupe_key(normalized)
         history = [item for item in history if self._dedupe_key(item) != dedupe_key]
         history.insert(0, normalized)
         history = history[: self.max_items]
-        self._save(history)
+        return self._save(history)
 
     def clear(self):
-        self._save([])
+        return self._save([])
 
     # ------- private -------
 
     def _save(self, history):
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.path, "w", encoding="utf-8") as f:
-                json.dump(history, f, ensure_ascii=False, indent=2)
-        except OSError:
-            pass
+        return _write_json(self.path, history)
 
     @staticmethod
     def _normalize_entry(entry):

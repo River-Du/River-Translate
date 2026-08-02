@@ -8,16 +8,14 @@ python src/main.py
 
 Python 3.8+ required. No install step — run directly from repo root. `run.bat` uses `pythonw` (no console window).
 
-No tests, linter, type checker, or CI exist in this repo. Changes are verified by running the app manually.
-
 ## Architecture
 
-Three source files in `src/`, zero external dependencies (Python stdlib only):
+Three source files in `src/`, zero runtime dependencies (Python stdlib only):
 
 ```
 src/
 ├── config.py      — ConfigManager + HistoryManager + all defaults/constants
-├── translator.py  — BaseTranslator ABC + 5 engine implementations + create_translator()
+├── translator.py  — language helpers + BaseTranslator + 5 engines + create_translator()
 └── main.py        — tkinter UI: TranslatorApp, SettingsDialog, HistoryDialog
 user_data/         — config.json and history.json (auto-generated at runtime, gitignored)
 ```
@@ -63,3 +61,4 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - `ConfigManager.load()` normalizes `current_engine`, `source_lang`, and `target_lang` to valid values; history restore still uses local UI fallbacks for old records.
 - `_unique_engine_name` deduplicates AI display names against built-in engine names, appending a numeric suffix if needed.
 - `build.bat` deletes the entire `dist/` before each build — any `user_data/` inside it (from a previous packaged run) is lost.
+- PyInstaller does not support Python 3.10.0. Source execution still supports it, but `build.bat` rejects it and accepts other Python 3.8+ versions.

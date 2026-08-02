@@ -1,16 +1,21 @@
+# Copyright (c) 2026 RiverDu
+# SPDX-License-Identifier: MIT
+
 """
 翻译引擎层 - 内置 DeepL / 百度 / 谷歌 / 自定义AI1 / 自定义AI2 五种引擎
 零外部依赖：仅使用 Python 标准库
 """
 
+from abc import ABC, abstractmethod
 import hashlib
 import html
+import http.client
 import json
 import random
-import urllib.request
-import urllib.parse
+import unicodedata
 import urllib.error
-from abc import ABC, abstractmethod
+import urllib.parse
+import urllib.request
 
 from config import DEFAULT_REQUEST_TIMEOUT_SECONDS, LANGUAGES
 
@@ -37,6 +42,23 @@ LANG_GOOGLE = {
     "fr": "fr", "de": "de", "ru": "ru", "es": "es",
 }
 
+CJK_CHARACTER_NAME_PREFIXES = (
+    "CJK UNIFIED IDEOGRAPH-",
+    "CJK COMPATIBILITY IDEOGRAPH-",
+)
+
+CJK_CODEPOINT_RANGES = (
+    (0x3400, 0x4DBF),
+    (0x4E00, 0x9FFF),
+    (0xF900, 0xFAFF),
+    (0x20000, 0x2A6DF),
+    (0x2A700, 0x2B73F),
+    (0x2B740, 0x2B81F),
+    (0x2B820, 0x2CEAF),
+    (0x2CEB0, 0x2EBEF),
+    (0x30000, 0x3134F),
+)
+
 DEFAULT_ENGINE_NAMES = {
     "google": "谷歌翻译",
     "baidu": "百度翻译",
@@ -49,6 +71,33 @@ ENGINE_NAMES = dict(DEFAULT_ENGINE_NAMES)
 BAIDU_AUTH_ERROR_CODES = ("52003", "58000", "58002", "90107")
 BAIDU_NETWORK_ERROR_CODES = ("52001", "52002")
 BAIDU_QUOTA_ERROR_CODES = ("54003", "54004", "54005")
+
+
+def resolve_target_language(target_language: str, text: str) -> str:
+    """将“自动中英”解析为引擎可接受的具体目标语言。"""
+    if target_language != "auto":
+        return target_language
+    return "en" if first_effective_character_is_chinese(text) else "zh"
+
+
+def first_effective_character_is_chinese(text: str) -> bool:
+    """判断文本的首个字母类字符是否为汉字。"""
+    for character in text:
+        if is_chinese_character(character):
+            return True
+        if unicodedata.category(character).startswith("L"):
+            return False
+    return False
+
+
+def is_chinese_character(character: str) -> bool:
+    """判断单个字符是否为 CJK 汉字，并兼容旧版 Python 的 Unicode 数据库。"""
+    if len(character) != 1:
+        return False
+    codepoint = ord(character)
+    return any(
+        start <= codepoint <= end for start, end in CJK_CODEPOINT_RANGES
+    ) or unicodedata.name(character, "").startswith(CJK_CHARACTER_NAME_PREFIXES)
 
 
 # ============================================================
@@ -74,6 +123,22 @@ class ParseError(TranslationError):
     pass
 
 
+def _validate_language_pair(source_language, target_language):
+    if not isinstance(source_language, str) or source_language not in LANGUAGES:
+        raise TranslationError(f"不支持的源语言: {source_language}")
+    if target_language == "auto":
+        raise TranslationError("目标语言必须解析为具体语言")
+    if not isinstance(target_language, str) or target_language not in LANGUAGES:
+        raise TranslationError(f"不支持的目标语言: {target_language}")
+
+
+def _map_language(mapping, language, role):
+    try:
+        return mapping[language]
+    except (KeyError, TypeError):
+        raise TranslationError(f"{role}语言尚未被当前引擎支持: {language}") from None
+
+
 # ============================================================
 #  基础翻译器
 # ============================================================
@@ -87,42 +152,59 @@ class BaseTranslator(ABC):
     def _request(self, url, data=None, headers=None, method="POST"):
         headers = headers or {}
 
-        if method.upper() == "GET" and data is not None:
-            query = urllib.parse.urlencode(data) if isinstance(data, dict) else str(data)
-            sep = "&" if "?" in url else "?"
-            url = url + sep + query
-            body = None
-        elif isinstance(data, dict):
-            body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-        elif isinstance(data, bytes):
-            body = data
-        else:
-            body = None
-
-        req = urllib.request.Request(url, data=body, headers=headers, method=method)
-
         try:
-            with urllib.request.urlopen(req, timeout=getattr(self, "timeout", self.TIMEOUT)) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+            if method.upper() == "GET" and data is not None:
+                query = (
+                    urllib.parse.urlencode(data)
+                    if isinstance(data, dict)
+                    else str(data)
+                )
+                separator = "&" if "?" in url else "?"
+                url = url + separator + query
+                body = None
+            elif isinstance(data, dict):
+                body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            elif isinstance(data, bytes):
+                body = data
+            else:
+                body = None
+
+            request = urllib.request.Request(
+                url,
+                data=body,
+                headers=headers,
+                method=method,
+            )
+            timeout = getattr(self, "timeout", self.TIMEOUT)
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8-sig"))
         except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="replace")
+            try:
+                err_body = e.read().decode("utf-8-sig", errors="replace")
+            except (OSError, http.client.HTTPException, ValueError):
+                err_body = ""
             self._handle_http_error(e.code, err_body)
         except urllib.error.URLError as e:
-            reason = str(getattr(e, "reason", "")).lower()
-            if "timed out" in reason or "timeout" in reason:
-                raise NetworkError("请求超时")
-            raise NetworkError("网络连接失败，请检查网络")
-        except UnicodeDecodeError:
-            raise ParseError("响应编码异常，无法解析")
-        except json.JSONDecodeError:
-            raise ParseError("响应格式异常，无法解析")
-        except TranslationError:
-            raise
-        except Exception as e:
-            msg = str(e).lower()
-            if "timed out" in msg or "timeout" in msg:
-                raise NetworkError("请求超时")
-            raise TranslationError(str(e))
+            reason = getattr(e, "reason", "")
+            reason_text = str(reason).lower()
+            is_timeout = (
+                isinstance(reason, TimeoutError)
+                or "timed out" in reason_text
+                or "timeout" in reason_text
+            )
+            if is_timeout:
+                raise NetworkError("请求超时") from e
+            raise NetworkError("网络连接失败，请检查网络") from e
+        except TimeoutError as e:
+            raise NetworkError("请求超时") from e
+        except (http.client.HTTPException, OSError) as e:
+            raise NetworkError("网络连接失败，请检查网络") from e
+        except UnicodeDecodeError as e:
+            raise ParseError("响应编码异常，无法解析") from e
+        except json.JSONDecodeError as e:
+            raise ParseError("响应格式异常，无法解析") from e
+        except (TypeError, UnicodeError, ValueError) as e:
+            raise TranslationError("请求地址或参数格式异常") from e
 
     def _handle_http_error(self, code, body):
         msg = self._extract_error_message(body)
@@ -171,31 +253,36 @@ class DeepLTranslator(BaseTranslator):
     def translate(self, text, source_lang, target_lang):
         if not self.api_key:
             raise AuthError("请先配置 DeepL API 密钥")
+        _validate_language_pair(source_lang, target_lang)
 
         host = "api-free.deepl.com" if self.current_api == "free" else "api.deepl.com"
         url = f"https://{host}/v2/translate"
 
-        params = {"text": text, "target_lang": LANG_DEEPL_TARGET.get(target_lang, target_lang.upper())}
-        src = LANG_DEEPL.get(source_lang)
+        params = {
+            "text": [text],
+            "target_lang": _map_language(LANG_DEEPL_TARGET, target_lang, "目标"),
+        }
+        src = _map_language(LANG_DEEPL, source_lang, "源")
         if src:
             params["source_lang"] = src
 
-        body = urllib.parse.urlencode(params).encode("utf-8")
         headers = {
             "Authorization": f"DeepL-Auth-Key {self.api_key}",
-            "Content-Type": "application/x-www-form-urlencoded",
+            "Content-Type": "application/json",
         }
 
-        result = self._request(url, body, headers)
+        result = self._request(url, params, headers)
+        if not isinstance(result, dict):
+            raise ParseError("DeepL API 响应格式异常")
         translations = result.get("translations", [])
-        if not translations:
+        if not isinstance(translations, list) or not translations:
             raise ParseError("未获得翻译结果")
 
         try:
             translated = translations[0]["text"]
         except (KeyError, TypeError):
             raise ParseError("DeepL API 响应格式异常")
-        if not isinstance(translated, str):
+        if not isinstance(translated, str) or not translated.strip():
             raise ParseError("DeepL API 响应格式异常")
 
         return html.unescape(translated)
@@ -212,12 +299,13 @@ class BaiduTranslator(BaseTranslator):
     def translate(self, text, source_lang, target_lang):
         if not self.app_id or not self.secret_key:
             raise AuthError("请先配置百度翻译 AppID 和 SecretKey")
+        _validate_language_pair(source_lang, target_lang)
 
         url = "https://fanyi-api.baidu.com/api/trans/vip/translate"
 
         salt = str(random.randint(32768, 65536))
-        src = LANG_BAIDU.get(source_lang, source_lang)
-        tgt = LANG_BAIDU.get(target_lang, target_lang)
+        src = _map_language(LANG_BAIDU, source_lang, "源")
+        tgt = _map_language(LANG_BAIDU, target_lang, "目标")
 
         sign_raw = self.app_id + text + salt + self.secret_key
         sign = hashlib.md5(sign_raw.encode("utf-8")).hexdigest()
@@ -231,6 +319,8 @@ class BaiduTranslator(BaseTranslator):
         headers = {"Content-Type": "application/x-www-form-urlencoded"}
 
         result = self._request(url, body, headers)
+        if not isinstance(result, dict):
+            raise ParseError("百度翻译响应格式异常")
 
         if "error_code" in result:
             code = str(result.get("error_code", ""))
@@ -281,6 +371,7 @@ class OpenAITranslator(BaseTranslator):
             raise AuthError("请先配置 Base URL")
         if not self.model:
             raise AuthError("请先配置 Model")
+        _validate_language_pair(source_lang, target_lang)
 
         url = self._chat_completions_url()
 
@@ -347,8 +438,9 @@ class GoogleTranslator(BaseTranslator):
             self.current_api = "free"
 
     def translate(self, text, source_lang, target_lang):
-        src = LANG_GOOGLE.get(source_lang, source_lang)
-        tgt = LANG_GOOGLE.get(target_lang, target_lang)
+        _validate_language_pair(source_lang, target_lang)
+        src = _map_language(LANG_GOOGLE, source_lang, "源")
+        tgt = _map_language(LANG_GOOGLE, target_lang, "目标")
 
         if self.current_api == "cloud":
             return self._translate_cloud(text, src, tgt)
@@ -408,7 +500,7 @@ class GoogleTranslator(BaseTranslator):
                 raise ParseError("未获得翻译结果")
             t = translations[0]
             translated = t["translatedText"]
-            if not isinstance(translated, str):
+            if not isinstance(translated, str) or not translated.strip():
                 raise ParseError("Google Cloud API 响应格式异常，请检查 API Key")
             return html.unescape(translated)
         except (KeyError, IndexError, TypeError):

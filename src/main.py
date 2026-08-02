@@ -1,21 +1,24 @@
+# Copyright (c) 2026 RiverDu
+# SPDX-License-Identifier: MIT
+
 """
 River Translate - 主界面 (tkinter)
 零外部依赖，启动即用
 """
 
+import copy
+import ctypes
 import sys
+import threading
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
+import tkinter as tk
+from tkinter import ttk
+
 _src_dir = str(Path(__file__).resolve().parent)
 if _src_dir not in sys.path:
     sys.path.insert(0, _src_dir)
-
-import copy
-import ctypes
-import threading
-import unicodedata
-from datetime import datetime
-import tkinter as tk
-from tkinter import ttk
 
 from config import (
     APP_ICON_PATH,
@@ -37,11 +40,12 @@ from translator import (
     DEFAULT_ENGINE_NAMES,
     AuthError,
     create_translator,
+    resolve_target_language,
 )
 
 # ---- 字体配置 ----
 APP_DISPLAY_NAME = "River Translate"
-APP_VERSION = "V1.3"
+APP_VERSION = "V1.4"
 APP_USER_MODEL_ID = "River.Translate.App"
 
 FONT = ("Microsoft YaHei UI", 11)
@@ -74,7 +78,7 @@ HELP_TEXT = (
     "Escape：清空输入输出；翻译中按Escape终止\n\n"
     "【语言】\n"
     "源语言可设为「自动检测」。\n"
-    "目标语言可设为「自动中英」：根据输入首个字符自动选择中文或英语。\n"
+    "目标语言可设为「自动中英」：根据输入首个有效文字字符自动选择中文或英语。\n"
     "当指定源语言和目标语言时，可交换两者。\n\n"
     "【翻译引擎】\n"
     "「谷歌翻译」: 免费接口无需配置，开箱即用。\n"
@@ -94,15 +98,27 @@ HELP_TEXT = (
     "配置和历史保存在user_data目录，可能包含API_Key，请勿分享。\n"
 )
 
+
+@dataclass(frozen=True)
+class TranslationRequest:
+    request_id: int
+    engine: str
+    config: dict
+    text: str
+    source_language: str
+    target_language: str
+    display_target_language: str
+
+
 # ---- Windows 应用标识与 DPI 感知 ----
 if sys.platform == "win32":
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
-    except Exception:
+    except (AttributeError, OSError):
         pass
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    except Exception:
+    except (AttributeError, OSError):
         pass
 
 
@@ -129,7 +145,9 @@ class TranslatorApp:
         # 配置 & 历史
         self.config_mgr = ConfigManager()
         self.config = self.config_mgr.load()
-        self.history_mgr = HistoryManager(max_items=self.config.get("history_max_items", DEFAULT_HISTORY_MAX_ITEMS))
+        self.history_mgr = HistoryManager(
+            max_items=self.config.get("history_max_items", DEFAULT_HISTORY_MAX_ITEMS)
+        )
         self.clipboard_poll_ms = self.config.get("clipboard_poll_ms", DEFAULT_CLIPBOARD_POLL_MS)
         self._get_clipboard_sequence_number = self._init_clipboard_sequence_api()
 
@@ -199,7 +217,9 @@ class TranslatorApp:
         opt_right = ttk.Frame(opt_frame)
         opt_right.pack(side=tk.LEFT, padx=(34, 0), anchor=tk.N)
 
-        self.clipboard_translate_var = tk.BooleanVar(value=self.config.get("clipboard_translate", False))
+        self.clipboard_translate_var = tk.BooleanVar(
+            value=self.config.get("clipboard_translate", False)
+        )
         ttk.Checkbutton(opt_left, text="剪贴板翻译",
                         variable=self.clipboard_translate_var,
                         command=self._on_clipboard_translate_toggle).pack(anchor=tk.W)
@@ -225,9 +245,12 @@ class TranslatorApp:
 
         ttk.Label(lang_frame, text="源语言:", font=FONT).pack(side=tk.LEFT)
 
-        self.src_var = tk.StringVar(value=self._source_code_to_display(self.config.get("source_lang", "auto")))
+        self.src_var = tk.StringVar(
+            value=self._source_code_to_display(self.config.get("source_lang", "auto"))
+        )
         self.src_combo = ttk.Combobox(lang_frame, textvariable=self.src_var,
-                                      values=list(SOURCE_LANGUAGE_DISPLAY.values()), state="readonly",
+                                      values=list(SOURCE_LANGUAGE_DISPLAY.values()),
+                                      state="readonly",
                                       width=7, font=FONT)
         self.src_combo.pack(side=tk.LEFT, padx=(4, 8))
         self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
@@ -255,7 +278,10 @@ class TranslatorApp:
 
         ttk.Label(engine_frame, text="翻译引擎:", font=FONT).pack(side=tk.LEFT)
 
-        eng_display = ENGINE_NAMES.get(self.config["current_engine"], ENGINE_NAMES[DEFAULT_CONFIG["current_engine"]])
+        eng_display = ENGINE_NAMES.get(
+            self.config["current_engine"],
+            ENGINE_NAMES[DEFAULT_CONFIG["current_engine"]],
+        )
         self.engine_var = tk.StringVar(value=eng_display)
         self.engine_combo = ttk.Combobox(engine_frame, textvariable=self.engine_var,
                                          values=list(ENGINE_NAMES.values()),
@@ -263,7 +289,9 @@ class TranslatorApp:
         self.engine_combo.pack(side=tk.LEFT, padx=(4, 8))
         self.engine_combo.bind("<<ComboboxSelected>>", self._on_engine_select)
 
-        self.settings_btn = ttk.Button(engine_frame, text="⚙ 设置", width=9, command=self._open_settings)
+        self.settings_btn = ttk.Button(
+            engine_frame, text="⚙ 设置", width=9, command=self._open_settings
+        )
         self.settings_btn.pack(side=tk.LEFT, padx=2)
 
         self.help_window = None
@@ -323,7 +351,9 @@ class TranslatorApp:
         self.clear_btn = ttk.Button(out_header, text="❌ 清空", width=9, command=self._do_clear)
         self.clear_btn.pack(side=tk.RIGHT, padx=2)
 
-        self.history_btn = ttk.Button(out_header, text="📜 历史", width=9, command=self._open_history)
+        self.history_btn = ttk.Button(
+            out_header, text="📜 历史", width=9, command=self._open_history
+        )
         self.history_btn.pack(side=tk.RIGHT, padx=2)
 
         # ---- 输出框 ----
@@ -409,7 +439,15 @@ class TranslatorApp:
         if self._skip_next_auto_translate:
             self._skip_next_auto_translate = False
             return
-        if self.auto_translate_var.get() and text.strip():
+        normalized_text = text.strip()
+        if not normalized_text:
+            if self._translating:
+                self._pending_translate_after_current = False
+            return
+        if self._translating and normalized_text == self._active_text:
+            self._pending_translate_after_current = False
+            return
+        if self.auto_translate_var.get():
             self._auto_translate_job = self.root.after(1000, self._run_auto_translate)
 
     def _run_auto_translate(self):
@@ -476,7 +514,7 @@ class TranslatorApp:
                         text = self._get_clipboard_text()
                         if text is not None:
                             self._translate_clipboard_text(text)
-        except Exception:
+        except tk.TclError:
             pass
 
         self.root.after(self.clipboard_poll_ms, self._poll_clipboard)
@@ -521,14 +559,20 @@ class TranslatorApp:
         self.input_text.insert("1.0", text)
         self._on_input_change()
         if self._translating:
-            self._pending_translate_after_current = True
+            self._pending_translate_after_current = (
+                text.strip() != self._active_text
+            )
         else:
             self._do_translate()
 
     def _get_max_chars(self):
         code = self._get_engine_code()
         try:
-            value = int(self.config.get("engines", {}).get(code, {}).get("max_chars", DEFAULT_MAX_CHARS))
+            value = int(
+                self.config.get("engines", {})
+                .get(code, {})
+                .get("max_chars", DEFAULT_MAX_CHARS)
+            )
         except (ValueError, TypeError):
             return DEFAULT_MAX_CHARS
         return coerce_config_int("max_chars", value)
@@ -569,8 +613,9 @@ class TranslatorApp:
     def _do_translate(self):
         if self._translating:
             text = self.input_text.get("1.0", "end-1c").strip()
-            if text and text != self._active_text:
-                self._pending_translate_after_current = True
+            self._pending_translate_after_current = bool(
+                text and text != self._active_text
+            )
             return
         self._cancel_auto_translate()
 
@@ -589,7 +634,7 @@ class TranslatorApp:
         engine = self._get_engine_code()
         src_code = self._source_display_to_code(self.src_var.get())
         tgt_code = self._target_display_to_code(self.tgt_var.get())
-        request_tgt_code = self._resolve_target_lang_for_request(tgt_code, text)
+        request_tgt_code = resolve_target_language(tgt_code, text)
 
         # 深拷贝当前请求配置，避免子线程与设置弹窗竞态
         engine_cfg = copy.deepcopy(self.config.get("engines", {}).get(engine, {}))
@@ -607,59 +652,54 @@ class TranslatorApp:
         self._set_translating(True)
         self._set_output_message("翻译中...")
 
-        t = threading.Thread(target=self._translate_worker,
-                             args=(engine, request_config, text, src_code, request_tgt_code, tgt_code, request_id),
-                             daemon=True)
+        request = TranslationRequest(
+            request_id=request_id,
+            engine=engine,
+            config=request_config,
+            text=text,
+            source_language=src_code,
+            target_language=request_tgt_code,
+            display_target_language=tgt_code,
+        )
+        t = threading.Thread(
+            target=self._translate_worker,
+            args=(request,),
+            daemon=True,
+        )
         t.start()
 
-    def _translate_worker(self, engine, request_config, text, src_code, request_tgt_code, display_tgt_code, request_id):
+    def _translate_worker(self, request):
         try:
-            translator = create_translator(engine, request_config)
-            result = translator.translate(text, src_code, request_tgt_code)
+            translator = create_translator(request.engine, request.config)
+            result = translator.translate(
+                request.text,
+                request.source_language,
+                request.target_language,
+            )
 
             self._schedule_on_main(
                 self._on_translate_ok,
                 result,
-                engine,
-                src_code,
-                display_tgt_code,
-                text,
-                request_id,
+                request.engine,
+                request.source_language,
+                request.display_target_language,
+                request.text,
+                request.request_id,
             )
         except AuthError as e:
-            self._schedule_on_main(self._on_auth_error, str(e), text, request_id)
+            self._schedule_on_main(
+                self._on_auth_error,
+                str(e),
+                request.text,
+                request.request_id,
+            )
         except Exception as e:
-            self._schedule_on_main(self._on_translate_fail, str(e), text, request_id)
-
-    def _resolve_target_lang_for_request(self, target_lang, text):
-        if target_lang != "auto":
-            return target_lang
-        return "en" if self._first_effective_char_is_chinese(text) else "zh"
-
-    def _first_effective_char_is_chinese(self, text):
-        for ch in text:
-            if not self._is_effective_lang_char(ch):
-                continue
-            return self._is_chinese_char(ch)
-        return False
-
-    def _is_effective_lang_char(self, ch):
-        category = unicodedata.category(ch)
-        return category[0] == "L"
-
-    def _is_chinese_char(self, ch):
-        codepoint = ord(ch)
-        return (
-            0x3400 <= codepoint <= 0x4DBF
-            or 0x4E00 <= codepoint <= 0x9FFF
-            or 0xF900 <= codepoint <= 0xFAFF
-            or 0x20000 <= codepoint <= 0x2A6DF
-            or 0x2A700 <= codepoint <= 0x2B73F
-            or 0x2B740 <= codepoint <= 0x2B81F
-            or 0x2B820 <= codepoint <= 0x2CEAF
-            or 0x2CEB0 <= codepoint <= 0x2EBEF
-            or 0x30000 <= codepoint <= 0x3134F
-        )
+            self._schedule_on_main(
+                self._on_translate_fail,
+                str(e),
+                request.text,
+                request.request_id,
+            )
 
     def _schedule_on_main(self, callback, *args):
         if self._closed:
@@ -670,14 +710,7 @@ class TranslatorApp:
             pass
 
     def _on_translate_ok(self, result, engine, src_code, tgt_code, submitted_text, request_id):
-        if self._is_stale_translation(submitted_text, request_id):
-            if (
-                request_id == self._translation_id
-                and not self._pending_translate_after_current
-                and not self._auto_translate_job
-            ):
-                self._set_output_message("输入内容已更改，已忽略本次翻译结果")
-            self._finish_translation(request_id)
+        if self._discard_stale_translation(submitted_text, request_id):
             return
 
         self._replace_output(result)
@@ -700,18 +733,28 @@ class TranslatorApp:
         self._finish_translation(request_id)
 
     def _on_auth_error(self, msg, submitted_text, request_id):
-        if self._is_stale_translation(submitted_text, request_id):
-            self._finish_translation(request_id)
+        if self._discard_stale_translation(submitted_text, request_id):
             return
         self._set_output_message(msg or "请先配置 API 密钥", error=True)
         self._finish_translation(request_id)
 
     def _on_translate_fail(self, msg, submitted_text, request_id):
-        if self._is_stale_translation(submitted_text, request_id):
-            self._finish_translation(request_id)
+        if self._discard_stale_translation(submitted_text, request_id):
             return
         self._set_output_message(f"错误: {msg}", error=True)
         self._finish_translation(request_id)
+
+    def _discard_stale_translation(self, submitted_text, request_id):
+        if not self._is_stale_translation(submitted_text, request_id):
+            return False
+        if (
+            request_id == self._translation_id
+            and not self._pending_translate_after_current
+            and self._auto_translate_job is None
+        ):
+            self._set_output_message("输入内容已更改，已忽略本次翻译结果")
+        self._finish_translation(request_id)
+        return True
 
     def _is_stale_translation(self, submitted_text, request_id):
         if request_id != self._translation_id:
@@ -779,7 +822,10 @@ class TranslatorApp:
             return
         src = self.src_var.get()
         tgt = self.tgt_var.get()
-        if self._source_display_to_code(src) == "auto" or self._target_display_to_code(tgt) == "auto":
+        if (
+            self._source_display_to_code(src) == "auto"
+            or self._target_display_to_code(tgt) == "auto"
+        ):
             return
 
         self.src_var.set(tgt)
@@ -900,7 +946,9 @@ class TranslatorApp:
         self.config = new_config
         self._sync_ai_names()
         self.clipboard_poll_ms = self.config.get("clipboard_poll_ms", DEFAULT_CLIPBOARD_POLL_MS)
-        self.history_mgr.max_items = self.config.get("history_max_items", DEFAULT_HISTORY_MAX_ITEMS)
+        self.history_mgr.max_items = self.config.get(
+            "history_max_items", DEFAULT_HISTORY_MAX_ITEMS
+        )
 
         self.src_var.set(self._source_code_to_display(self.config.get("source_lang", "auto")))
         self.tgt_var.set(
@@ -916,7 +964,12 @@ class TranslatorApp:
 
         self.engine_combo.configure(values=list(ENGINE_NAMES.values()))
         current_code = self.config.get("current_engine", DEFAULT_CONFIG["current_engine"])
-        self.engine_var.set(ENGINE_NAMES.get(current_code, ENGINE_NAMES[DEFAULT_CONFIG["current_engine"]]))
+        self.engine_var.set(
+            ENGINE_NAMES.get(
+                current_code,
+                ENGINE_NAMES[DEFAULT_CONFIG["current_engine"]],
+            )
+        )
         self._refresh_swap_button_state()
         self._on_input_change()
 
@@ -1023,7 +1076,9 @@ class SettingsDialog:
         self.config = copy.deepcopy(config)
         self.config_mgr = config_mgr
         self.callback = callback
-        self.initial_tab = initial_tab if initial_tab in self.TABS else DEFAULT_CONFIG["current_engine"]
+        self.initial_tab = (
+            initial_tab if initial_tab in self.TABS else DEFAULT_CONFIG["current_engine"]
+        )
         self.general_entries = {}
         self.entries = {}
         self.api_types = {}
@@ -1133,7 +1188,9 @@ class SettingsDialog:
             )
 
         elif code == "baidu":
-            self.entries[(code, "app_id")] = self._make_stacked_entry(f, "AppID:", cfg.get("app_id", ""))
+            self.entries[(code, "app_id")] = self._make_stacked_entry(
+                f, "AppID:", cfg.get("app_id", "")
+            )
             self.entries[(code, "secret_key")] = self._make_stacked_entry(
                 f, "SecretKey:", cfg.get("secret_key", ""), show="*"
             )
@@ -1250,7 +1307,9 @@ class SettingsDialog:
                 self.config["engines"][code][field] = entry.get().strip()
 
         if code in self.api_types:
-            self.config["engines"][code]["current_api"] = self._api_mode(code, self.api_types[code].get())
+            self.config["engines"][code]["current_api"] = self._api_mode(
+                code, self.api_types[code].get()
+            )
 
         if code in self.max_entries:
             max_chars = self._read_config_int(self.max_entries[code], "max_chars", "最大字数", code)
@@ -1264,11 +1323,15 @@ class SettingsDialog:
 
     def _apply_ai_defaults(self, code):
         defaults = DEFAULT_CONFIG["engines"][code]
-        self.config["engines"][code]["name"] = self.config["engines"][code]["name"] or defaults["name"]
+        self.config["engines"][code]["name"] = (
+            self.config["engines"][code]["name"] or defaults["name"]
+        )
         self.config["engines"][code]["base_url"] = (
             self.config["engines"][code]["base_url"] or defaults["base_url"]
         )
-        self.config["engines"][code]["model"] = self.config["engines"][code]["model"] or defaults["model"]
+        self.config["engines"][code]["model"] = (
+            self.config["engines"][code]["model"] or defaults["model"]
+        )
 
     def _save(self):
         if not self._collect_values():
@@ -1479,7 +1542,9 @@ class HistoryDialog:
     def _clear(self):
         if not self.history:
             return
-        self.history_mgr.clear()
+        if not self.history_mgr.clear():
+            self.status_label.configure(text="清空失败，请检查数据目录写入权限", foreground="red")
+            return
         self.history = []
         self.tree.delete(*self.tree.get_children())
         self._refresh_state()

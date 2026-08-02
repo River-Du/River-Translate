@@ -47,23 +47,24 @@ if not exist "%ENTRY_PATH%" (
 )
 
 if exist "%VENV_PY%" (
-    "%VENV_PY%" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)" >nul 2>nul
+    "%VENV_PY%" -c "import sys; v = sys.version_info; raise SystemExit(0 if v >= (3, 8) and not v[:3] == (3, 10, 0) else 1)" >nul 2>nul
     if errorlevel 1 (
-        echo [ERROR] Existing .venv Python is older than 3.8 or broken. Delete .venv and install Python 3.8+.
+        echo [ERROR] Existing .venv Python is unsupported or broken.
+        echo Use Python 3.8+ except Python 3.10.0, then delete .venv and retry.
         exit /b 1
     )
 ) else (
-    py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)" >nul 2>nul
+    py -3 -c "import sys; v = sys.version_info; raise SystemExit(0 if v >= (3, 8) and not v[:3] == (3, 10, 0) else 1)" >nul 2>nul
     if not errorlevel 1 set "PY_CMD=py -3"
 
     if not defined PY_CMD (
-        python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)" >nul 2>nul
+        python -c "import sys; v = sys.version_info; raise SystemExit(0 if v >= (3, 8) and not v[:3] == (3, 10, 0) else 1)" >nul 2>nul
         if not errorlevel 1 set "PY_CMD=python"
     )
 
     if not defined PY_CMD (
-        echo [ERROR] Python 3.8+ was not found.
-        echo Please install Python 3.8+ from https://www.python.org/ and enable Add python.exe to PATH.
+        echo [ERROR] A PyInstaller-compatible Python was not found.
+        echo Install Python 3.8+ except Python 3.10.0 and enable Add python.exe to PATH.
         exit /b 1
     )
 
@@ -93,8 +94,16 @@ if errorlevel 1 (
 
 echo [INFO] Cleaning previous build and release output...
 if exist "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"
+if exist "%BUILD_DIR%" (
+    echo [ERROR] Failed to clean build directory: %BUILD_DIR%
+    exit /b 1
+)
 
 if exist "%DIST_ROOT%" rmdir /s /q "%DIST_ROOT%"
+if exist "%DIST_ROOT%" (
+    echo [ERROR] Failed to clean release directory: %DIST_ROOT%
+    exit /b 1
+)
 
 echo [INFO] Building %BUILD_MODE% executable...
 "%VENV_PY%" -m PyInstaller ^
