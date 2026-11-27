@@ -12,30 +12,30 @@ class WindowLayoutTests(TranslatorAppTestCase):
     def resize(self, height, width=600):
         self.root.geometry(f"{width}x{height}")
         self.root.update()
+        return self.app.input_text.winfo_height(), self.app.output_text.winfo_height()
 
     def drag_sash(self, target):
-        pane = self.app.text_pane
-        y = pane.sash_coord(0)[1] + 2
-        for event, mouse_y in (("<ButtonPress-1>", y), ("<B1-Motion>", target + 2),
-                               ("<ButtonRelease-1>", target + 2)):
-            pane.event_generate(event, x=30, y=mouse_y)
+        sash = self.app.text_sash
+        sash.event_generate("<ButtonPress-1>", x=30, y=2)
+        for event in ("<B1-Motion>", "<ButtonRelease-1>"):
+            sash.event_generate(event, x=30, y=target - sash.winfo_y() + 2)
             self.root.update()
 
     def test_resizing_changes_both_text_heights_by_equal_amounts_after_drag(self):
         top, bottom = self.app.input_text, self.app.output_text
         minimum = self.root.minsize()[1]
         original = minimum + 300
-        self.resize(original)
-        self.assertLessEqual(abs(top.winfo_height() - bottom.winfo_height()), 1)
-        middle = self.app.text_pane.sash_coord(0)[1]
+        input_height, output_height = self.resize(original)
+        self.assertLessEqual(abs(input_height - output_height), 1)
+        middle = self.app.text_sash.winfo_y()
         for offset in (0, 85, -85):
             with self.subTest(offset=offset):
                 self.drag_sash(middle + offset)
-                self.assertEqual(self.app.text_pane.sash_coord(0)[1], middle + offset)
+                self.assertEqual(self.app.text_sash.winfo_y(), middle + offset)
                 initial = (top.winfo_height(), bottom.winfo_height())
                 for delta in (100, 101, -80):
-                    self.resize(original + delta)
-                    changes = (top.winfo_height() - initial[0], bottom.winfo_height() - initial[1])
+                    current = self.resize(original + delta)
+                    changes = (current[0] - initial[0], current[1] - initial[1])
                     self.assertEqual(sum(changes), delta)
                     self.assertLessEqual(abs(changes[0] - changes[1]), 1)
                 if offset:
@@ -43,11 +43,9 @@ class WindowLayoutTests(TranslatorAppTestCase):
                     smaller = bottom if offset > 0 else top
                     self.assertEqual(smaller.winfo_height(), smaller.winfo_reqheight())
                 self.resize(minimum)
-                self.drag_sash(self.app.text_pane.sash_coord(0)[1])
-                self.resize(original)
-                self.assertEqual((top.winfo_height(), bottom.winfo_height()), initial)
-                self.resize(original, width=760)
-                self.assertEqual((top.winfo_height(), bottom.winfo_height()), initial)
+                self.drag_sash(self.app.text_sash.winfo_y())
+                self.assertEqual(self.resize(original), initial)
+                self.assertEqual(self.resize(original, width=760), initial)
 
     def test_both_panes_show_two_lines_at_minimum_height_after_drag(self):
         texts = (self.app.input_text, self.app.output_text)

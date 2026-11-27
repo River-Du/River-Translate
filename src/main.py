@@ -285,22 +285,20 @@ class TranslatorApp:
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))
 
         # ---- 输入/输出区域 ----
-        self._sash_offset = 0
-        self.text_pane = tk.PanedWindow(
-            main,
-            orient=tk.VERTICAL,
-            opaqueresize=True,
-            borderwidth=0,
-            sashwidth=10,
-            sashrelief=tk.GROOVE,
-            showhandle=False,
-        )
-        self.text_pane.pack(fill=tk.BOTH, expand=True)
-
-        input_area = ttk.Frame(self.text_pane)
-        output_area = ttk.Frame(self.text_pane)
-        self.text_pane.add(input_area)
-        self.text_pane.add(output_area)
+        pane = ttk.Frame(main)
+        pane.pack(fill=tk.BOTH, expand=True)
+        pane.grid_propagate(False)
+        pane.columnconfigure(0, weight=1)
+        self.text_areas = (ttk.Frame(pane), ttk.Frame(pane))
+        input_area, output_area = self.text_areas
+        input_area.grid(row=0, column=0, sticky="nsew")
+        output_area.grid(row=2, column=0, sticky="nsew")
+        self.text_sash = tk.Frame(pane, height=10, borderwidth=2, relief=tk.GROOVE,
+                                  cursor="sb_v_double_arrow")
+        self.text_sash.grid(row=1, column=0, sticky="ew")
+        for button in (1, 2):
+            self.text_sash.bind(f"<ButtonPress-{button}>", self._start_sash_drag)
+            self.text_sash.bind(f"<B{button}-Motion>", self._drag_text_sash)
 
         # ---- 输入区域头（标签、语言选择和字数） ----
         in_header = ttk.Frame(input_area)
@@ -363,41 +361,29 @@ class TranslatorApp:
         self.output_text = _add_text_box(output_area, state=tk.DISABLED, background="#F3F7FB")
         self.output_text.tag_configure("error", foreground="#CC0000")
         self.output_text.tag_configure("loading", foreground="#888888")
-        self.text_pane.bind("<Configure>", lambda _: self._layout_text_panes())
-        self.text_pane.bind("<ButtonRelease-1>", lambda _: self._layout_text_panes(dragged=True))
 
     def _update_minimum_height(self):
         self.root.update_idletasks()
-        pane = self.text_pane
-        # 拖动过的分隔窗会记住上一次高度，只计入两块内容真正需要的空间。
+        pane = self.text_sash.master
         controls_height = self.root.winfo_reqheight() - pane.winfo_reqheight()
-        pane_height = int(pane["sashwidth"])
-        for area in pane.winfo_children():
+        pane_height = self.text_sash.winfo_reqheight()
+        for row, area in zip((0, 2), self.text_areas):
             minimum = area.winfo_reqheight()
-            pane.paneconfigure(area, minsize=minimum)
+            pane.rowconfigure(row, weight=1, minsize=minimum)
             pane_height += minimum
         self.root.minsize(MAIN_WINDOW_MIN_WIDTH, controls_height + pane_height)
-        self._layout_text_panes()
 
-    def _layout_text_panes(self, *, dragged=False):
-        pane = self.text_pane
-        top, bottom = pane.winfo_children()
-        available = pane.winfo_height() - int(pane["sashwidth"])
-        min_y = top.winfo_reqheight()
-        max_y = available - bottom.winfo_reqheight()
-        if max_y < min_y:
-            return
+    def _start_sash_drag(self, event):
+        self._sash_grip = event.y
 
-        # 两侧先留足两行，再平分剩余高度。拖动分隔条只改变相对中点的偏移。
-        midpoint = (min_y + max_y) // 2
-        split_y = max(min_y, min(max_y, midpoint + self._sash_offset))
-        if dragged:
-            actual_y = pane.sash_coord(0)[1]
-            if actual_y != split_y:
-                self._sash_offset = actual_y - midpoint
-        else:
-            pane.paneconfigure(top, height=split_y)
-            pane.paneconfigure(bottom, height=available - split_y)
+    def _drag_text_sash(self, event):
+        upper, lower = (area.winfo_height() - area.winfo_reqheight() for area in self.text_areas)
+        delta = max(-upper, min(lower, event.y - self._sash_grip))
+        if delta:
+            pane = event.widget.master
+            # pad 记录拖动后各行的额外高度，之后缩放由 grid 按相同权重分配。
+            pane.rowconfigure(0, pad=upper + delta)
+            pane.rowconfigure(2, pad=lower - delta)
 
     # ========== 快捷键 ==========
 
