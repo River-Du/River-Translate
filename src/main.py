@@ -31,7 +31,9 @@ from config import (
     DEFAULT_HISTORY_MAX_ITEMS,
     DEFAULT_MAX_CHARS,
     DEFAULT_REQUEST_TIMEOUT_SECONDS,
+    ENGINE_API_MODES,
     coerce_config_int,
+    coerce_engine_api_mode,
     config_int_requirement,
     parse_config_int,
 )
@@ -62,7 +64,9 @@ HISTORY_WINDOW_WIDTH = MAIN_WINDOW_WIDTH
 HISTORY_WINDOW_HEIGHT = 440
 
 AI_ENGINE_CODES = ("ai1", "ai2")
-BUILTIN_ENGINE_CODES = ("google", "baidu", "deepl")
+BUILTIN_ENGINE_CODES = tuple(
+    code for code in DEFAULT_CONFIG["engines"] if code not in AI_ENGINE_CODES
+)
 SOURCE_LANGUAGE_DISPLAY = dict(LANGUAGES)
 TARGET_LANGUAGE_DISPLAY = dict(LANGUAGES)
 TARGET_LANGUAGE_DISPLAY["auto"] = "自动中英"
@@ -419,18 +423,16 @@ class TranslatorApp:
     def _target_display_to_code(self, display):
         return TARGET_DISPLAY_TO_LANGUAGE.get(display, "auto")
 
-    def _get_engine_code(self):
-        for c, n in ENGINE_NAMES.items():
-            if n == self.engine_var.get():
-                return c
-        return DEFAULT_CONFIG["current_engine"]
-
     def _on_lang_select(self, event=None):
         self._refresh_swap_button_state()
         self._save_config()
         self._on_input_change()
 
     def _on_engine_select(self, event=None):
+        index = self.engine_combo.current()
+        if index < 0:
+            return
+        self.config["current_engine"] = tuple(ENGINE_NAMES)[index]
         self._save_config()
         self._on_input_change()
 
@@ -560,7 +562,7 @@ class TranslatorApp:
         self._do_translate()
 
     def _get_max_chars(self):
-        code = self._get_engine_code()
+        code = self.config["current_engine"]
         try:
             value = int(
                 self.config.get("engines", {})
@@ -572,7 +574,6 @@ class TranslatorApp:
         return coerce_config_int("max_chars", value)
 
     def _save_config(self):
-        self.config["current_engine"] = self._get_engine_code()
         self.config["source_lang"] = self._source_display_to_code(self.src_var.get())
         self.config["target_lang"] = self._target_display_to_code(self.tgt_var.get())
         self.config["always_on_top"] = self.topmost_var.get()
@@ -623,7 +624,7 @@ class TranslatorApp:
 
         self._save_config()
 
-        engine = self._get_engine_code()
+        engine = self.config["current_engine"]
         src_code = self._source_display_to_code(self.src_var.get())
         tgt_code = self._target_display_to_code(self.tgt_var.get())
         request_tgt_code = resolve_target_language(tgt_code, text)
@@ -869,13 +870,12 @@ class TranslatorApp:
     def _open_settings(self):
         if self._translating:
             return
-        current_engine = self._get_engine_code()
         SettingsDialog(
             self.root,
             self.config,
             self.config_mgr,
             self._on_settings_saved,
-            current_engine,
+            self.config["current_engine"],
             topmost=self.topmost_var.get(),
         )
 
@@ -1057,7 +1057,7 @@ class TranslatorApp:
 #  设置弹窗
 # ============================================================
 class SettingsDialog:
-    TABS = ["general", "google", "baidu", "deepl", "ai1", "ai2"]
+    TABS = ("general", *DEFAULT_CONFIG["engines"])
     GENERAL_FIELDS = (
         ("request_timeout_seconds", "超时时间"),
         ("clipboard_poll_ms", "剪贴板周期"),
@@ -1071,7 +1071,6 @@ class SettingsDialog:
         "ai1": "AI 1",
         "ai2": "AI 2",
     }
-    API_MODES = {"google": ("free", "cloud"), "deepl": ("free", "pro")}
 
     def __init__(self, parent, config, config_mgr, callback, initial_tab="google", topmost=False):
         self.config = copy.deepcopy(config)
@@ -1175,9 +1174,11 @@ class SettingsDialog:
             return f
 
         cfg = self.config["engines"].get(code, {})
+        if code in ENGINE_API_MODES:
+            mode = coerce_engine_api_mode(code, cfg.get("current_api"))
+            self.api_types[code] = tk.StringVar(value=mode)
 
         if code == "deepl":
-            self.api_types[code] = tk.StringVar(value=self._api_mode(code, cfg.get("current_api")))
             self._make_radio(f, "Free API (api-free.deepl.com)", self.api_types[code], "free")
             self.entries[(code, "api_key_free")] = self._make_stacked_entry(
                 f, "Free API Key:", cfg.get("api_key_free", ""), show="*"
@@ -1197,7 +1198,6 @@ class SettingsDialog:
             )
 
         elif code == "google":
-            self.api_types[code] = tk.StringVar(value=self._api_mode(code, cfg.get("current_api")))
             self._make_radio(f, "免费接口", self.api_types[code], "free")
             ttk.Separator(f, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=6)
             self._make_radio(f, "Cloud Translation API", self.api_types[code], "cloud")
@@ -1235,10 +1235,6 @@ class SettingsDialog:
         )
         ttk.Separator(parent, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=6)
         self.entries[(code, "domain")] = self._make_row(parent, "领域/风格:", cfg.get("domain", ""))
-
-    def _api_mode(self, code, value):
-        modes = self.API_MODES[code]
-        return value if value in modes else modes[0]
 
     def _make_radio(self, parent, text, variable, value):
         frame = ttk.Frame(parent)
@@ -1308,7 +1304,7 @@ class SettingsDialog:
                 self.config["engines"][code][field] = entry.get().strip()
 
         if code in self.api_types:
-            self.config["engines"][code]["current_api"] = self._api_mode(
+            self.config["engines"][code]["current_api"] = coerce_engine_api_mode(
                 code, self.api_types[code].get()
             )
 

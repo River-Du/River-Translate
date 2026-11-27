@@ -244,6 +244,11 @@ DEFAULT_CONFIG = {
 # ============================================================
 #  配置管理
 # ============================================================
+def coerce_engine_api_mode(engine, value):
+    default = DEFAULT_CONFIG["engines"][engine]["current_api"]
+    return _coerce_choice(value, ENGINE_API_MODES[engine], default)
+
+
 class ConfigManager:
     """负责 config.json 的读写，缺失时自动补默认值"""
 
@@ -381,10 +386,7 @@ class ConfigManager:
                 if field == "max_chars":
                     engine_config[field] = coerce_config_int("max_chars", value)
                 elif field == "current_api":
-                    modes = ENGINE_API_MODES.get(engine, ())
-                    engine_config[field] = (
-                        value if isinstance(value, str) and value in modes else default
-                    )
+                    engine_config[field] = coerce_engine_api_mode(engine, value)
                 elif isinstance(default, str) and not isinstance(value, str):
                     engine_config[field] = default
 

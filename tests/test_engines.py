@@ -1,0 +1,67 @@
+import json
+import tkinter as tk
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from src import main
+from tests.app_case import TranslatorAppTestCase
+from translator import ENGINES
+
+
+class EngineDefinitionTests(unittest.TestCase):
+    def test_settings_and_factories_cover_the_configured_engines(self):
+        engines = main.DEFAULT_CONFIG["engines"]
+        self.assertCountEqual(ENGINES, engines)
+        self.assertCountEqual(main.ENGINE_NAMES, engines)
+        self.assertEqual(tuple(main.SettingsDialog.TABS), ("general", *engines))
+        self.assertCountEqual(main.SettingsDialog.TAB_LABELS, main.SettingsDialog.TABS)
+        mode_engines = {code for code, fields in engines.items() if "current_api" in fields}
+        self.assertEqual(set(main.ENGINE_API_MODES), mode_engines)
+
+    def test_loading_config_and_creating_clients_agree_on_api_mode(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "config.json"
+            for code, alternative in (("google", "cloud"), ("deepl", "pro")):
+                cases = ((alternative, alternative), ("free", "free"), ([], "free"), ("old", "free"))
+                for raw, expected in cases:
+                    with self.subTest(engine=code, raw=raw):
+                        config = {"engines": {code: {"current_api": raw}}}
+                        path.write_text(json.dumps(config), encoding="utf-8")
+                        loaded = main.ConfigManager(path).load()
+                        self.assertEqual(loaded["engines"][code]["current_api"], expected)
+                        self.assertEqual(main.create_translator(code, config).current_api, expected)
+
+
+class EngineSelectionTests(TranslatorAppTestCase):
+    def test_selected_engine_survives_renaming_and_history_restore(self):
+        with ExitStack() as ui:
+            ui.enter_context(patch.dict(main.ENGINE_NAMES))
+            ui.enter_context(patch.object(tk.Toplevel, "deiconify"))
+            ui.enter_context(patch.object(tk.Toplevel, "grab_set"))
+            combo = self.app.engine_combo
+            combo.current(tuple(main.ENGINE_NAMES).index("ai2"))
+            combo.event_generate("<<ComboboxSelected>>")
+            self.assertEqual(self.app.config["current_engine"], "ai2")
+            dialog = main.SettingsDialog(
+                self.app.root, self.app.config, self.app.config_mgr,
+                self.app._on_settings_saved, "ai2",
+            )
+            name = dialog.entries[("ai2", "name")]
+            name.delete(0, tk.END)
+            name.insert(0, "校对引擎")
+            dialog.api_types["google"].set("cloud")
+            dialog.api_types["deepl"].set("pro")
+            dialog._save()
+            saved = main.ConfigManager(self.app.config_mgr.path).load()
+            self.assertEqual((saved["current_engine"], self.app.engine_var.get()), ("ai2", "校对引擎"))
+            self.assertEqual(saved["engines"]["google"]["current_api"], "cloud")
+            self.assertEqual(saved["engines"]["deepl"]["current_api"], "pro")
+
+            combo.current(tuple(main.ENGINE_NAMES).index("google"))
+            combo.event_generate("<<ComboboxSelected>>")
+            self.app._on_history_select({"engine": "ai2", "source_text": "saved"})
+            self.assertEqual(self.app.engine_var.get(), "校对引擎")
+            self.assertEqual(self.start_translation("updated").engine, "ai2")

@@ -17,7 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from config import DEFAULT_REQUEST_TIMEOUT_SECONDS, LANGUAGES
+from config import DEFAULT_REQUEST_TIMEOUT_SECONDS, LANGUAGES, coerce_engine_api_mode
 
 # ============================================================
 #  API 语言代码映射
@@ -242,9 +242,7 @@ class BaseTranslator(ABC):
 # ============================================================
 class DeepLTranslator(BaseTranslator):
     def __init__(self, config):
-        self.current_api = config.get("current_api", "free")
-        if self.current_api not in ("free", "pro"):
-            self.current_api = "free"
+        self.current_api = coerce_engine_api_mode("deepl", config.get("current_api"))
         if self.current_api == "pro":
             self.api_key = str(config.get("api_key_pro") or "")
         else:
@@ -433,9 +431,7 @@ class AI2Translator(OpenAITranslator):
 class GoogleTranslator(BaseTranslator):
     def __init__(self, config):
         self.api_key = str(config.get("api_key") or "")
-        self.current_api = config.get("current_api", "free")
-        if self.current_api not in ("free", "cloud"):
-            self.current_api = "free"
+        self.current_api = coerce_engine_api_mode("google", config.get("current_api"))
 
     def translate(self, text, source_lang, target_lang):
         _validate_language_pair(source_lang, target_lang)

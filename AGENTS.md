@@ -37,7 +37,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - Unified language codes (`zh`, `en`, etc.) mapped to API-specific codes via `LANG_*` dicts. Add new languages in `config.py` `LANGUAGES` and every engine language map in `translator.py`; DeepL has separate source and target maps because target English must use a regional code. `VALID_LANGUAGE_CODES` is derived from `LANGUAGES`.
 - `OpenAITranslator` handles AI1; `AI2Translator` inherits from it. Domain field injected into system prompt if non-empty.
 - Google free: `translate.googleapis.com/translate_a/single` (GET, no auth). Cloud: `language/translate/v2` (POST, API key in header).
-- DeepL and Google use `current_api` field (not `api_type`) to select interface variant.
+- DeepL and Google use `current_api` to select an interface. Config loading, settings and the translators share `coerce_engine_api_mode()` and `ENGINE_API_MODES` in `config.py`.
 
 ## Settings dialog (`SettingsDialog`)
 
@@ -56,7 +56,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - `user_data/` may contain API keys and translation text — `.gitignore` excludes the whole directory.
 - `run.bat` uses `pythonw` (no console). If Python is not in PATH, user must adjust.
 - Baidu API requires MD5 signature: `hashlib.md5(appid + text + salt + secret_key)`.
-- When adding a new engine: update `ENGINES` dict, `ENGINE_NAMES`, `DEFAULT_CONFIG`, `SettingsDialog.TABS/TAB_LABELS`, `_make_tab_frame`, `_collect_values`, and `_sync_ai_names` if it has a `name` field.
+- When adding an engine, update `ENGINES`, `DEFAULT_ENGINE_NAMES`, `DEFAULT_CONFIG` and `SettingsDialog.TAB_LABELS`, then wire its settings fields into `_make_tab_frame` and collection. Include editable names in `_sync_ai_names()`. Tab order follows the engine defaults. The main window stores the selected engine ID in `config["current_engine"]`.
 - `DEFAULT_CONFIG` in `config.py` is the single source of truth for all config keys. `_merge_defaults` walks it strictly — any key not in `DEFAULT_CONFIG` is dropped on load. If you rename a config field, users must delete `config.json`.
 - Translation uses a `_translation_id` counter and current text checks to discard stale results. A queued follow-up also checks the request ID and its submitted text before starting, so history restore can invalidate it.
 - Request config, including current engine config and `request_timeout_seconds`, is deep-copied before passing to worker threads to avoid races with the settings dialog.
