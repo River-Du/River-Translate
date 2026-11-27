@@ -1,0 +1,72 @@
+import multiprocessing
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from src.config import ConfigManager
+
+
+def save_peer_model(path, ready):
+    manager = ConfigManager(path)
+    config = manager.load()
+    config["engines"]["ai2"]["model"] = "new-model"
+    ready.wait(timeout=10)
+    if not manager.save(config):
+        raise RuntimeError("Peer could not save its model")
+
+
+class ConfigSaveTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "user_data" / "config.json"
+        self.first = ConfigManager(self.path)
+        self.second = ConfigManager(self.path)
+
+    def test_unchanged_window_preserves_settings_saved_by_another_window(self):
+        old = self.first.load()
+        new = self.second.load()
+        new["engines"]["ai2"]["model"] = "new-model"
+        self.assertTrue(self.second.save(new))
+
+        self.assertTrue(self.first.save(old))
+        saved = ConfigManager(self.path).load()
+        self.assertEqual(saved["engines"]["ai2"]["model"], "new-model")
+
+    def test_processes_can_edit_different_fields_of_the_same_engine(self):
+        local = self.first.load()
+        local["engines"]["ai2"]["domain"] = "physics"
+        context = multiprocessing.get_context("spawn")
+        ready = context.Barrier(2)
+        peer = context.Process(target=save_peer_model, args=(self.path, ready))
+        peer.start()
+        try:
+            ready.wait(timeout=10)
+            self.assertTrue(self.first.save(local))
+        finally:
+            peer.join(timeout=15)
+            if peer.is_alive():
+                peer.terminate()
+                peer.join()
+        self.assertEqual(peer.exitcode, 0)
+
+        local["auto_copy"] = True
+        self.assertTrue(self.first.save(local))
+        saved = ConfigManager(self.path).load()
+        self.assertEqual(saved["engines"]["ai2"]["model"], "new-model")
+        self.assertEqual(saved["engines"]["ai2"]["domain"], "physics")
+        self.assertTrue(saved["auto_copy"])
+
+    def test_failed_merge_preserves_original_and_can_be_retried(self):
+        local = self.first.load()
+        self.assertTrue(self.first.save(local))
+        original = self.path.read_bytes()
+        damaged = original.rstrip()[:-1]
+        self.path.write_bytes(damaged)
+        local["auto_copy"] = True
+
+        self.assertFalse(self.first.save(local))
+        self.assertEqual(self.path.read_bytes(), damaged)
+        self.path.write_bytes(original)
+        self.assertTrue(self.first.save(local))
+        self.assertTrue(ConfigManager(self.path).load()["auto_copy"])

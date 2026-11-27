@@ -1340,7 +1340,7 @@ class SettingsDialog:
             return
         if not self.config_mgr.save(self.config):
             self.settings_status.configure(
-                text="配置保存失败，请检查 user_data 目录写入权限。",
+                text="配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。",
                 foreground="red",
             )
             return

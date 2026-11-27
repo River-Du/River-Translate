@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 if getattr(sys, "frozen", False):
@@ -210,19 +211,80 @@ class ConfigManager:
 
     def __init__(self, path=None):
         self.path = Path(path) if path else BASE_DIR / "user_data" / "config.json"
+        self._last_local = None
 
     def load(self):
         try:
-            with open(self.path, "r", encoding="utf-8-sig") as f:
-                data = json.load(f)
-            return self._merge_defaults(data)
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            return self._copy_default()
+            config = self._read()
+        except (OSError, ValueError):
+            config = None
+        if config is None:
+            config = self._copy_default()
+        self._last_local = copy.deepcopy(config)
+        return config
 
     def save(self, config):
-        return _write_json(self.path, config)
+        if not isinstance(config, dict):
+            return False
+        try:
+            if config == self._last_local and self.path.is_file():
+                return True
+            with self._write_lock():
+                latest = self._read()
+                if latest is None or self._last_local is None:
+                    latest = config
+                else:
+                    self._apply_changes(latest, self._last_local, config)
+                if not _write_json(self.path, latest):
+                    return False
+        except (OSError, ValueError):
+            return False
+        # 窗口仍显示自己的设置。用本地快照判断下次改动，避免回写其他窗口的字段。
+        self._last_local = copy.deepcopy(config)
+        return True
 
     # ------- private -------
+
+    def _read(self):
+        try:
+            with self.path.open("r", encoding="utf-8-sig") as file:
+                data = json.load(file)
+        except FileNotFoundError:
+            return None
+        if not isinstance(data, dict):
+            raise ValueError("配置文件的根节点应为 JSON 对象")
+        return self._merge_defaults(data)
+
+    @contextmanager
+    def _write_lock(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        # JSON 会被原子替换，各进程锁定同一个独立文件，关闭句柄即释放锁。
+        lock_path = self.path.with_name(self.path.name + ".lock")
+        with lock_path.open("a+b") as lock_file:
+            if os.name == "nt":
+                import msvcrt
+                lock_file.seek(0)
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock_file, fcntl.LOCK_EX)
+            yield
+
+    @staticmethod
+    def _apply_changes(latest, previous, local):
+        for key in previous.keys() - local.keys():
+            latest.pop(key, None)
+        for key, value in local.items():
+            if key in previous and value == previous[key]:
+                continue
+            if (
+                isinstance(value, dict)
+                and isinstance(previous.get(key), dict)
+                and isinstance(latest.get(key), dict)
+            ):
+                ConfigManager._apply_changes(latest[key], previous[key], value)
+            else:
+                latest[key] = value
 
     def _merge_defaults(self, loaded):
         """严格合并：仅保留默认配置中存在的 key，自动清理过期字段"""
