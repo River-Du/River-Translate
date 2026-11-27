@@ -73,7 +73,7 @@ HELP_TEXT = (
     "「DeepL」: 翻译质量高，需在设置中配置。\n"
     "「自定义AI」: 支持OpenAI兼容接口如DeepSeek等，需在设置中配置，可填写「领域/风格」来调整翻译风格。\n\n"
     "【可选功能】\n"
-    "剪贴板翻译 ：检测到新剪贴板内容时自动翻译。\n"
+    "剪贴板翻译 ：检测到新剪贴板内容时自动翻译，设置窗口打开期间暂停。\n"
     "自动翻译 ：停止输入后自动翻译，等待时间可在设置的「通用」页调整。\n"
     "自动复制 ：翻译完成后自动复制译文到剪贴板。\n"
     "置顶 ：主窗口始终保持在其他窗口上方。\n\n"
@@ -167,6 +167,7 @@ class TranslatorApp:
         self._active_request = None
         self._auto_translate_job = None
         self._clipboard_last_sequence = None
+        self._settings_window = None
         self._pending_text = None
         self._translation_id = 0
         self._result_text = None
@@ -537,7 +538,7 @@ class TranslatorApp:
             return
 
         try:
-            if self.clipboard_translate_var.get():
+            if self._settings_window is None and self.clipboard_translate_var.get():
                 sequence = self._get_clipboard_sequence()
                 if sequence is not None:
                     if self._clipboard_last_sequence is None:
@@ -829,9 +830,9 @@ class TranslatorApp:
     # ========== 设置弹窗 ==========
 
     def _open_settings(self):
-        if self._active_request is not None:
+        if self._active_request is not None or self._settings_window is not None:
             return
-        SettingsDialog(
+        settings = SettingsDialog(
             self.root,
             self.config,
             self._save_config_fields,
@@ -839,6 +840,13 @@ class TranslatorApp:
             self.config["current_engine"],
             topmost=self.topmost_var.get(),
         )
+        self._settings_window = settings.dialog
+        self._settings_window.bind("<Destroy>", self._on_settings_closed)
+
+    def _on_settings_closed(self, event):
+        if event.widget is self._settings_window:
+            self._reset_clipboard_baseline()
+            self._settings_window = None
 
     def _open_help(self):
         if self.help_window is not None and self.help_window.winfo_exists():

@@ -34,6 +34,28 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
             self.app._on_input_change()
             after.assert_called_once_with(350, self.app._run_auto_translate)
 
+    def test_clipboard_skips_text_copied_while_settings_are_open(self):
+        app = self.app
+        app.clipboard_translate_var.set(True)
+        with patch.object(app, "_get_clipboard_sequence", return_value=1) as sequence, \
+             patch.object(app.root, "clipboard_get", return_value="next copy") as read, \
+             patch.object(app.root, "after"):
+            app._reset_clipboard_baseline()
+            app.settings_btn.invoke()
+            window = app._settings_window
+            sequence.return_value = 2
+            app._poll_clipboard()
+            read.assert_not_called()
+
+            sequence.return_value = 3  # 关闭前又复制了一次，还没轮询到。
+            window.tk.call(window.protocol("WM_DELETE_WINDOW"))
+            app._poll_clipboard()
+            read.assert_not_called()
+            sequence.return_value = 4
+            app._poll_clipboard()
+            read.assert_called_once_with()
+            self.assertEqual(app._active_request.text, "next copy")
+
     def test_interleaved_saves_keep_settings_and_preferences(self):
         path = self.app.config_mgr.path
         dialog = self.open_settings(45)
