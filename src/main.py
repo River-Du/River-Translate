@@ -256,7 +256,7 @@ class TranslatorApp:
         engine_label.pack(side=tk.LEFT)
         self.engine_combo = ttk.Combobox(engine_frame, textvariable=self.engine_var,
                                          values=list(ENGINE_NAMES.values()),
-                                         state="readonly", width=9, font=FONT, style="Compact.TCombobox")
+                                         state="readonly", width=9, font=FONT)
         self.engine_combo.pack(side=tk.LEFT)
         self.engine_combo.bind("<<ComboboxSelected>>", self._on_engine_select)
 
