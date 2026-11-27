@@ -26,7 +26,7 @@ class OutputActionTests(TranslatorAppTestCase):
                 self.assertEqual(self.app.tgt_var.get(), self.app._target_code_to_display(src))
                 self.assertEqual((self.app.config["source_lang"], self.app.config["target_lang"]), (tgt, src))
                 self.assertEqual(self.app.input_text.get("1.0", "end-1c"), "translated")
-                self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "translated")
+                self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "")
 
     def test_swap_after_failure_keeps_source_and_only_changes_languages(self):
         request = self.start_translation("original")
@@ -68,7 +68,8 @@ class OutputActionTests(TranslatorAppTestCase):
         self.copy.assert_called_with(result)
         self.app.swap_btn.invoke()
         self.assertEqual(self.app.input_text.get("1.0", "end-1c"), result)
-        self.assertEqual(self.app.output_text.get("1.0", "end-1c"), result)
+        self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "")
+        self.assertTrue(self.app.copy_btn.instate(["disabled"]))
 
     def test_history_write_failure_leaves_result_available(self):
         self.app.root.update_idletasks()

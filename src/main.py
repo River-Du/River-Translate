@@ -66,7 +66,7 @@ HELP_TEXT = (
     "【语言】\n"
     "源语言可设为「自动检测」。\n"
     "「自动中英」只统计文字字符，汉字超过半数时译为英语，否则译为中文。\n"
-    "⇄ 交换语言方向，「自动检测」与「自动中英」随位置互换。有译文时将其放入输入框。\n\n"
+    "⇄ 交换语言方向，「自动检测」与「自动中英」随位置互换。有译文时将其移入输入框，并清空结果框。\n\n"
     "【翻译引擎】\n"
     "「谷歌翻译」: 免费接口无需配置，开箱即用。\n"
     "「百度翻译」: 国内可直接使用，需在设置中配置。\n"
@@ -803,8 +803,7 @@ class TranslatorApp:
 
         if self._result_text is not None:
             self.input_text.replace("1.0", "end-1c", self._result_text)
-        else:
-            self._set_result("")
+        self._set_result("")
         self._on_lang_select()
 
     def _do_copy(self):
