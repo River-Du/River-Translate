@@ -264,22 +264,23 @@ class TranslatorApp:
             ENGINE_NAMES[DEFAULT_CONFIG["current_engine"]],
         )
         self.engine_var = tk.StringVar(value=eng_display)
+        ttk.Label(engine_frame, text="翻译引擎").pack(side=tk.LEFT, padx=(0, 6))
         self.engine_combo = ttk.Combobox(engine_frame, textvariable=self.engine_var,
                                          values=list(ENGINE_NAMES.values()),
                                          state="readonly", width=9, font=FONT, style="Compact.TCombobox")
-        self.engine_combo.pack(side=tk.LEFT, padx=(0, 6))
+        self.engine_combo.pack(side=tk.LEFT)
         self.engine_combo.bind("<<ComboboxSelected>>", self._on_engine_select)
 
         self.topmost_var = tk.BooleanVar(value=self.config.get("always_on_top", True))
         self.topmost_cb = ttk.Checkbutton(engine_frame, text="置顶", variable=self.topmost_var,
                                           command=self._toggle_topmost)
-        self.topmost_cb.pack(side=tk.LEFT)
 
         self.help_window = None
         self.help_btn = ttk.Button(engine_frame, text="❔", width=3, command=self._open_help)
         self.help_btn.pack(side=tk.RIGHT)
         self.settings_btn = ttk.Button(engine_frame, text="⚙", width=3, command=self._open_settings)
         self.settings_btn.pack(side=tk.RIGHT, padx=(0, 4))
+        self.topmost_cb.pack(side=tk.RIGHT, padx=(0, 6))
 
         # ---- 分隔 ----
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))
@@ -314,7 +315,7 @@ class TranslatorApp:
         self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
 
         self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
-        self.swap_btn.pack(side=tk.LEFT, padx=2)
+        self.swap_btn.pack(side=tk.LEFT, padx=4)
 
         self.tgt_var = tk.StringVar(value=self._target_code_to_display(self.config["target_lang"]))
         self.tgt_combo = ttk.Combobox(
