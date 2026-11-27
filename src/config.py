@@ -22,6 +22,7 @@ else:
     RESOURCE_DIR = BASE_DIR
 
 APP_ICON_PATH = RESOURCE_DIR / "assets" / "app.ico"
+USER_DATA_DIR = BASE_DIR / "user_data"
 
 # ---- 默认配置 ----
 DEFAULT_MAX_CHARS = 5000
@@ -262,7 +263,7 @@ class ConfigManager:
     """负责 config.json 的读写，缺失时自动补默认值"""
 
     def __init__(self, path=None):
-        self.path = Path(path) if path else BASE_DIR / "user_data" / "config.json"
+        self.path = Path(path) if path else USER_DATA_DIR / "config.json"
         self._last_local = None
 
     def load(self):
@@ -388,7 +389,7 @@ class HistoryManager:
     """记录最近 N 条翻译历史，存 history.json"""
 
     def __init__(self, path=None, max_items=DEFAULT_HISTORY_MAX_ITEMS):
-        self.path = Path(path) if path else BASE_DIR / "user_data" / "history.json"
+        self.path = Path(path) if path else USER_DATA_DIR / "history.json"
         self.max_items = coerce_config_int("history_max_items", max_items)
 
     def get_all(self, *, raise_on_error=False):

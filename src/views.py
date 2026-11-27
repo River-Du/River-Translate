@@ -4,6 +4,7 @@
 """Tk 窗口的字体、布局工具和设置、历史对话框。"""
 
 import copy
+import os
 import tkinter as tk
 from datetime import datetime
 from threading import Thread
@@ -16,6 +17,7 @@ from src.config import (
     CONFIG_INT_FIELDS,
     DEFAULT_CONFIG,
     ENGINE_API_MODES,
+    USER_DATA_DIR,
     coerce_engine_api_mode,
     parse_config_int,
 )
@@ -58,9 +60,9 @@ def center_on_parent(window, parent, width, height):
 class SettingsDialog:
     TABS = ("general", *DEFAULT_CONFIG["engines"])
     GENERAL_FIELDS = {
-        "request_timeout_seconds": ("请求超时时间", "秒"),
-        "auto_translate_delay_ms": ("自动翻译等待", "毫秒"),
-        "clipboard_poll_ms": ("剪贴检测间隔", "毫秒"),
+        "request_timeout_seconds": ("请求超时时间", "s"),
+        "auto_translate_delay_ms": ("自动翻译等待", "ms"),
+        "clipboard_poll_ms": ("剪贴检测间隔", "ms"),
         "history_max_items": ("历史记录上限", "条"),
     }
     TAB_LABELS = {
@@ -144,7 +146,7 @@ class SettingsDialog:
         self.test_btn.pack(side=tk.LEFT)
 
         ttk.Button(bottom, text="保存", command=self._save).pack(side=tk.RIGHT, padx=2)
-        ttk.Button(bottom, text="取消", command=self._close).pack(side=tk.RIGHT, padx=2)
+        ttk.Button(bottom, text="配置文件", command=self._open_config_folder).pack(side=tk.RIGHT, padx=2)
 
         # 内容区：提前创建所有 tab frame，用 pack_forget 隐藏
         self.content_area = ttk.Frame(main)
@@ -204,7 +206,7 @@ class SettingsDialog:
     def _make_general_tab(self, parent):
         parent.columnconfigure(1, weight=1)
         for row, (field, (label, unit)) in enumerate(self.GENERAL_FIELDS.items()):
-            ttk.Label(parent, text=f"{label}：").grid(row=row, column=0, sticky=tk.W)
+            ttk.Label(parent, text=f"{label}:").grid(row=row, column=0, sticky=tk.W)
             entry = ttk.Entry(parent, font=FONT)
             entry.insert(0, str(self.config[field]))
             entry.grid(row=row, column=1, sticky=tk.EW, padx=6, pady=2)
@@ -212,7 +214,7 @@ class SettingsDialog:
             self.general_entries[field] = entry
 
     def _make_ai_tab(self, parent, code, cfg):
-        self.entries[(code, "name")] = self._make_row(parent, "名称:", cfg["name"])
+        self.entries[(code, "name")] = self._make_row(parent, "Provider:", cfg["name"])
         self.entries[(code, "api_key")] = self._make_row(
             parent, "API Key:", cfg["api_key"], show="*"
         )
@@ -256,6 +258,13 @@ class SettingsDialog:
         self.dialog.minsize(self.dialog.winfo_reqwidth(), self.dialog.winfo_reqheight())
 
     # ---------- 读取/写入 ----------
+
+    def _open_config_folder(self):
+        try:
+            USER_DATA_DIR.mkdir(exist_ok=True)
+            os.startfile(USER_DATA_DIR)
+        except OSError as error:
+            self.settings_status.configure(text=f"无法打开配置目录: {error}", foreground="red")
 
     def _collect_values(self):
         """将所有 tab 的当前值写入 self.config"""
@@ -331,7 +340,7 @@ class SettingsDialog:
             name = self.config["engines"][code]["name"]
             if name in used:
                 entry = self.entries[(code, "name")]
-                self._show_input_error(entry, f"名称“{name}”已被其他引擎使用", code)
+                self._show_input_error(entry, f"其他引擎已使用此 Provider: {name}", code)
                 return False
             used.add(name)
         return True
