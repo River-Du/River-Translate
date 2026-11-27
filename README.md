@@ -57,7 +57,7 @@ River Translate 是一个基于 Python 标准库和 tkinter 的桌面翻译工�
 
 普通用户可以直接在项目发布页（Releases）下载已经打包好的 EXE 或压缩包，无需安装 Python，也无需执行 `pip install`。
 
-建议将程序放在一个独立文件夹中，例如：
+目录版需要完整解压，让 `_internal` 与 `River Translate.exe` 位于同一目录。单文件版可以按下面的结构存放。
 
 ```text
 River Translate\
@@ -176,7 +176,7 @@ https://example.com/v1/chat/completions
 build.bat
 ```
 
-默认打包模式是 `onefile`。也可以显式指定模式：
+直接运行 `build.bat` 默认使用 `onedir`。以下命令可以显式选择目录版或单文件版。
 
 ```bat
 build.bat onedir
