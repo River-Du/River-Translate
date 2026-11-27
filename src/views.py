@@ -58,12 +58,12 @@ def center_on_parent(window, parent, width, height):
 # ============================================================
 class SettingsDialog:
     TABS = ("general", *DEFAULT_CONFIG["engines"])
-    GENERAL_FIELDS = (
-        ("request_timeout_seconds", "超时时间"),
-        ("auto_translate_delay_ms", "自动翻译等待（毫秒）"),
-        ("clipboard_poll_ms", "剪贴板周期"),
-        ("history_max_items", "历史上限"),
-    )
+    GENERAL_FIELDS = {
+        "request_timeout_seconds": ("请求超时时间", "秒"),
+        "auto_translate_delay_ms": ("自动翻译等待", "毫秒"),
+        "clipboard_poll_ms": ("剪贴检测间隔", "毫秒"),
+        "history_max_items": ("历史记录上限", "条"),
+    }
     TAB_LABELS = {
         "general": "通用",
         "deepl": "DeepL",
@@ -209,14 +209,14 @@ class SettingsDialog:
         return f
 
     def _make_general_tab(self, parent):
-        for field, label in self.GENERAL_FIELDS:
-            default = CONFIG_INT_FIELDS[field][0]
-            self.general_entries[field] = self._make_row(
-                parent,
-                f"{label}:",
-                self.config.get(field, default),
-                label_width=20,
-            )
+        parent.columnconfigure(1, weight=1)
+        for row, (field, (label, unit)) in enumerate(self.GENERAL_FIELDS.items()):
+            ttk.Label(parent, text=f"{label}：").grid(row=row, column=0, sticky=tk.W)
+            entry = ttk.Entry(parent, font=FONT)
+            entry.insert(0, str(self.config[field]))
+            entry.grid(row=row, column=1, sticky=tk.EW, padx=6, pady=2)
+            ttk.Label(parent, text=unit).grid(row=row, column=2, sticky=tk.W)
+            self.general_entries[field] = entry
 
     def _make_ai_tab(self, parent, code, cfg):
         defaults = DEFAULT_CONFIG["engines"][code]
@@ -255,10 +255,10 @@ class SettingsDialog:
         max_entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
         return max_entry
 
-    def _make_row(self, parent, label, default="", show=None, label_width=10):
+    def _make_row(self, parent, label, default="", show=None):
         row = ttk.Frame(parent)
         row.pack(fill=tk.X, pady=2)
-        ttk.Label(row, text=label, width=label_width).pack(side=tk.LEFT)
+        ttk.Label(row, text=label, width=10).pack(side=tk.LEFT)
         entry = ttk.Entry(row, font=FONT, show=show)
         entry.insert(0, str(default))
         entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
@@ -287,7 +287,7 @@ class SettingsDialog:
         return True
 
     def _collect_general_values(self):
-        for field, label in self.GENERAL_FIELDS:
+        for field, (label, _) in self.GENERAL_FIELDS.items():
             value = self._read_config_int(self.general_entries[field], field, label)
             if value is None:
                 return False
@@ -391,7 +391,7 @@ class SettingsDialog:
         timeout = self._read_config_int(
             self.general_entries["request_timeout_seconds"],
             "request_timeout_seconds",
-            "超时时间",
+            self.GENERAL_FIELDS["request_timeout_seconds"][0],
         )
         if timeout is None:
             return
