@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Thread
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font, ttk
 
 # 直接运行 src/main.py 时，包的父目录才需要加入搜索路径。
 if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
@@ -46,7 +46,6 @@ from src.views import (
     FONT_BOLD,
     FONT_BTN,
     MAIN_WINDOW_HEIGHT,
-    MAIN_WINDOW_MIN_HEIGHT,
     MAIN_WINDOW_MIN_WIDTH,
     MAIN_WINDOW_WIDTH,
     HistoryDialog,
@@ -85,7 +84,7 @@ HELP_TEXT = (
     "剪贴板翻译 ：检测到新剪贴板内容时自动翻译。\n"
     "自动翻译 ：停止输入约 1 秒后自动翻译。\n"
     "自动复制 ：翻译完成后自动复制译文到剪贴板。\n"
-    "窗口置顶 ：主窗口始终保持在其他窗口上方。\n\n"
+    "置顶 ：主窗口始终保持在其他窗口上方。\n\n"
     "【历史记录】\n"
     "翻译历史自动保存并去重，支持回填到输入框。\n\n"
     "【常见问题】\n"
@@ -140,7 +139,6 @@ class TranslatorApp:
         self.root = tk.Tk()
         self.root.withdraw()
         self.root.title(f"{APP_DISPLAY_NAME}  {APP_VERSION}")
-        self.root.minsize(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT)
         self.root.geometry(f"{MAIN_WINDOW_WIDTH}x{MAIN_WINDOW_HEIGHT}")
         apply_window_icon(self.root)
 
@@ -173,6 +171,7 @@ class TranslatorApp:
         # 建 UI
         self._setup_style()
         self._setup_ui()
+        self._update_minimum_height()
         self._bind_keys()
         self.root.deiconify()
 
@@ -256,25 +255,22 @@ class TranslatorApp:
         self.engine_combo.pack(side=tk.LEFT, padx=(0, 6))
         self.engine_combo.bind("<<ComboboxSelected>>", self._on_engine_select)
 
-        self.settings_btn = ttk.Button(
-            engine_frame, text="⚙ 设置", width=7, command=self._open_settings
-        )
-        self.settings_btn.pack(side=tk.LEFT, padx=2)
+        self.topmost_var = tk.BooleanVar(value=self.config.get("always_on_top", True))
+        self.topmost_cb = ttk.Checkbutton(engine_frame, text="置顶", variable=self.topmost_var,
+                                          command=self._toggle_topmost)
+        self.topmost_cb.pack(side=tk.LEFT)
 
         self.help_window = None
         self.help_btn = ttk.Button(engine_frame, text="❔", width=3, command=self._open_help)
-        self.help_btn.pack(side=tk.LEFT, padx=(2, 0))
-
-        self.topmost_var = tk.BooleanVar(value=self.config.get("always_on_top", True))
-        self.topmost_cb = ttk.Checkbutton(engine_frame, text="窗口置顶", variable=self.topmost_var,
-                                          command=self._toggle_topmost)
-        self.topmost_cb.pack(side=tk.RIGHT)
+        self.help_btn.pack(side=tk.RIGHT)
+        self.settings_btn = ttk.Button(engine_frame, text="⚙", width=3, command=self._open_settings)
+        self.settings_btn.pack(side=tk.RIGHT, padx=(0, 4))
 
         # ---- 分隔 ----
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))
 
         # ---- 输入/输出区域 ----
-        text_pane = tk.PanedWindow(
+        self.text_pane = tk.PanedWindow(
             main,
             orient=tk.VERTICAL,
             borderwidth=0,
@@ -282,12 +278,12 @@ class TranslatorApp:
             sashrelief=tk.GROOVE,
             showhandle=False,
         )
-        text_pane.pack(fill=tk.BOTH, expand=True)
+        self.text_pane.pack(fill=tk.BOTH, expand=True)
 
-        input_area = ttk.Frame(text_pane)
-        output_area = ttk.Frame(text_pane)
-        text_pane.add(input_area, stretch="always", minsize=90)
-        text_pane.add(output_area, stretch="always", minsize=90)
+        input_area = ttk.Frame(self.text_pane)
+        output_area = ttk.Frame(self.text_pane)
+        self.text_pane.add(input_area, stretch="always")
+        self.text_pane.add(output_area, stretch="always")
 
         # ---- 输入区域头（标签、语言选择和字数） ----
         in_header = ttk.Frame(input_area)
@@ -298,11 +294,12 @@ class TranslatorApp:
             in_header, textvariable=self.src_var, values=list(SOURCE_LANGUAGE_DISPLAY.values()),
             state="readonly", style="Compact.TCombobox", width=7, font=FONT,
         )
-        self.src_combo.pack(side=tk.LEFT, padx=(6, 0))
+        char_width = font.Font(root=self.root, font=FONT_BOLD).measure("字")
+        self.src_combo.pack(side=tk.LEFT, padx=(6 + char_width, 0))
         self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
 
-        self.swap_btn = ttk.Button(in_header, text="⇄", width=2, command=self._do_swap)
-        self.swap_btn.pack(side=tk.LEFT, padx=3)
+        self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
+        self.swap_btn.pack(side=tk.LEFT, padx=2)
 
         self.tgt_var = tk.StringVar(value=self._target_code_to_display(self.config["target_lang"]))
         self.tgt_combo = ttk.Combobox(
@@ -320,7 +317,7 @@ class TranslatorApp:
         in_frame = ttk.Frame(input_area)
         in_frame.pack(fill=tk.BOTH, expand=True)
 
-        self.input_text = tk.Text(in_frame, wrap=tk.WORD, font=FONT, height=6,
+        self.input_text = tk.Text(in_frame, wrap=tk.WORD, font=FONT, height=2,
                                   relief=tk.SOLID, borderwidth=1, undo=True,
                                   background="#FFFDF7")
         in_scroll = ttk.Scrollbar(in_frame, orient=tk.VERTICAL, command=self.input_text.yview)
@@ -358,7 +355,7 @@ class TranslatorApp:
         out_frame = ttk.Frame(output_area)
         out_frame.pack(fill=tk.BOTH, expand=True)
 
-        self.output_text = tk.Text(out_frame, wrap=tk.WORD, font=FONT, height=6,
+        self.output_text = tk.Text(out_frame, wrap=tk.WORD, font=FONT, height=2,
                                    relief=tk.SOLID, borderwidth=1, state=tk.DISABLED,
                                    background="#F3F7FB")
         out_scroll = ttk.Scrollbar(out_frame, orient=tk.VERTICAL, command=self.output_text.yview)
@@ -367,6 +364,35 @@ class TranslatorApp:
         out_scroll.pack(side=tk.RIGHT, fill=tk.Y)
         self.output_text.tag_configure("error", foreground="#CC0000")
         self.output_text.tag_configure("loading", foreground="#888888")
+        self.text_pane.bind("<Configure>", self._fit_text_sash)
+
+    def _update_minimum_height(self):
+        self.root.update_idletasks()
+        pane = self.text_pane
+        height = int(pane.cget("sashwidth"))
+        for text in (self.input_text, self.output_text):
+            body = text.master
+            area = body.master
+            # 标题及提示按实际高度计算，正文只需两行，滚动条可以随之缩短。
+            minimum = area.winfo_reqheight() - body.winfo_reqheight() + text.winfo_reqheight()
+            pane.paneconfigure(area, minsize=minimum)
+            height += minimum
+        pane.configure(height=height)
+        self.root.update_idletasks()
+        self.root.minsize(MAIN_WINDOW_MIN_WIDTH, self.root.winfo_reqheight())
+        self._fit_text_sash()
+
+    def _fit_text_sash(self, event=None):
+        # Tk 缩窗时会沿用手动拖过的分隔位置，可能把下方的两行挤掉。
+        pane = self.text_pane
+        top, bottom = pane.panes()
+        low = int(pane.panecget(top, "minsize"))
+        bottom_height = int(pane.panecget(bottom, "minsize"))
+        high = pane.winfo_height() - int(pane.cget("sashwidth")) - bottom_height
+        if low <= high:
+            x, y = pane.sash_coord(0)
+            if not low <= y <= high:
+                pane.sash_place(0, x, max(low, min(y, high)))
 
     # ========== 快捷键 ==========
 
@@ -708,6 +734,7 @@ class TranslatorApp:
             self._history_save = None
             if not future.result():
                 self.history_warning.pack(before=self.output_text.master, anchor=tk.W, pady=(0, 2))
+                self._update_minimum_height()
 
     def _on_translate_fail(self, request: TranslationRequest, message: str):
         if not self._accept_translation(request):
@@ -779,7 +806,9 @@ class TranslatorApp:
 
     def _replace_output(self, text, tag=None):
         self._history_save = None
-        self.history_warning.pack_forget()
+        if self.history_warning.winfo_manager():
+            self.history_warning.pack_forget()
+            self._update_minimum_height()
         self.copy_btn.configure(state=tk.NORMAL if self._result_text is not None else tk.DISABLED)
         self.output_text.configure(state=tk.NORMAL)
         self.output_text.delete("1.0", tk.END)
