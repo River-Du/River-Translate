@@ -57,9 +57,20 @@ class OutputActionTests(TranslatorAppTestCase):
         self.assertEqual(self.app.output_text.get("1.0", "end-1c"), result)
 
     def test_history_write_failure_leaves_result_available(self):
+        self.app.root.update_idletasks()
+        toolbar = self.app.copy_btn.master
+        normal_width = toolbar.winfo_reqwidth()
         self.app.history_mgr.path.write_bytes(b'[{"source_text":"recoverable"}')
         self.finish_translation(self.start_translation("original"), "translation")
-        self.assertIn("历史未保存", self.app.output_label.cget("text"))
+        self.app.root.update_idletasks()
+        self.assertEqual(toolbar.winfo_reqwidth(), normal_width)
+        self.assertEqual(self.app.history_warning.winfo_manager(), "pack")
+        self.assertIn("历史未保存", self.app.history_warning.cget("text"))
         self.app.copy_btn.invoke()
         self.copy.assert_called_once_with("translation")
         self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "translation")
+
+        self.app.history_mgr.path.write_text("[]", encoding="utf-8")
+        self.finish_translation(self.start_translation("next"), "new result")
+        self.assertEqual(self.app.history_warning.winfo_manager(), "")
+        self.assertEqual(self.app.history_mgr.get_all()[0]["target_text"], "new result")

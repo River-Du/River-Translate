@@ -348,8 +348,7 @@ class TranslatorApp:
         # ---- 输出区域头（标签 + 操作按钮） ----
         out_header = ttk.Frame(output_area)
         out_header.pack(fill=tk.X, pady=(0, 2))
-        self.output_label = ttk.Label(out_header, text="翻译结果", font=FONT_BOLD)
-        self.output_label.pack(side=tk.LEFT)
+        ttk.Label(out_header, text="翻译结果", font=FONT_BOLD).pack(side=tk.LEFT)
 
         self.copy_btn = ttk.Button(
             out_header, text="📋 复制", width=9, command=self._do_copy, state=tk.DISABLED
@@ -363,6 +362,10 @@ class TranslatorApp:
             out_header, text="📜 历史", width=9, command=self._open_history
         )
         self.history_btn.pack(side=tk.RIGHT, padx=2)
+
+        self.history_warning = ttk.Label(
+            output_area, text="历史未保存，请检查 history.json 和目录权限。", foreground="#9A4300",
+        )
 
         # ---- 输出框 ----
         out_frame = ttk.Frame(output_area)
@@ -722,7 +725,7 @@ class TranslatorApp:
             "time": datetime.now().isoformat(timespec="seconds"),
         })
         if not saved:
-            self.output_label.configure(text="翻译结果（历史未保存）")
+            self.history_warning.pack(before=self.output_text.master, anchor=tk.W, pady=(0, 2))
 
         self._finish_translation(request_id)
 
@@ -808,7 +811,7 @@ class TranslatorApp:
         self._replace_output(text)
 
     def _replace_output(self, text, tag=None):
-        self.output_label.configure(text="翻译结果")
+        self.history_warning.pack_forget()
         self.copy_btn.configure(state=tk.NORMAL if self._result_text is not None else tk.DISABLED)
         self.output_text.configure(state=tk.NORMAL)
         self.output_text.delete("1.0", tk.END)
