@@ -17,10 +17,15 @@ class WindowLayoutTests(TranslatorAppTestCase):
 
     def drag_sash(self, target):
         sash = self.app.text_sash
+        start = sash.winfo_y()
         sash.event_generate("<ButtonPress-1>", x=30, y=2)
-        for event in ("<B1-Motion>", "<ButtonRelease-1>"):
-            sash.event_generate(event, x=30, y=target - sash.winfo_y() + 2)
-            self.root.update()
+        sash.event_generate("<B1-Motion>", x=30, y=target - start + 2)
+        self.root.update()
+        self.assertEqual(sash.winfo_y(), start)
+        self.assertTrue(self.app._sash_preview.winfo_ismapped())
+        sash.event_generate("<ButtonRelease-1>", x=30, y=target - start + 2)
+        self.root.update()
+        self.assertFalse(self.app._sash_preview.winfo_ismapped())
 
     def test_resizing_changes_both_text_heights_by_equal_amounts_after_drag(self):
         top, bottom = self.app.input_text, self.app.output_text

@@ -279,10 +279,12 @@ class TranslatorApp:
         output_area.grid(row=2, column=0, sticky="nsew")
         self.text_sash = ttk.Frame(pane, height=10, cursor="sb_v_double_arrow")
         self.text_sash.grid(row=1, column=0, sticky="ew")
+        self._sash_preview = ttk.Separator(pane, orient=tk.HORIZONTAL)
         pane.bind("<Configure>", self._limit_text_split)
         for button in (1, 2):
             self.text_sash.bind(f"<ButtonPress-{button}>", self._start_sash_drag)
             self.text_sash.bind(f"<B{button}-Motion>", self._drag_text_sash)
+            self.text_sash.bind(f"<ButtonRelease-{button}>", self._drag_text_sash)
 
         # ---- 输入区域头（标签、语言选择和字数） ----
         in_header = ttk.Frame(input_area)
@@ -374,6 +376,11 @@ class TranslatorApp:
     def _drag_text_sash(self, event):
         upper, lower = (area.winfo_height() - area.winfo_reqheight() for area in self.text_areas)
         delta = max(-upper, min(lower, event.y - self._sash_grip))
+        if event.type == tk.EventType.Motion:
+            y = self.text_sash.winfo_y() + self.text_sash.winfo_height() // 2 + delta
+            self._sash_preview.place(y=y, relwidth=1, anchor=tk.W)
+            return
+        self._sash_preview.place_forget()
         if delta:
             pane = event.widget.master
             difference = (upper + delta) - (lower - delta)

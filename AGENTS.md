@@ -10,6 +10,12 @@ Python 3.8+ required. No install step — run directly from repo root. `run.bat`
 
 Run regression tests from the repo root with `python -m unittest discover`.
 
+## Making changes
+
+- If a request would require a disproportionately complex workaround or a departure from project conventions and the user may be unaware of the cost, leave the affected code unchanged and explain the trade-off.
+- Keep code concise, idiomatic, and consistent with the surrounding style. Favor straightforward implementations and avoid speculative safeguards or redundant abstractions.
+- Review related features and modules before editing. Reuse or consolidate shared logic where it improves maintainability, and check compatibility with existing callers and saved data.
+
 ## Architecture
 
 The `src` package uses the Python standard library:
