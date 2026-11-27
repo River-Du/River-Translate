@@ -1,3 +1,4 @@
+from src.views import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
 
 
@@ -75,3 +76,28 @@ class WindowLayoutTests(TranslatorAppTestCase):
                     self.assertIsNotNone(second)
                     self.assertEqual(second[3], first[3])
                     self.assertIsNone(text.dlineinfo("3.0"))
+
+    def test_dialogs_fit_their_controls_at_large_display_scaling(self):
+        old_scale = self.root.tk.call("tk", "scaling")
+        self.addCleanup(self.root.tk.call, "tk", "scaling", old_scale)
+        self.root.tk.call("tk", "scaling", 2.667)
+        dialog = SettingsDialog(self.root, self.app.config, self.app._save_config_fields,
+                                self.app._on_settings_saved, "general")
+        for tab in ("general", "deepl", "ai1"):
+            dialog.active_tab.set(tab)
+            dialog._switch_tab()
+            dialog.dialog.geometry("%dx%d" % dialog.dialog.minsize())
+            self.root.update()
+            frame = dialog.tab_frames[tab]
+            self.assertGreaterEqual(frame.winfo_height(), frame.winfo_reqheight())
+            self.assertGreaterEqual(frame.winfo_width(), frame.winfo_reqwidth())
+        dialog._close()
+
+        self.app._open_help()
+        help_window = self.app.help_window
+        help_window.geometry("400x300")
+        self.root.update()
+        frames = help_window.winfo_children()[0].winfo_children()
+        close, = [w for frame in frames for w in frame.winfo_children() if w.winfo_class() == "TButton"]
+        self.assertTrue(close.winfo_ismapped())
+        self.assertTrue(all(help_window.resizable()))

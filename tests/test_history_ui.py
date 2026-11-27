@@ -15,6 +15,31 @@ class HistoryWindowTests(TranslatorAppTestCase):
                 self.app._on_history_select,
             )
 
+    def test_resizing_history_columns_preserves_selection_without_restoring(self):
+        self.app.root.attributes("-alpha", 0)
+        self.app.root.deiconify()
+        self.assertTrue(self.app.history_mgr.add({"source_text": "saved"}))
+        dialog = self.open_history()
+        dialog.dialog.attributes("-alpha", 0)
+        dialog.dialog.deiconify()
+        self.wait_for(lambda: not dialog._busy)
+        tree = dialog.tree
+        item, = tree.get_children()
+        tree.selection_set(item)
+        y = tree.bbox(item)[1] // 2
+        width = tree.column("source", "width")
+        x = next(x for x in range(tree.winfo_width()) if tree.identify_region(x, y) == "separator")
+        for event, pos in (("<ButtonPress-1>", x), ("<B1-Motion>", x - 30), ("<ButtonRelease-1>", x - 30)):
+            tree.event_generate(event, x=pos, y=y)
+            self.app.root.update()
+        self.assertLess(tree.column("source", "width"), width)
+        self.assertEqual(tree.selection(), (item,))
+        for timestamp in (1000, 1100):
+            tree.event_generate("<ButtonPress-1>", x=20, y=y, time=timestamp)
+            tree.event_generate("<ButtonRelease-1>", x=20, y=y, time=timestamp + 10)
+        self.assertTrue(dialog.dialog.winfo_exists())
+        self.assertEqual(self.app.input_text.get("1.0", "end-1c"), "")
+
     def test_locked_history_keeps_ui_responsive_and_operations_in_order(self):
         store = self.app.history_mgr
         with _json_lock(store.path):

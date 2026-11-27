@@ -270,7 +270,7 @@ class ConfigManager:
             with _json_lock(self.path, reading=True):
                 config = self._merge_defaults(self._read_file())
         except (OSError, ValueError):
-            config = self._copy_default()
+            config = copy.deepcopy(DEFAULT_CONFIG)
         self._last_local = copy.deepcopy(config)
         return config
 
@@ -336,8 +336,8 @@ class ConfigManager:
 
     def _merge_defaults(self, loaded):
         """严格合并：仅保留默认配置中存在的 key，自动清理过期字段"""
-        result = self._copy_default()
-        if not isinstance(loaded, dict):
+        result = copy.deepcopy(DEFAULT_CONFIG)
+        if loaded is None:
             return result
 
         loaded_engines = loaded.get("engines", {})
@@ -345,73 +345,40 @@ class ConfigManager:
             loaded_engines = {}
 
         for key in DEFAULT_CONFIG:
-            if key not in loaded:
-                continue
-            if key != "engines":
+            if key != "engines" and key in loaded:
                 result[key] = loaded[key]
-                continue
-
-            for eng, defaults in DEFAULT_CONFIG["engines"].items():
-                engine_loaded = loaded_engines.get(eng, {})
-                if not isinstance(engine_loaded, dict):
-                    continue
-                # 仅保留该引擎默认中存在的字段
-                result["engines"][eng].update(
-                    {field: engine_loaded[field] for field in defaults if field in engine_loaded}
-                )
+        for engine, fields in result["engines"].items():
+            values = loaded_engines.get(engine)
+            if isinstance(values, dict):
+                fields.update({key: values[key] for key in fields if key in values})
         self._normalize_config(result)
         return result
 
     @staticmethod
     def _normalize_config(config):
         for field in CONFIG_INT_FIELDS:
-            config[field] = coerce_config_int(field, config.get(field))
+            config[field] = coerce_config_int(field, config[field])
         for field in BOOL_FIELDS:
-            if type(config.get(field)) is not bool:
+            if type(config[field]) is not bool:
                 config[field] = DEFAULT_CONFIG[field]
         config["current_engine"] = _coerce_choice(
             config.get("current_engine"),
             DEFAULT_CONFIG["engines"],
             DEFAULT_CONFIG["current_engine"],
         )
-        config["source_lang"] = _coerce_choice(
-            config.get("source_lang"),
-            VALID_LANGUAGE_CODES,
-            DEFAULT_CONFIG["source_lang"],
-        )
-        config["target_lang"] = _coerce_choice(
-            config.get("target_lang"),
-            VALID_LANGUAGE_CODES,
-            DEFAULT_CONFIG["target_lang"],
-        )
-
-        ConfigManager._normalize_engine_fields(config)
-
-    @staticmethod
-    def _normalize_engine_fields(config):
-        engines = config.get("engines", {})
-        if not isinstance(engines, dict):
-            config["engines"] = ConfigManager._copy_default()["engines"]
-            return
+        for field in ("source_lang", "target_lang"):
+            config[field] = _coerce_choice(config[field], VALID_LANGUAGE_CODES, DEFAULT_CONFIG[field])
 
         for engine, defaults in DEFAULT_CONFIG["engines"].items():
-            engine_config = engines.get(engine)
-            if not isinstance(engine_config, dict):
-                engines[engine] = copy.deepcopy(defaults)
-                continue
-
+            engine_config = config["engines"][engine]
             for field, default in defaults.items():
-                value = engine_config.get(field)
+                value = engine_config[field]
                 if field == "max_chars":
                     engine_config[field] = coerce_config_int("max_chars", value)
                 elif field == "current_api":
                     engine_config[field] = coerce_engine_api_mode(engine, value)
                 elif isinstance(default, str) and not isinstance(value, str):
                     engine_config[field] = default
-
-    @staticmethod
-    def _copy_default():
-        return copy.deepcopy(DEFAULT_CONFIG)
 
 
 # ============================================================
@@ -476,10 +443,7 @@ class HistoryManager:
         normalized = dict(entry)
         for field in HISTORY_STRING_FIELDS:
             value = normalized.get(field, "")
-            if value is None:
-                normalized[field] = ""
-            else:
-                normalized[field] = value if isinstance(value, str) else str(value)
+            normalized[field] = "" if value is None else str(value)
         return normalized
 
     @staticmethod

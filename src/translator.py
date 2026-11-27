@@ -251,10 +251,7 @@ class BaseTranslator(ABC):
 class DeepLTranslator(BaseTranslator):
     def __init__(self, config):
         self.current_api = coerce_engine_api_mode("deepl", config.get("current_api"))
-        if self.current_api == "pro":
-            self.api_key = str(config.get("api_key_pro") or "")
-        else:
-            self.api_key = str(config.get("api_key_free") or "")
+        self.api_key = str(config.get(f"api_key_{self.current_api}") or "")
 
     def translate(self, text, source_lang, target_lang):
         if not self.api_key:
@@ -376,8 +373,8 @@ class OpenAITranslator(BaseTranslator):
 
         url = self._chat_completions_url()
 
-        src_name = LANGUAGES.get(source_lang, source_lang)
-        tgt_name = LANGUAGES.get(target_lang, target_lang)
+        src_name = LANGUAGES[source_lang]
+        tgt_name = LANGUAGES[target_lang]
 
         if source_lang == "auto":
             system_prompt = f"你是一个翻译助手。请将用户输入的文本翻译为{tgt_name}，只输出译文，不要添加任何解释或额外内容。"

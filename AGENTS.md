@@ -51,7 +51,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 
 - Bottom bar packed first with `side=tk.BOTTOM` to prevent being pushed off-screen when window shrinks.
 - Translate button is `tk.Button` (not ttk) for color control — stays enabled during translation, switches to terminate mode.
-- Auto-translate uses `auto_translate_delay_ms` from the general settings. Each keystroke restarts the timer. History restore cancels pending auto-translate to avoid overwriting.
+- Auto-translate uses `auto_translate_delay_ms` from the general settings. Editing the text restarts the timer. History restore cancels pending auto-translate to avoid overwriting.
 
 ## Gotchas
 

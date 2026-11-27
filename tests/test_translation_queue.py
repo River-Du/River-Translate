@@ -4,6 +4,29 @@ from tests.app_case import TranslatorAppTestCase
 
 
 class TranslationQueueTests(TranslatorAppTestCase):
+    def test_text_edits_trigger_auto_translate_but_cursor_keys_do_not(self):
+        self.app.auto_translate_var.set(True)
+        self.app.config["auto_translate_delay_ms"] = 0
+        root, text = self.app.root, self.app.input_text
+        root.attributes("-alpha", 0)
+        root.deiconify()
+        root.update()
+        text.focus_force()
+        text.insert("1.0", "first")
+        root.update()
+        self.assertEqual(self.workers.call_count, 1)
+        self.app._terminate_translation()
+        text.event_generate("<KeyRelease-Left>")
+        root.update()
+        self.assertEqual(self.workers.call_count, 1)
+        self.app._on_history_select({"source_text": "saved", "target_text": "history"})
+        root.update()
+        self.assertEqual(self.workers.call_count, 1)
+        text.insert(tk.END, " edit")
+        root.update()
+        self.assertEqual(self.workers.call_count, 2)
+        self.assertEqual(self.app._active_request.text, "saved edit")
+
     def test_late_result_cannot_finish_a_new_request_with_the_same_text(self):
         first = self.start_translation("same")
         self.app._terminate_translation()

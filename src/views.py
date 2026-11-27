@@ -7,7 +7,7 @@ import copy
 import tkinter as tk
 from datetime import datetime
 from threading import Thread
-from tkinter import ttk
+from tkinter import font, ttk
 
 from src.config import (
     AI_ENGINE_CODES,
@@ -15,10 +15,8 @@ from src.config import (
     BUILTIN_ENGINE_CODES,
     CONFIG_INT_FIELDS,
     DEFAULT_CONFIG,
-    DEFAULT_MAX_CHARS,
     ENGINE_API_MODES,
     coerce_engine_api_mode,
-    config_int_requirement,
     parse_config_int,
 )
 from src.translator import ENGINE_NAMES, create_translator
@@ -30,7 +28,6 @@ FONT_BTN = ("Microsoft YaHei UI", 13, "bold")
 
 MAIN_WINDOW_WIDTH = 600
 MAIN_WINDOW_HEIGHT = 640
-MAIN_WINDOW_MIN_WIDTH = 536
 SETTINGS_WINDOW_WIDTH = MAIN_WINDOW_WIDTH
 SETTINGS_WINDOW_HEIGHT = 500
 HISTORY_WINDOW_WIDTH = MAIN_WINDOW_WIDTH
@@ -48,6 +45,8 @@ def apply_window_icon(window):
 
 def center_on_parent(window, parent, width, height):
     window.update_idletasks()
+    min_width, min_height = window.minsize()
+    width, height = max(width, min_width), max(height, min_height)
     x = parent.winfo_rootx() + (parent.winfo_width() - width) // 2
     y = parent.winfo_rooty() + (parent.winfo_height() - height) // 2
     window.geometry(f"{width}x{height}+{x}+{y}")
@@ -92,8 +91,6 @@ class SettingsDialog:
         self.dialog.withdraw()
         apply_window_icon(self.dialog)
         self.dialog.title("设置")
-        self.dialog.resizable(True, True)
-        self.dialog.minsize(SETTINGS_WINDOW_WIDTH, SETTINGS_WINDOW_HEIGHT)
         self.dialog.transient(parent)
         if topmost:
             self.dialog.attributes("-topmost", True)
@@ -132,9 +129,7 @@ class SettingsDialog:
                             command=self._switch_tab).pack(side=tk.LEFT, padx=6)
 
         # 分隔：选项卡 ↔ 设置内容
-        ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(4, 0))
-        tk.Frame(main, height=2, bg="#555555").pack(fill=tk.X, pady=(1, 0))
-        ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(1, 5))
+        ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(4, 5))
 
         footer = ttk.Frame(main)
         footer.pack(side=tk.BOTTOM, fill=tk.X)
@@ -155,10 +150,7 @@ class SettingsDialog:
         self.content_area = ttk.Frame(main)
         self.content_area.pack(fill=tk.BOTH, expand=True)
 
-        self.tab_frames = {}
-        for code in self.TABS:
-            f = self._make_tab_frame(code)
-            self.tab_frames[code] = f
+        self.tab_frames = {code: self._make_tab_frame(code) for code in self.TABS}
 
         self._switch_tab()
 
@@ -169,7 +161,7 @@ class SettingsDialog:
             self._make_general_tab(f)
             return f
 
-        cfg = self.config["engines"].get(code, {})
+        cfg = self.config["engines"][code]
         if code in ENGINE_API_MODES:
             mode = coerce_engine_api_mode(code, cfg.get("current_api"))
             self.api_types[code] = tk.StringVar(value=mode)
@@ -177,20 +169,20 @@ class SettingsDialog:
         if code == "deepl":
             self._make_radio(f, "Free API (api-free.deepl.com)", self.api_types[code], "free")
             self.entries[(code, "api_key_free")] = self._make_stacked_entry(
-                f, "Free API Key:", cfg.get("api_key_free", ""), show="*"
+                f, "Free API Key:", cfg["api_key_free"], show="*"
             )
             ttk.Separator(f, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=6)
             self._make_radio(f, "Pro API (api.deepl.com)", self.api_types[code], "pro")
             self.entries[(code, "api_key_pro")] = self._make_stacked_entry(
-                f, "Pro API Key:", cfg.get("api_key_pro", ""), show="*"
+                f, "Pro API Key:", cfg["api_key_pro"], show="*"
             )
 
         elif code == "baidu":
             self.entries[(code, "app_id")] = self._make_stacked_entry(
-                f, "AppID:", cfg.get("app_id", "")
+                f, "AppID:", cfg["app_id"]
             )
             self.entries[(code, "secret_key")] = self._make_stacked_entry(
-                f, "SecretKey:", cfg.get("secret_key", ""), show="*"
+                f, "SecretKey:", cfg["secret_key"], show="*"
             )
 
         elif code == "google":
@@ -198,13 +190,14 @@ class SettingsDialog:
             ttk.Separator(f, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=6)
             self._make_radio(f, "Cloud Translation API", self.api_types[code], "cloud")
             self.entries[(code, "api_key")] = self._make_stacked_entry(
-                f, "API Key:", cfg.get("api_key", ""), show="*"
+                f, "API Key:", cfg["api_key"], show="*"
             )
 
         elif code in AI_ENGINE_CODES:
             self._make_ai_tab(f, code, cfg)
 
-        self.max_entries[code] = self._add_max_chars_to_tab(f, cfg)
+        ttk.Separator(f, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(8, 6))
+        self.max_entries[code] = self._make_row(f, "最大字数:", cfg["max_chars"])
 
         return f
 
@@ -219,41 +212,28 @@ class SettingsDialog:
             self.general_entries[field] = entry
 
     def _make_ai_tab(self, parent, code, cfg):
-        defaults = DEFAULT_CONFIG["engines"][code]
-        self.entries[(code, "name")] = self._make_row(parent, "名称:", cfg.get("name", ""))
+        self.entries[(code, "name")] = self._make_row(parent, "名称:", cfg["name"])
         self.entries[(code, "api_key")] = self._make_row(
-            parent, "API Key:", cfg.get("api_key", ""), show="*"
+            parent, "API Key:", cfg["api_key"], show="*"
         )
         self.entries[(code, "base_url")] = self._make_row(
-            parent, "Base URL:", cfg.get("base_url", defaults["base_url"])
+            parent, "Base URL:", cfg["base_url"]
         )
         self.entries[(code, "model")] = self._make_row(
-            parent, "Model:", cfg.get("model", defaults["model"])
+            parent, "Model:", cfg["model"]
         )
         ttk.Separator(parent, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=6)
-        self.entries[(code, "domain")] = self._make_row(parent, "领域/风格:", cfg.get("domain", ""))
+        self.entries[(code, "domain")] = self._make_row(parent, "领域/风格:", cfg["domain"])
 
     def _make_radio(self, parent, text, variable, value):
-        frame = ttk.Frame(parent)
-        frame.pack(fill=tk.X, pady=(4, 2))
-        ttk.Radiobutton(frame, text=text, variable=variable, value=value).pack(anchor=tk.W)
+        ttk.Radiobutton(parent, text=text, variable=variable, value=value).pack(anchor=tk.W, pady=(4, 2))
 
     def _make_stacked_entry(self, parent, label, default="", show=None):
         ttk.Label(parent, text=label).pack(anchor=tk.W)
-        entry = ttk.Entry(parent, font=FONT, width=52, show=show)
+        entry = ttk.Entry(parent, font=FONT, show=show)
         entry.insert(0, str(default))
         entry.pack(fill=tk.X, pady=(2, 10))
         return entry
-
-    def _add_max_chars_to_tab(self, f, cfg):
-        ttk.Separator(f, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(8, 6))
-        row = ttk.Frame(f)
-        row.pack(fill=tk.X, pady=2)
-        ttk.Label(row, text="最大字数:", width=10).pack(side=tk.LEFT)
-        max_entry = ttk.Entry(row, font=FONT)
-        max_entry.insert(0, str(cfg.get("max_chars", DEFAULT_MAX_CHARS)))
-        max_entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        return max_entry
 
     def _make_row(self, parent, label, default="", show=None):
         row = ttk.Frame(parent)
@@ -266,12 +246,14 @@ class SettingsDialog:
 
     def _switch_tab(self):
         self._test_id += 1
-        for code, frame in self.tab_frames.items():
+        for frame in self.tab_frames.values():
             frame.pack_forget()
         self.tab_frames[self.active_tab.get()].pack(fill=tk.BOTH, expand=True)
         self.settings_status.configure(text="")
         state = tk.DISABLED if self.active_tab.get() == "general" else tk.NORMAL
         self.test_btn.configure(state=state)
+        self.dialog.update_idletasks()
+        self.dialog.minsize(self.dialog.winfo_reqwidth(), self.dialog.winfo_reqheight())
 
     # ---------- 读取/写入 ----------
 
@@ -280,11 +262,7 @@ class SettingsDialog:
         if not self._collect_general_values():
             return False
 
-        for code in self.TABS:
-            if code != "general":
-                if not self._collect_engine_values(code):
-                    return False
-        return True
+        return all(self._collect_engine_values(code) for code in self.config["engines"])
 
     def _collect_general_values(self):
         for field, (label, _) in self.GENERAL_FIELDS.items():
@@ -305,11 +283,10 @@ class SettingsDialog:
                 code, self.api_types[code].get()
             )
 
-        if code in self.max_entries:
-            max_chars = self._read_config_int(self.max_entries[code], "max_chars", "最大字数", code)
-            if max_chars is None:
-                return False
-            self.config["engines"][code]["max_chars"] = max_chars
+        max_chars = self._read_config_int(self.max_entries[code], "max_chars", "最大字数", code)
+        if max_chars is None:
+            return False
+        self.config["engines"][code]["max_chars"] = max_chars
 
         if code in AI_ENGINE_CODES:
             self._apply_ai_defaults(code)
@@ -317,15 +294,10 @@ class SettingsDialog:
 
     def _apply_ai_defaults(self, code):
         defaults = DEFAULT_CONFIG["engines"][code]
-        self.config["engines"][code]["name"] = (
-            self.config["engines"][code]["name"] or defaults["name"]
-        )
-        self.config["engines"][code]["base_url"] = (
-            self.config["engines"][code]["base_url"] or defaults["base_url"]
-        )
-        self.config["engines"][code]["model"] = (
-            self.config["engines"][code]["model"] or defaults["model"]
-        )
+        values = self.config["engines"][code]
+        for field in ("name", "base_url", "model"):
+            if not values[field]:
+                values[field] = defaults[field]
 
     def _save(self):
         if self._saving or not self._collect_values():
@@ -354,24 +326,21 @@ class SettingsDialog:
         )
 
     def _validate_engine_names(self):
-        used = {}
-        for code in BUILTIN_ENGINE_CODES:
-            used[ENGINE_NAMES[code]] = code
+        used = {ENGINE_NAMES[code] for code in BUILTIN_ENGINE_CODES}
         for code in AI_ENGINE_CODES:
             name = self.config["engines"][code]["name"]
             if name in used:
                 entry = self.entries[(code, "name")]
                 self._show_input_error(entry, f"名称“{name}”已被其他引擎使用", code)
                 return False
-            used[name] = code
+            used.add(name)
         return True
 
     def _read_config_int(self, entry, field, label, tab="general"):
         try:
             return parse_config_int(field, entry.get())
-        except ValueError:
-            requirement = config_int_requirement(field)
-            return self._show_input_error(entry, f"{label}请输入{requirement}", tab)
+        except ValueError as error:
+            return self._show_input_error(entry, f"{label}请输入{error}", tab)
 
     def _show_input_error(self, entry, message, tab):
         if self.active_tab.get() != tab:
@@ -451,7 +420,6 @@ class HistoryDialog:
         self.dialog.withdraw()
         apply_window_icon(self.dialog)
         self.dialog.title("翻译历史")
-        self.dialog.resizable(True, True)
         self.dialog.minsize(400, 280)
         self.dialog.transient(parent)
         if topmost:
@@ -472,19 +440,18 @@ class HistoryDialog:
         bf.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
 
         self.status_label = ttk.Label(bf, text="正在读取历史…", foreground="gray")
-        self.status_label.pack(side=tk.LEFT)
-
         self.restore_btn = ttk.Button(bf, text="回填", command=self._on_select)
         self.restore_btn.pack(side=tk.RIGHT)
         self.clear_history_btn = ttk.Button(bf, text="清空历史", command=self._clear)
         self.clear_history_btn.pack(side=tk.RIGHT, padx=2)
+        self.status_label.pack(side=tk.LEFT)
 
         # Treeview 样式：增高行 + 字体
-        style = ttk.Style()
-        style.configure("History.Treeview", font=FONT, rowheight=34)
+        table_font = font.Font(root=self.dialog, font=FONT)
+        style = ttk.Style(self.dialog)
+        style.configure("History.Treeview", font=FONT, rowheight=table_font.metrics("linespace") + 6)
         style.configure("History.Treeview.Heading", font=FONT_BOLD)
 
-        # Treeview：两列——原文（自适应）+ 时间（固定居右）
         lf = ttk.Frame(main)
         lf.pack(fill=tk.BOTH, expand=True)
 
@@ -492,19 +459,15 @@ class HistoryDialog:
                                  selectmode="browse", style="History.Treeview")
         self.tree.heading("source", text="翻译原文")
         self.tree.heading("time", text="时间")
-        self.tree.column("source", minwidth=80, stretch=True)
-        self.tree.column("time", width=140, minwidth=140, stretch=False, anchor="e")
-
-        # 禁止拖动列分隔线
-        self.tree.bind("<Button-1>", self._prevent_separator_resize, add="+")
-        self.tree.bind("<B1-Motion>", self._prevent_separator_resize, add="+")
+        self.tree.column("source", width=320, minwidth=80)
+        self.tree.column("time", width=table_font.measure("00-00 00:00") + 12, anchor="e")
 
         sb = ttk.Scrollbar(lf, orient=tk.VERTICAL, command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
 
-        self.tree.bind("<Double-Button-1>", self._on_select)
+        self.tree.bind("<Double-Button-1>", self._on_double_click)
         self.tree.bind("<Return>", self._on_select)
         self.tree.bind("<<TreeviewSelect>>", self._refresh_buttons)
         self._refresh_buttons()
@@ -533,9 +496,9 @@ class HistoryDialog:
         )
         self._refresh_buttons()
 
-    def _prevent_separator_resize(self, event):
-        if self.tree.identify_region(event.x, event.y) == "separator":
-            return "break"
+    def _on_double_click(self, event):
+        if self.tree.identify_region(event.x, event.y) == "cell":
+            self._on_select()
 
     def _preview(self, text, limit=120):
         text = " ".join(str(text).split())

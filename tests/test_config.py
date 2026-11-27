@@ -34,6 +34,19 @@ class ConfigSaveTests(unittest.TestCase):
         saved = ConfigManager(self.path).load()
         self.assertEqual(saved["engines"]["ai2"]["model"], "new-model")
 
+    def test_malformed_engine_fields_are_normalized_before_reaching_the_ui(self):
+        defaults = self.first.load()
+        self.path.parent.mkdir(exist_ok=True)
+        self.path.write_text(json.dumps({"current_engine": [], "engines": {
+            "baidu": 12, "google": {"max_chars": False, "api_key": [], "obsolete": 42},
+            "ai1": {"model": "custom"},
+        }}), encoding="utf-8")
+        loaded = self.first.load()
+        self.assertEqual(loaded["current_engine"], defaults["current_engine"])
+        for engine in ("baidu", "google"):
+            self.assertEqual(loaded["engines"][engine], defaults["engines"][engine])
+        self.assertEqual(loaded["engines"]["ai1"]["model"], "custom")
+
     def test_startup_save_adds_auto_translate_delay_to_older_config(self):
         config = self.first.load()
         del config["auto_translate_delay_ms"]
