@@ -66,7 +66,7 @@ HELP_TEXT = (
     "【语言】\n"
     "源语言可设为「自动检测」。\n"
     "「自动中英」只统计文字字符，汉字超过半数时译为英语，否则译为中文。\n"
-    "指定源语言和目标语言后可交换方向。有译文时也会交换原文和译文。\n\n"
+    "⇄ 交换语言方向，「自动检测」与「自动中英」随位置互换。有译文时将其放入输入框。\n\n"
     "【翻译引擎】\n"
     "「谷歌翻译」: 免费接口无需配置，开箱即用。\n"
     "「百度翻译」: 国内可直接使用，需在设置中配置。\n"
@@ -315,7 +315,6 @@ class TranslatorApp:
         self.tgt_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
         for combo in (self.engine_combo, self.src_combo, self.tgt_combo):
             combo.bind("<<ComboboxSelected>>", lambda event: event.widget.selection_clear(), add="+")
-        self._refresh_swap_button_state()
 
         self.char_label = ttk.Label(in_header, anchor=tk.E, font=FONT, foreground="gray")
         self.char_label.pack(side=tk.RIGHT)
@@ -447,7 +446,6 @@ class TranslatorApp:
         return TARGET_DISPLAY_TO_LANGUAGE.get(display, "auto")
 
     def _on_lang_select(self, event=None):
-        self._refresh_swap_button_state()
         self._save_config()
         self._on_input_change()
 
@@ -769,16 +767,7 @@ class TranslatorApp:
         self.engine_combo.configure(state=combo_state)
         self.src_combo.configure(state=combo_state)
         self.tgt_combo.configure(state=combo_state)
-        self._refresh_swap_button_state()
-
-    def _refresh_swap_button_state(self):
-        disabled = (
-            self._active_request is not None
-            or self._source_display_to_code(self.src_var.get()) == "auto"
-            or self._target_display_to_code(self.tgt_var.get()) == "auto"
-        )
-        state = tk.DISABLED if disabled else tk.NORMAL
-        self.swap_btn.configure(state=state)
+        self.swap_btn.configure(state=tk.DISABLED if translating else tk.NORMAL)
 
     def _set_output_message(self, msg, error=False):
         self._result_text = None
@@ -807,27 +796,16 @@ class TranslatorApp:
     def _do_swap(self):
         if self._active_request is not None:
             return
-        src = self.src_var.get()
-        tgt = self.tgt_var.get()
-        if (
-            self._source_display_to_code(src) == "auto"
-            or self._target_display_to_code(tgt) == "auto"
-        ):
-            return
+        src = self._source_display_to_code(self.src_var.get())
+        tgt = self._target_display_to_code(self.tgt_var.get())
+        self.src_var.set(self._source_code_to_display(tgt))
+        self.tgt_var.set(self._target_code_to_display(src))
 
-        self.src_var.set(tgt)
-        self.tgt_var.set(src)
-        self._refresh_swap_button_state()
-
-        new_result = ""
         if self._result_text is not None:
-            new_result = self.input_text.get("1.0", "end-1c")
-            self.input_text.delete("1.0", tk.END)
-            self.input_text.insert("1.0", self._result_text)
-        self._set_result(new_result)
-
-        self._on_input_change()
-        self._save_config()
+            self.input_text.replace("1.0", "end-1c", self._result_text)
+        else:
+            self._set_result("")
+        self._on_lang_select()
 
     def _do_copy(self):
         if self._result_text is not None:
@@ -973,7 +951,6 @@ class TranslatorApp:
             engine = DEFAULT_CONFIG["current_engine"]
         self.src_var.set(self._source_code_to_display(entry.get("source_lang")))
         self.tgt_var.set(self._target_code_to_display(entry.get("target_lang")))
-        self._refresh_swap_button_state()
         self.engine_var.set(ENGINE_NAMES[engine])
         self.config["current_engine"] = engine
 
