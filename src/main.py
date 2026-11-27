@@ -911,7 +911,7 @@ class TranslatorApp:
 
         self.engine_combo.configure(values=list(ENGINE_NAMES.values()))
         self.engine_var.set(ENGINE_NAMES[self.config["current_engine"]])
-        self._on_input_change()
+        self._update_char_count()
 
     def _sync_ai_names(self):
         for key in BUILTIN_ENGINE_CODES:
