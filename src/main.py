@@ -9,10 +9,10 @@ River Translate - 主界面 (tkinter)
 import copy
 import ctypes
 import sys
-import threading
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from threading import Thread
 import tkinter as tk
 from tkinter import ttk
 
@@ -162,13 +162,12 @@ class TranslatorApp:
 
         # 运行时状态
         self._closed = False
-        self._translating = False
+        self._active_request = None
         self._auto_translate_job = None
         self._clipboard_last_sequence = None
         self._pending_text = None
         self._skip_next_auto_translate = False
         self._translation_id = 0
-        self._active_text = ""
         self._result_text = None
 
         # 建 UI
@@ -390,7 +389,7 @@ class TranslatorApp:
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _on_global_clear(self, event=None):
-        if self._translating:
+        if self._active_request is not None:
             self._terminate_translation()
             return "break"
         self._do_clear()
@@ -410,7 +409,7 @@ class TranslatorApp:
     def _on_close(self):
         self._closed = True
         self._cancel_auto_translate()
-        self._translation_id += 1
+        self._cancel_translation_state()
         self._save_config()
         self.root.destroy()
 
@@ -453,7 +452,9 @@ class TranslatorApp:
         if self._skip_next_auto_translate:
             self._skip_next_auto_translate = False
             return
-        if not normalized_text or (self._translating and normalized_text == self._active_text):
+        if not normalized_text:
+            return
+        if self._active_request is not None and normalized_text == self._active_request.text:
             return
         if self.auto_translate_var.get():
             self._auto_translate_job = self.root.after(1000, self._run_auto_translate)
@@ -483,12 +484,11 @@ class TranslatorApp:
     def _cancel_translation_state(self):
         self._pending_text = None
         self._translation_id += 1
-        self._active_text = ""
-        if self._translating:
-            self._set_translating(False)
+        if self._active_request is not None:
+            self._set_active_request(None)
 
     def _terminate_translation(self):
-        if not self._translating:
+        if self._active_request is None:
             return
         self._cancel_auto_translate()
         self._cancel_translation_state()
@@ -605,15 +605,15 @@ class TranslatorApp:
     # ========== 核心翻译流程 ==========
 
     def _on_translate_button(self):
-        if self._translating:
+        if self._active_request is not None:
             self._terminate_translation()
         else:
             self._do_translate()
 
     def _do_translate(self):
         text = self.input_text.get("1.0", "end-1c").strip()
-        if self._translating:
-            self._pending_text = text if text and text != self._active_text else None
+        if self._active_request is not None:
+            self._pending_text = text if text and text != self._active_request.text else None
             return
         self._pending_text = None
         self._cancel_auto_translate()
@@ -644,14 +644,8 @@ class TranslatorApp:
             "engines": {engine: engine_cfg},
         }
         self._translation_id += 1
-        request_id = self._translation_id
-        self._active_text = text
-
-        self._set_translating(True)
-        self._set_output_message("翻译中...")
-
         request = TranslationRequest(
-            request_id=request_id,
+            request_id=self._translation_id,
             engine=engine,
             config=request_config,
             text=text,
@@ -659,14 +653,11 @@ class TranslatorApp:
             target_language=request_tgt_code,
             display_target_language=tgt_code,
         )
-        t = threading.Thread(
-            target=self._translate_worker,
-            args=(request,),
-            daemon=True,
-        )
-        t.start()
+        self._set_active_request(request)
+        self._set_output_message("翻译中...")
+        Thread(target=self._translate_worker, args=(request,), daemon=True).start()
 
-    def _translate_worker(self, request):
+    def _translate_worker(self, request: TranslationRequest):
         try:
             translator = create_translator(request.engine, request.config)
             result = translator.translate(
@@ -674,30 +665,14 @@ class TranslatorApp:
                 request.source_language,
                 request.target_language,
             )
-
-            self._schedule_on_main(
-                self._on_translate_ok,
-                result,
-                request.engine,
-                request.source_language,
-                request.display_target_language,
-                request.text,
-                request.request_id,
-            )
         except AuthError as e:
-            self._schedule_on_main(
-                self._on_auth_error,
-                str(e),
-                request.text,
-                request.request_id,
-            )
+            message = str(e) or "请先配置 API 密钥"
         except Exception as e:
-            self._schedule_on_main(
-                self._on_translate_fail,
-                str(e),
-                request.text,
-                request.request_id,
-            )
+            message = f"错误: {e}"
+        else:
+            self._schedule_on_main(self._on_translate_ok, request, result)
+            return
+        self._schedule_on_main(self._on_translate_fail, request, message)
 
     def _schedule_on_main(self, callback, *args):
         if self._closed:
@@ -707,8 +682,8 @@ class TranslatorApp:
         except (tk.TclError, RuntimeError):
             pass
 
-    def _on_translate_ok(self, result, engine, src_code, tgt_code, submitted_text, request_id):
-        if self._discard_stale_translation(submitted_text, request_id):
+    def _on_translate_ok(self, request: TranslationRequest, result: str):
+        if not self._accept_translation(request):
             return
 
         self._set_result(result)
@@ -719,51 +694,37 @@ class TranslatorApp:
 
         # 记历史
         saved = self.history_mgr.add({
-            "source_text": submitted_text,
-            "source_lang": src_code,
+            "source_text": request.text,
+            "source_lang": request.source_language,
             "target_text": result,
-            "target_lang": tgt_code,
-            "engine": engine,
+            "target_lang": request.display_target_language,
+            "engine": request.engine,
             "time": datetime.now().isoformat(timespec="seconds"),
         })
         if not saved:
             self.history_warning.pack(before=self.output_text.master, anchor=tk.W, pady=(0, 2))
 
-        self._finish_translation(request_id)
+        self._finish_translation(request)
 
-    def _on_auth_error(self, msg, submitted_text, request_id):
-        if self._discard_stale_translation(submitted_text, request_id):
+    def _on_translate_fail(self, request: TranslationRequest, message: str):
+        if not self._accept_translation(request):
             return
-        self._set_output_message(msg or "请先配置 API 密钥", error=True)
-        self._finish_translation(request_id)
+        self._set_output_message(message, error=True)
+        self._finish_translation(request)
 
-    def _on_translate_fail(self, msg, submitted_text, request_id):
-        if self._discard_stale_translation(submitted_text, request_id):
-            return
-        self._set_output_message(f"错误: {msg}", error=True)
-        self._finish_translation(request_id)
-
-    def _discard_stale_translation(self, submitted_text, request_id):
-        if not self._is_stale_translation(submitted_text, request_id):
+    def _accept_translation(self, request):
+        if request is not self._active_request:
             return False
-        if request_id == self._translation_id:
-            self._set_output_message("输入内容已更改，已忽略本次翻译结果")
-        self._finish_translation(request_id)
-        return True
-
-    def _is_stale_translation(self, submitted_text, request_id):
-        if request_id != self._translation_id:
+        if request.text == self.input_text.get("1.0", "end-1c").strip():
             return True
-        current_text = self.input_text.get("1.0", "end-1c").strip()
-        return current_text != submitted_text
+        self._set_output_message("输入内容已更改，已忽略本次翻译结果")
+        self._finish_translation(request)
+        return False
 
-    def _finish_translation(self, request_id):
-        if request_id != self._translation_id:
-            return
-        self._active_text = ""
-        self._set_translating(False)
+    def _finish_translation(self, request):
+        self._set_active_request(None)
         if self._pending_text is not None:
-            self.root.after(0, self._run_pending_translation, request_id)
+            self.root.after(0, self._run_pending_translation, request.request_id)
 
     def _run_pending_translation(self, request_id):
         if request_id != self._translation_id:
@@ -773,8 +734,9 @@ class TranslatorApp:
         if text is not None and text == self.input_text.get("1.0", "end-1c").strip():
             self._do_translate()
 
-    def _set_translating(self, translating):
-        self._translating = translating
+    def _set_active_request(self, request):
+        self._active_request = request
+        translating = request is not None
         combo_state = tk.DISABLED if translating else "readonly"
         self.settings_btn.configure(state=tk.DISABLED if translating else tk.NORMAL)
         if translating:
@@ -795,7 +757,7 @@ class TranslatorApp:
 
     def _refresh_swap_button_state(self):
         disabled = (
-            self._translating
+            self._active_request is not None
             or self._source_display_to_code(self.src_var.get()) == "auto"
             or self._target_display_to_code(self.tgt_var.get()) == "auto"
         )
@@ -825,7 +787,7 @@ class TranslatorApp:
     # ========== 其他操作 ==========
 
     def _do_swap(self):
-        if self._translating:
+        if self._active_request is not None:
             return
         src = self.src_var.get()
         tgt = self.tgt_var.get()
@@ -873,7 +835,7 @@ class TranslatorApp:
     # ========== 设置弹窗 ==========
 
     def _open_settings(self):
-        if self._translating:
+        if self._active_request is not None:
             return
         SettingsDialog(
             self.root,
@@ -1408,7 +1370,7 @@ class SettingsDialog:
             except Exception as e:
                 self._schedule_test_result(self._on_test_fail, str(e), test_id)
 
-        threading.Thread(target=worker, daemon=True).start()
+        Thread(target=worker, daemon=True).start()
 
     def _schedule_test_result(self, callback, *args):
         if self._closed:

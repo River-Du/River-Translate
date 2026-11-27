@@ -58,7 +58,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - Baidu API requires MD5 signature: `hashlib.md5(appid + text + salt + secret_key)`.
 - When adding an engine, update `ENGINES`, `DEFAULT_ENGINE_NAMES`, `DEFAULT_CONFIG` and `SettingsDialog.TAB_LABELS`, then wire its settings fields into `_make_tab_frame` and collection. Include editable names in `_sync_ai_names()`. Tab order follows the engine defaults. The main window stores the selected engine ID in `config["current_engine"]`.
 - `DEFAULT_CONFIG` in `config.py` is the single source of truth for all config keys. `_merge_defaults` walks it strictly — any key not in `DEFAULT_CONFIG` is dropped on load. If you rename a config field, users must delete `config.json`.
-- Translation uses a `_translation_id` counter and current text checks to discard stale results. A queued follow-up also checks the request ID and its submitted text before starting, so history restore can invalidate it.
+- The active `TranslationRequest` is shared by the worker and its completion callbacks. Only that request can finish the translation. Queued follow-ups also check the request ID and current input before starting.
 - Request config, including current engine config and `request_timeout_seconds`, is deep-copied before passing to worker threads to avoid races with the settings dialog.
 - `ConfigManager.load()` normalizes `current_engine`, `source_lang`, and `target_lang` to valid values; history restore still uses local UI fallbacks for old records.
 - Each `ConfigManager` tracks its own last local snapshot. Saves merge changed fields into the latest file under a process lock, so closing one window preserves edits from another.

@@ -23,7 +23,7 @@ class TranslatorAppTestCase(unittest.TestCase):
             self.app = main.TranslatorApp()
         self.addCleanup(self.app.root.destroy)
         self.app.auto_translate_var.set(False)
-        worker = patch.object(main.threading, "Thread")
+        worker = patch.object(main, "Thread")
         self.workers = worker.start()
         self.addCleanup(worker.stop)
 
@@ -34,7 +34,4 @@ class TranslatorAppTestCase(unittest.TestCase):
         return self.workers.call_args.kwargs["args"][0]
 
     def finish_translation(self, request, result):
-        self.app._on_translate_ok(
-            result, request.engine, request.source_language,
-            request.display_target_language, request.text, request.request_id,
-        )
+        self.app._on_translate_ok(request, result)

@@ -4,6 +4,17 @@ from tests.app_case import TranslatorAppTestCase
 
 
 class TranslationQueueTests(TranslatorAppTestCase):
+    def test_late_result_cannot_finish_a_new_request_with_the_same_text(self):
+        first = self.start_translation("same")
+        self.app._terminate_translation()
+        second = self.start_translation("same")
+        self.finish_translation(first, "old result")
+        self.app._on_translate_fail(first, "old error")
+        self.assertIs(self.app._active_request, second)
+        self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "翻译中...")
+        self.finish_translation(second, "new result")
+        self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "new result")
+
     def start_with_pending_input(self):
         request = self.start_translation("first")
         self.app._translate_clipboard_text("second")

@@ -15,7 +15,7 @@ class OutputActionTests(TranslatorAppTestCase):
 
     def test_swap_after_failure_keeps_source_and_only_changes_languages(self):
         request = self.start_translation("original")
-        self.app._on_translate_fail("offline", request.text, request.request_id)
+        self.app._on_translate_fail(request, "错误: offline")
         self.app._do_copy()
         self.copy.assert_not_called()
         self.assertTrue(self.app.copy_btn.instate(["disabled"]))
