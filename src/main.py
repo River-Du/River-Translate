@@ -82,7 +82,7 @@ HELP_TEXT = (
     "「自定义AI」: 支持OpenAI兼容接口如DeepSeek等，需在设置中配置，可填写「领域/风格」来调整翻译风格。\n\n"
     "【可选功能】\n"
     "剪贴板翻译 ：检测到新剪贴板内容时自动翻译。\n"
-    "自动翻译 ：停止输入约 1 秒后自动翻译。\n"
+    "自动翻译 ：停止输入后自动翻译，等待时间可在设置的「通用」页调整。\n"
     "自动复制 ：翻译完成后自动复制译文到剪贴板。\n"
     "置顶 ：主窗口始终保持在其他窗口上方。\n\n"
     "【历史记录】\n"
@@ -456,7 +456,6 @@ class TranslatorApp:
         if self._pending_text != normalized_text:
             self._pending_text = None
 
-        # 自动翻译：输入停止 1 秒后触发
         self._cancel_auto_translate()
         if self._skip_next_auto_translate:
             self._skip_next_auto_translate = False
@@ -466,7 +465,9 @@ class TranslatorApp:
         if self._active_request is not None and normalized_text == self._active_request.text:
             return
         if self.auto_translate_var.get():
-            self._auto_translate_job = self.root.after(1000, self._run_auto_translate)
+            self._auto_translate_job = self.root.after(
+                self.config["auto_translate_delay_ms"], self._run_auto_translate
+            )
 
     def _run_auto_translate(self):
         self._auto_translate_job = None

@@ -28,6 +28,7 @@ DEFAULT_MAX_CHARS = 5000
 MIN_ENGINE_MAX_CHARS = 100
 MAX_ENGINE_MAX_CHARS = 100000
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 30
+DEFAULT_AUTO_TRANSLATE_DELAY_MS = 1000
 DEFAULT_CLIPBOARD_POLL_MS = 500
 MIN_CLIPBOARD_POLL_MS = 100
 MAX_CLIPBOARD_POLL_MS = 5000
@@ -50,6 +51,7 @@ VALID_LANGUAGE_CODES = tuple(LANGUAGES)
 
 CONFIG_INT_FIELDS = {
     "request_timeout_seconds": (DEFAULT_REQUEST_TIMEOUT_SECONDS, 1, None),
+    "auto_translate_delay_ms": (DEFAULT_AUTO_TRANSLATE_DELAY_MS, 0, 60000),
     "clipboard_poll_ms": (
         DEFAULT_CLIPBOARD_POLL_MS,
         MIN_CLIPBOARD_POLL_MS,
@@ -210,6 +212,7 @@ DEFAULT_CONFIG = {
     "auto_copy": False,
     "clipboard_translate": False,
     "request_timeout_seconds": DEFAULT_REQUEST_TIMEOUT_SECONDS,
+    "auto_translate_delay_ms": DEFAULT_AUTO_TRANSLATE_DELAY_MS,
     "clipboard_poll_ms": DEFAULT_CLIPBOARD_POLL_MS,
     "history_max_items": DEFAULT_HISTORY_MAX_ITEMS,
     "engines": {
@@ -265,10 +268,8 @@ class ConfigManager:
     def load(self):
         try:
             with _json_lock(self.path, reading=True):
-                config = self._read()
+                config = self._merge_defaults(self._read_file())
         except (OSError, ValueError):
-            config = None
-        if config is None:
             config = self._copy_default()
         self._last_local = copy.deepcopy(config)
         return config
@@ -278,15 +279,17 @@ class ConfigManager:
             return False
         try:
             if config == self._last_local and self.path.is_file():
-                # 即使没有改动，也要区分有效配置与已损坏的文件。
+                # 已有配置缺少新增字段时，仍需补写默认值。
                 with _json_lock(self.path, reading=True):
-                    if self._read() is not None:
+                    stored = self._read_file()
+                    if stored is not None and DEFAULT_CONFIG.keys() <= stored.keys():
                         return True
             with _json_lock(self.path):
-                latest = self._read()
-                if latest is None or self._last_local is None:
+                stored = self._read_file()
+                if stored is None or self._last_local is None:
                     latest = config
                 else:
+                    latest = self._merge_defaults(stored)
                     self._apply_changes(latest, self._last_local, config)
                 if not _write_json(self.path, latest):
                     return False
@@ -305,7 +308,7 @@ class ConfigManager:
 
     # ------- private -------
 
-    def _read(self):
+    def _read_file(self):
         try:
             with self.path.open("r", encoding="utf-8-sig") as file:
                 data = json.load(file)
@@ -313,7 +316,7 @@ class ConfigManager:
             return None
         if not isinstance(data, dict):
             raise ValueError("配置文件的根节点应为 JSON 对象")
-        return self._merge_defaults(data)
+        return data
 
     @staticmethod
     def _apply_changes(latest, previous, local):

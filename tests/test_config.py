@@ -1,3 +1,4 @@
+import json
 import multiprocessing
 import unittest
 from pathlib import Path
@@ -32,6 +33,19 @@ class ConfigSaveTests(unittest.TestCase):
         self.assertTrue(self.first.save(old))
         saved = ConfigManager(self.path).load()
         self.assertEqual(saved["engines"]["ai2"]["model"], "new-model")
+
+    def test_startup_save_adds_auto_translate_delay_to_older_config(self):
+        config = self.first.load()
+        del config["auto_translate_delay_ms"]
+        config["auto_copy"] = True
+        self.path.parent.mkdir(exist_ok=True)
+        self.path.write_text(json.dumps(config), encoding="utf-8")
+
+        loaded = self.first.load()
+        self.assertEqual(loaded["auto_translate_delay_ms"], 1000)
+        self.assertTrue(self.first.save(loaded))
+        saved = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(saved, {**config, "auto_translate_delay_ms": 1000})
 
     def test_processes_can_edit_different_fields_of_the_same_engine(self):
         local = self.first.load()

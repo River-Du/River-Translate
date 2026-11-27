@@ -1,3 +1,4 @@
+import gc
 import time
 import tkinter as tk
 import unittest
@@ -11,6 +12,8 @@ from src import main
 
 class TranslatorAppTestCase(unittest.TestCase):
     def setUp(self):
+        # 在主线程回收上个测试的 Tk 对象，再启动新窗口的后台线程。
+        gc.collect()
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         path = Path(folder.name)

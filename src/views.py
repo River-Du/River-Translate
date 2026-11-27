@@ -60,6 +60,7 @@ class SettingsDialog:
     TABS = ("general", *DEFAULT_CONFIG["engines"])
     GENERAL_FIELDS = (
         ("request_timeout_seconds", "超时时间"),
+        ("auto_translate_delay_ms", "自动翻译等待（毫秒）"),
         ("clipboard_poll_ms", "剪贴板周期"),
         ("history_max_items", "历史上限"),
     )
@@ -214,6 +215,7 @@ class SettingsDialog:
                 parent,
                 f"{label}:",
                 self.config.get(field, default),
+                label_width=20,
             )
 
     def _make_ai_tab(self, parent, code, cfg):
@@ -253,10 +255,10 @@ class SettingsDialog:
         max_entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
         return max_entry
 
-    def _make_row(self, parent, label, default="", show=None):
+    def _make_row(self, parent, label, default="", show=None, label_width=10):
         row = ttk.Frame(parent)
         row.pack(fill=tk.X, pady=2)
-        ttk.Label(row, text=label, width=10).pack(side=tk.LEFT)
+        ttk.Label(row, text=label, width=label_width).pack(side=tk.LEFT)
         entry = ttk.Entry(row, font=FONT, show=show)
         entry.insert(0, str(default))
         entry.pack(side=tk.LEFT, fill=tk.X, expand=True)

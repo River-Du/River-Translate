@@ -19,6 +19,21 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         entry.insert(0, str(timeout))
         return dialog
 
+    def test_saved_auto_translate_delay_is_used_on_next_input(self):
+        dialog = self.open_settings(30)
+        entry = dialog.general_entries["auto_translate_delay_ms"]
+        entry.delete(0, tk.END)
+        entry.insert(0, "350")
+        dialog._save()
+        self.wait_for(lambda: dialog._closed)
+        self.assertEqual(ConfigManager(self.app.config_mgr.path).load()["auto_translate_delay_ms"], 350)
+
+        self.app.auto_translate_var.set(True)
+        self.app.input_text.insert("1.0", "hello")
+        with patch.object(self.app.root, "after", wraps=self.app.root.after) as after:
+            self.app._on_input_change()
+            after.assert_called_once_with(350, self.app._run_auto_translate)
+
     def test_interleaved_saves_keep_settings_and_preferences(self):
         path = self.app.config_mgr.path
         dialog = self.open_settings(45)
