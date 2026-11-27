@@ -159,7 +159,7 @@ class TranslatorApp:
         self._translating = False
         self._auto_translate_job = None
         self._clipboard_last_sequence = None
-        self._pending_translate_after_current = False
+        self._pending_text = None
         self._skip_next_auto_translate = False
         self._translation_id = 0
         self._active_text = ""
@@ -433,19 +433,16 @@ class TranslatorApp:
     def _on_input_change(self, event=None):
         text = self.input_text.get("1.0", "end-1c")
         self._update_char_count(text)
+        normalized_text = text.strip()
+        if self._pending_text != normalized_text:
+            self._pending_text = None
 
         # 自动翻译：输入停止 1 秒后触发
         self._cancel_auto_translate()
         if self._skip_next_auto_translate:
             self._skip_next_auto_translate = False
             return
-        normalized_text = text.strip()
-        if not normalized_text:
-            if self._translating:
-                self._pending_translate_after_current = False
-            return
-        if self._translating and normalized_text == self._active_text:
-            self._pending_translate_after_current = False
+        if not normalized_text or (self._translating and normalized_text == self._active_text):
             return
         if self.auto_translate_var.get():
             self._auto_translate_job = self.root.after(1000, self._run_auto_translate)
@@ -473,7 +470,7 @@ class TranslatorApp:
             self._auto_translate_job = None
 
     def _cancel_translation_state(self):
-        self._pending_translate_after_current = False
+        self._pending_text = None
         self._translation_id += 1
         self._active_text = ""
         if self._translating:
@@ -488,7 +485,7 @@ class TranslatorApp:
 
     def _on_auto_translate_toggle(self):
         self._save_config()
-        self._pending_translate_after_current = False
+        self._pending_text = None
         if self.auto_translate_var.get():
             self._on_input_change()
         else:
@@ -552,18 +549,11 @@ class TranslatorApp:
         if text == self.input_text.get("1.0", "end-1c"):
             return
 
-        self._cancel_auto_translate()
-        self._pending_translate_after_current = False
         self._skip_next_auto_translate = True
         self.input_text.delete("1.0", tk.END)
         self.input_text.insert("1.0", text)
         self._on_input_change()
-        if self._translating:
-            self._pending_translate_after_current = (
-                text.strip() != self._active_text
-            )
-        else:
-            self._do_translate()
+        self._do_translate()
 
     def _get_max_chars(self):
         code = self._get_engine_code()
@@ -611,15 +601,13 @@ class TranslatorApp:
             self._do_translate()
 
     def _do_translate(self):
+        text = self.input_text.get("1.0", "end-1c").strip()
         if self._translating:
-            text = self.input_text.get("1.0", "end-1c").strip()
-            self._pending_translate_after_current = bool(
-                text and text != self._active_text
-            )
+            self._pending_text = text if text and text != self._active_text else None
             return
+        self._pending_text = None
         self._cancel_auto_translate()
 
-        text = self.input_text.get("1.0", "end-1c").strip()
         if not text:
             self._set_output_message("请输入要翻译的文本", error=True)
             return
@@ -747,11 +735,7 @@ class TranslatorApp:
     def _discard_stale_translation(self, submitted_text, request_id):
         if not self._is_stale_translation(submitted_text, request_id):
             return False
-        if (
-            request_id == self._translation_id
-            and not self._pending_translate_after_current
-            and self._auto_translate_job is None
-        ):
+        if request_id == self._translation_id:
             self._set_output_message("输入内容已更改，已忽略本次翻译结果")
         self._finish_translation(request_id)
         return True
@@ -767,11 +751,16 @@ class TranslatorApp:
             return
         self._active_text = ""
         self._set_translating(False)
-        if not self._pending_translate_after_current:
+        if self._pending_text is not None:
+            self.root.after(0, self._run_pending_translation, request_id)
+
+    def _run_pending_translation(self, request_id):
+        if request_id != self._translation_id:
             return
-        self._pending_translate_after_current = False
-        if self.input_text.get("1.0", "end-1c").strip():
-            self.root.after(0, self._do_translate)
+        text = self._pending_text
+        self._pending_text = None
+        if text is not None and text == self.input_text.get("1.0", "end-1c").strip():
+            self._do_translate()
 
     def _set_translating(self, translating):
         self._translating = translating
