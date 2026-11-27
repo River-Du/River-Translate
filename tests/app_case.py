@@ -30,6 +30,7 @@ class TranslatorAppTestCase(unittest.TestCase):
 
     def close_app(self):
         self.app._on_close()
+        self.app._config_tasks.close(wait=True)
         self.app._history_tasks.close(wait=True)
 
     def wait_for(self, predicate):

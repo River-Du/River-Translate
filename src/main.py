@@ -152,6 +152,7 @@ class TranslatorApp:
         # 配置 & 历史
         self.config_mgr = ConfigManager()
         self.config = self.config_mgr.load()
+        self._config_tasks = FileTasks(self.root)
         self.history_mgr = HistoryManager(
             max_items=self.config.get("history_max_items", DEFAULT_HISTORY_MAX_ITEMS)
         )
@@ -162,6 +163,7 @@ class TranslatorApp:
 
         # 同步 AI 名称到引擎列表
         self._sync_ai_names()
+        self._config_tasks.submit(self.config_mgr.save, copy.deepcopy(self.config))
 
         # 运行时状态
         self._closed = False
@@ -416,6 +418,7 @@ class TranslatorApp:
         self._cancel_auto_translate()
         self._cancel_translation_state()
         self._save_config()
+        self._config_tasks.close()
         self._history_tasks.close()
         self.root.destroy()
 
@@ -585,13 +588,22 @@ class TranslatorApp:
         return coerce_config_int("max_chars", value)
 
     def _save_config(self):
-        self.config["source_lang"] = self._source_display_to_code(self.src_var.get())
-        self.config["target_lang"] = self._target_display_to_code(self.tgt_var.get())
-        self.config["always_on_top"] = self.topmost_var.get()
-        self.config["auto_translate"] = self.auto_translate_var.get()
-        self.config["auto_copy"] = self.auto_copy_var.get()
-        self.config["clipboard_translate"] = self.clipboard_translate_var.get()
-        return self.config_mgr.save(self.config)
+        preferences = {
+            "current_engine": self.config["current_engine"],
+            "source_lang": self._source_display_to_code(self.src_var.get()),
+            "target_lang": self._target_display_to_code(self.tgt_var.get()),
+            "always_on_top": self.topmost_var.get(),
+            "auto_translate": self.auto_translate_var.get(),
+            "auto_copy": self.auto_copy_var.get(),
+            "clipboard_translate": self.clipboard_translate_var.get(),
+        }
+        self.config.update(preferences)
+        return self._save_config_fields(preferences)
+
+    def _save_config_fields(self, fields, on_done=None):
+        return self._config_tasks.submit(
+            self.config_mgr.save_fields, copy.deepcopy(fields), on_done=on_done
+        )
 
     # ========== 置顶 ==========
 
@@ -632,8 +644,6 @@ class TranslatorApp:
         if len(text) > max_chars:
             self._set_output_message(f"文本过长（{len(text)}/{max_chars}），请精简后重试", error=True)
             return
-
-        self._save_config()
 
         engine = self.config["current_engine"]
         src_code = self._source_display_to_code(self.src_var.get())
@@ -853,7 +863,7 @@ class TranslatorApp:
         SettingsDialog(
             self.root,
             self.config,
-            self.config_mgr,
+            self._save_config_fields,
             self._on_settings_saved,
             self.config["current_engine"],
             topmost=self.topmost_var.get(),
@@ -920,8 +930,8 @@ class TranslatorApp:
         y = self.root.winfo_rooty() + (self.root.winfo_height() - height) // 2
         window.geometry(f"{width}x{height}+{x}+{y}")
 
-    def _on_settings_saved(self, new_config):
-        self.config = new_config
+    def _on_settings_saved(self, fields):
+        self.config.update(fields)
         self._sync_ai_names()
         self.clipboard_poll_ms = self.config.get("clipboard_poll_ms", DEFAULT_CLIPBOARD_POLL_MS)
         limit = self.config["history_max_items"]
@@ -929,27 +939,8 @@ class TranslatorApp:
             # 已排队的操作继续使用提交时的上限。
             self.history_mgr = HistoryManager(self.history_mgr.path, max_items=limit)
 
-        self.src_var.set(self._source_code_to_display(self.config.get("source_lang", "auto")))
-        self.tgt_var.set(
-            self._target_code_to_display(
-                self.config.get("target_lang", DEFAULT_CONFIG["target_lang"])
-            )
-        )
-        self.topmost_var.set(self.config.get("always_on_top", True))
-        self.auto_translate_var.set(self.config.get("auto_translate", True))
-        self.auto_copy_var.set(self.config.get("auto_copy", False))
-        self.clipboard_translate_var.set(self.config.get("clipboard_translate", False))
-        self.root.attributes("-topmost", self.topmost_var.get())
-
         self.engine_combo.configure(values=list(ENGINE_NAMES.values()))
-        current_code = self.config.get("current_engine", DEFAULT_CONFIG["current_engine"])
-        self.engine_var.set(
-            ENGINE_NAMES.get(
-                current_code,
-                ENGINE_NAMES[DEFAULT_CONFIG["current_engine"]],
-            )
-        )
-        self._refresh_swap_button_state()
+        self.engine_var.set(ENGINE_NAMES[self.config["current_engine"]])
         self._on_input_change()
 
     def _sync_ai_names(self):
@@ -1049,9 +1040,9 @@ class SettingsDialog:
         "ai2": "AI 2",
     }
 
-    def __init__(self, parent, config, config_mgr, callback, initial_tab="google", topmost=False):
-        self.config = copy.deepcopy(config)
-        self.config_mgr = config_mgr
+    def __init__(self, parent, config, save_fields, callback, initial_tab="google", topmost=False):
+        self.config = {key: copy.deepcopy(config[key]) for key in (*CONFIG_INT_FIELDS, "engines")}
+        self._save_fields = save_fields
         self.callback = callback
         self.initial_tab = (
             initial_tab if initial_tab in self.TABS else DEFAULT_CONFIG["current_engine"]
@@ -1061,6 +1052,7 @@ class SettingsDialog:
         self.api_types = {}
         self.max_entries = {}
         self._closed = False
+        self._saving = False
         self._test_id = 0
 
         self.dialog = tk.Toplevel(parent)
@@ -1080,7 +1072,7 @@ class SettingsDialog:
         self.dialog.grab_set()
 
     def _close(self):
-        if self._closed:
+        if self._closed or self._saving:
             return
         self._closed = True
         self._test_id += 1
@@ -1099,7 +1091,8 @@ class SettingsDialog:
     # ---------- UI ----------
 
     def _build_ui(self):
-        main = ttk.Frame(self.dialog, padding=12)
+        self.saving_notice = ttk.Label(self.dialog, text="正在保存配置…", anchor=tk.CENTER)
+        main = self.form = ttk.Frame(self.dialog, padding=12)
         main.pack(fill=tk.BOTH, expand=True)
 
         # 引擎切换按钮
@@ -1308,18 +1301,30 @@ class SettingsDialog:
         )
 
     def _save(self):
-        if not self._collect_values():
+        if self._saving or not self._collect_values():
             return
         if not self._validate_engine_names():
             return
-        if not self.config_mgr.save(self.config):
-            self.settings_status.configure(
-                text="配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。",
-                foreground="red",
-            )
+        self._saving = True
+        self._test_id += 1
+        self.form.pack_forget()
+        self.saving_notice.pack(fill=tk.BOTH, expand=True)
+        self.dialog.focus_set()
+        self._save_fields(self.config, on_done=self._on_saved)
+
+    def _on_saved(self, future):
+        self._saving = False
+        if future.result():
+            self.callback(self.config)
+            self._close()
             return
-        self.callback(self.config)
-        self._close()
+        self.saving_notice.pack_forget()
+        self.form.pack(fill=tk.BOTH, expand=True)
+        self._switch_tab()
+        self.settings_status.configure(
+            text="配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。",
+            foreground="red",
+        )
 
     def _validate_engine_names(self):
         used = {}

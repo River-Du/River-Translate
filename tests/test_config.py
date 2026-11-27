@@ -70,3 +70,10 @@ class ConfigSaveTests(unittest.TestCase):
         self.path.write_bytes(original)
         self.assertTrue(self.first.save(local))
         self.assertTrue(ConfigManager(self.path).load()["auto_copy"])
+
+    def test_unchanged_settings_still_report_an_unreadable_file(self):
+        original = self.first.load()
+        self.assertTrue(self.first.save(original))
+        self.path.write_bytes(b"[")
+        self.assertFalse(self.first.save_fields({"engines": original["engines"]}))
+        self.assertEqual(self.path.read_bytes(), b"[")

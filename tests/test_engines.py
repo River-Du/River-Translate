@@ -46,7 +46,7 @@ class EngineSelectionTests(TranslatorAppTestCase):
             combo.event_generate("<<ComboboxSelected>>")
             self.assertEqual(self.app.config["current_engine"], "ai2")
             dialog = main.SettingsDialog(
-                self.app.root, self.app.config, self.app.config_mgr,
+                self.app.root, self.app.config, self.app._save_config_fields,
                 self.app._on_settings_saved, "ai2",
             )
             name = dialog.entries[("ai2", "name")]
@@ -55,6 +55,7 @@ class EngineSelectionTests(TranslatorAppTestCase):
             dialog.api_types["google"].set("cloud")
             dialog.api_types["deepl"].set("pro")
             dialog._save()
+            self.wait_for(lambda: dialog._closed)
             saved = main.ConfigManager(self.app.config_mgr.path).load()
             self.assertEqual((saved["current_engine"], self.app.engine_var.get()), ("ai2", "校对引擎"))
             self.assertEqual(saved["engines"]["google"]["current_api"], "cloud")

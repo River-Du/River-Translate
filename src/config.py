@@ -272,7 +272,10 @@ class ConfigManager:
             return False
         try:
             if config == self._last_local and self.path.is_file():
-                return True
+                # 即使没有改动，也要区分有效配置与已损坏的文件。
+                with _json_lock(self.path, reading=True):
+                    if self._read() is not None:
+                        return True
             with _json_lock(self.path):
                 latest = self._read()
                 if latest is None or self._last_local is None:
@@ -286,6 +289,13 @@ class ConfigManager:
         # 窗口仍显示自己的设置。用本地快照判断下次改动，避免回写其他窗口的字段。
         self._last_local = copy.deepcopy(config)
         return True
+
+    def save_fields(self, fields):
+        """将一个界面的顶层字段合并到本窗口最近保存的配置中。"""
+        if not isinstance(fields, dict):
+            return False
+        base = self._last_local if self._last_local is not None else self.load()
+        return self.save({**base, **fields})
 
     # ------- private -------
 
