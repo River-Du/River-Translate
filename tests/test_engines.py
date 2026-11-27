@@ -7,9 +7,22 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from src.config import DEFAULT_CONFIG, ENGINE_API_MODES, ConfigManager
-from src.translator import ENGINES, ENGINE_NAMES, create_translator
+from src.translator import ENGINES, ENGINE_NAMES, create_translator, resolve_target_language
 from src.views import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
+
+
+class TargetLanguageTests(unittest.TestCase):
+    def test_auto_requires_a_strict_han_majority(self):
+        for text, expected in (
+            ("A接口 2026！🙂", "en"), ("𠀀字é", "en"), ("汉é", "zh"), ("字ab", "zh"),
+            ("東京へいこう", "zh"), ("Привет 한국어", "zh"), ("123 !🙂", "zh"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(resolve_target_language("auto", text), expected)
+
+    def test_explicit_target_takes_precedence(self):
+        self.assertEqual(resolve_target_language("ja", "全是汉字"), "ja")
 
 
 class EngineDefinitionTests(unittest.TestCase):

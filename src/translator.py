@@ -74,30 +74,28 @@ BAIDU_QUOTA_ERROR_CODES = ("54003", "54004", "54005")
 
 
 def resolve_target_language(target_language: str, text: str) -> str:
-    """将“自动中英”解析为引擎可接受的具体目标语言。"""
+    """自动中英只统计文字字符，汉字超过半数时译为英语。"""
     if target_language != "auto":
         return target_language
-    return "en" if first_effective_character_is_chinese(text) else "zh"
 
-
-def first_effective_character_is_chinese(text: str) -> bool:
-    """判断文本的首个字母类字符是否为汉字。"""
+    han = other_letters = 0
     for character in text:
         if is_chinese_character(character):
-            return True
-        if unicodedata.category(character).startswith("L"):
-            return False
-    return False
+            han += 1
+        elif character.isalpha():
+            other_letters += 1
+    return "en" if han > other_letters else "zh"
 
 
 def is_chinese_character(character: str) -> bool:
     """判断单个字符是否为 CJK 汉字，并兼容旧版 Python 的 Unicode 数据库。"""
     if len(character) != 1:
         return False
+    name = unicodedata.name(character, "")
+    if name:
+        return name.startswith(CJK_CHARACTER_NAME_PREFIXES)
     codepoint = ord(character)
-    return any(
-        start <= codepoint <= end for start, end in CJK_CODEPOINT_RANGES
-    ) or unicodedata.name(character, "").startswith(CJK_CHARACTER_NAME_PREFIXES)
+    return any(start <= codepoint <= end for start, end in CJK_CODEPOINT_RANGES)
 
 
 # ============================================================
