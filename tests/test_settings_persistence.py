@@ -8,16 +8,56 @@ from tests.app_case import TranslatorAppTestCase
 
 
 class SettingsPersistenceTests(TranslatorAppTestCase):
-    def open_settings(self, timeout):
+    def open_settings(self, timeout=30, tab="general"):
         with patch.object(tk.Toplevel, "deiconify"), patch.object(tk.Toplevel, "grab_set"):
             dialog = SettingsDialog(
                 self.app.root, self.app.config, self.app._save_config_fields,
-                self.app._on_settings_saved, "general",
+                self.app._on_settings_saved, tab,
             )
         entry = dialog.general_entries["request_timeout_seconds"]
         entry.delete(0, tk.END)
         entry.insert(0, str(timeout))
         return dialog
+
+    @patch("src.views.Thread")
+    @patch("src.views.create_translator")
+    def test_editing_model_clears_completed_connection_test(self, create_translator, thread):
+        dialog = self.open_settings(tab="ai1")
+        create_translator.return_value.translate.return_value = "你好"
+        dialog.test_btn.invoke()
+        thread.call_args.kwargs["target"]()
+        self.app.root.update()
+        self.assertEqual(dialog.settings_status.cget("text"), "连接成功: 你好")
+
+        dialog.entries[("ai1", "model")].insert(tk.END, "-new")
+        self.assertEqual(dialog.settings_status.cget("text"), "")
+        self.assertTrue(dialog.test_btn.instate(["!disabled"]))
+        thread.assert_called_once()
+
+    @patch("src.views.Thread")
+    @patch("src.views.create_translator")
+    def test_changed_api_discards_late_results_during_retry(self, create_translator, thread):
+        dialog = self.open_settings(tab="google")
+        dialog.test_btn.invoke()
+        old_worker = thread.call_args.kwargs["target"]
+        dialog.api_types["google"].set("free")
+        self.assertTrue(dialog.test_btn.instate(["disabled"]))
+        dialog.api_types["google"].set("cloud")
+        self.assertTrue(dialog.test_btn.instate(["!disabled"]))
+        dialog.test_btn.invoke()
+        new_worker = thread.call_args.kwargs["target"]
+
+        translate = create_translator.return_value.translate
+        translate.side_effect = OSError("旧请求失败")
+        old_worker()
+        self.app.root.update()
+        self.assertTrue(dialog.test_btn.instate(["disabled"]))
+        self.assertEqual(dialog.settings_status.cget("text"), "测试中...")
+        translate.side_effect = None
+        translate.return_value = "新结果"
+        new_worker()
+        self.app.root.update()
+        self.assertEqual(dialog.settings_status.cget("text"), "连接成功: 新结果")
 
     def test_saved_auto_translate_delay_is_used_on_next_input(self):
         self.app._on_history_select({"source_text": "hello", "target_text": "你好"})

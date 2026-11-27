@@ -87,7 +87,7 @@ class SettingsDialog:
         self.max_entries = {}
         self._closed = False
         self._saving = False
-        self._test_id = 0
+        self._tested_config = None
 
         self.dialog = tk.Toplevel(parent)
         self.dialog.withdraw()
@@ -107,7 +107,7 @@ class SettingsDialog:
         if self._closed or self._saving:
             return
         self._closed = True
-        self._test_id += 1
+        self._tested_config = None
         try:
             self.dialog.destroy()
         except tk.TclError:
@@ -153,7 +153,12 @@ class SettingsDialog:
         self.content_area.pack(fill=tk.BOTH, expand=True)
 
         self.tab_frames = {code: self._make_tab_frame(code) for code in self.TABS}
-
+        on_edit = self.dialog.register(self._invalidate_connection_test)
+        for entry in (*self.entries.values(), *self.max_entries.values(),
+                      self.general_entries["request_timeout_seconds"]):
+            entry.configure(validate="key", validatecommand=on_edit)
+        for code, mode in self.api_types.items():
+            mode.trace_add("write", lambda *_, code=code: self._on_api_mode_change(code))
         self._switch_tab()
 
     def _make_tab_frame(self, code):
@@ -247,7 +252,7 @@ class SettingsDialog:
         return entry
 
     def _switch_tab(self):
-        self._test_id += 1
+        self._tested_config = None
         for frame in self.tab_frames.values():
             frame.pack_forget()
         self.tab_frames[self.active_tab.get()].pack(fill=tk.BOTH, expand=True)
@@ -264,6 +269,7 @@ class SettingsDialog:
             USER_DATA_DIR.mkdir(exist_ok=True)
             os.startfile(USER_DATA_DIR)
         except OSError as error:
+            self._invalidate_connection_test()
             self.settings_status.configure(text=f"无法打开配置目录: {error}", foreground="red")
 
     def _collect_values(self):
@@ -314,7 +320,7 @@ class SettingsDialog:
         if not self._validate_engine_names():
             return
         self._saving = True
-        self._test_id += 1
+        self._tested_config = None
         self.form.pack_forget()
         self.saving_notice.pack(fill=tk.BOTH, expand=True)
         self.dialog.focus_set()
@@ -352,6 +358,7 @@ class SettingsDialog:
             return self._show_input_error(entry, f"{label}请输入{error}", tab)
 
     def _show_input_error(self, entry, message, tab):
+        self._invalidate_connection_test()
         if self.active_tab.get() != tab:
             self.active_tab.set(tab)
             self._switch_tab()
@@ -361,6 +368,19 @@ class SettingsDialog:
         return None
 
     # ---------- 测试连接 ----------
+
+    def _on_api_mode_change(self, code):
+        if self._tested_config is not None:
+            tested_mode = self._tested_config["engines"][code]["current_api"]
+            if self.api_types[code].get() != tested_mode:
+                self._invalidate_connection_test()
+
+    def _invalidate_connection_test(self):
+        if self._tested_config is not None:
+            self._tested_config = None
+            self.settings_status.configure(text="")
+            self.test_btn.configure(state=tk.NORMAL)
+        return True  # ttk.Entry 的编辑校验需要返回 True 才会接受输入。
 
     def _test_connection(self):
         code = self.active_tab.get()
@@ -376,9 +396,7 @@ class SettingsDialog:
         self.config["request_timeout_seconds"] = timeout
         if not self._collect_engine_values(code):
             return
-        config_snapshot = copy.deepcopy(self.config)
-        self._test_id += 1
-        test_id = self._test_id
+        self._tested_config = config_snapshot = copy.deepcopy(self.config)
         self.settings_status.configure(text="测试中...", foreground="gray")
         self.test_btn.configure(state=tk.DISABLED)
 
@@ -386,31 +404,27 @@ class SettingsDialog:
             try:
                 tr = create_translator(code, config_snapshot)
                 result = tr.translate("hello", "auto", "zh")
-                self._schedule_test_result(self._on_test_ok, result, test_id)
             except Exception as e:
-                self._schedule_test_result(self._on_test_fail, str(e), test_id)
+                message, color = f"连接失败: {e}", "red"
+            else:
+                short = result[:30] + "..." if len(result) > 30 else result
+                message, color = f"连接成功: {short}", "green"
+            self._schedule_test_result(config_snapshot, message, color)
 
         Thread(target=worker, daemon=True).start()
 
-    def _schedule_test_result(self, callback, *args):
+    def _schedule_test_result(self, config_snapshot, message, color):
         if self._closed:
             return
         try:
-            self.dialog.after(0, callback, *args)
+            self.dialog.after(0, self._show_test_result, config_snapshot, message, color)
         except (tk.TclError, RuntimeError):
             pass
 
-    def _on_test_ok(self, result, test_id):
-        if self._closed or test_id != self._test_id or not self.dialog.winfo_exists():
+    def _show_test_result(self, config_snapshot, message, color):
+        if config_snapshot is not self._tested_config or not self.dialog.winfo_exists():
             return
-        short = result[:30] + "..." if len(result) > 30 else result
-        self.settings_status.configure(text=f"连接成功: {short}", foreground="green")
-        self.test_btn.configure(state=tk.NORMAL)
-
-    def _on_test_fail(self, msg, test_id):
-        if self._closed or test_id != self._test_id or not self.dialog.winfo_exists():
-            return
-        self.settings_status.configure(text=f"连接失败: {msg}", foreground="red")
+        self.settings_status.configure(text=message, foreground=color)
         self.test_btn.configure(state=tk.NORMAL)
 
 
