@@ -116,7 +116,11 @@ class WindowLayoutTests(TranslatorAppTestCase):
         help_window = self.app.help_window
         help_window.geometry("400x300")
         self.root.update()
-        frames = help_window.winfo_children()[0].winfo_children()
-        close, = [w for frame in frames for w in frame.winfo_children() if w.winfo_class() == "TButton"]
-        self.assertTrue(close.winfo_ismapped())
+        controls = help_window.winfo_children()[0].winfo_children()
+        self.assertCountEqual([w.winfo_class() for w in controls], ["Text", "TScrollbar"])
+        self.assertTrue(all(w.winfo_ismapped() for w in controls))
         self.assertTrue(all(help_window.resizable()))
+        help_window.tk.call(help_window.protocol("WM_DELETE_WINDOW"))
+        self.assertFalse(help_window.winfo_exists())
+        self.app.help_btn.invoke()
+        self.assertTrue(self.app.help_window.winfo_exists())

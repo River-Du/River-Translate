@@ -69,10 +69,6 @@ def open_help(parent, content, *, topmost=False):
     window = _create_dialog(parent, "帮助", topmost)
     main = ttk.Frame(window, padding=14)
     main.pack(fill=tk.BOTH, expand=True)
-    buttons = ttk.Frame(main)
-    buttons.pack(side=tk.BOTTOM, fill=tk.X, pady=(12, 0))
-    ttk.Button(buttons, text="关闭", command=window.destroy).pack(side=tk.RIGHT)
-
     text = tk.Text(main, wrap=tk.WORD, font=FONT, relief=tk.SOLID, borderwidth=1, padx=8, pady=8)
     scrollbar = ttk.Scrollbar(main, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)
