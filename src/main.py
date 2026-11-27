@@ -297,6 +297,7 @@ class TranslatorApp:
         output_area.grid(row=2, column=0, sticky="nsew")
         self.text_sash = ttk.Frame(pane, height=10, cursor="sb_v_double_arrow")
         self.text_sash.grid(row=1, column=0, sticky="ew")
+        pane.bind("<Configure>", self._limit_text_split)
         for button in (1, 2):
             self.text_sash.bind(f"<ButtonPress-{button}>", self._start_sash_drag)
             self.text_sash.bind(f"<B{button}-Motion>", self._drag_text_sash)
@@ -374,6 +375,16 @@ class TranslatorApp:
             pane.rowconfigure(row, weight=1, minsize=minimum)
             pane_height += minimum
         self.root.minsize(MAIN_WINDOW_MIN_WIDTH, controls_height + pane_height)
+        self._limit_text_split()
+
+    def _limit_text_split(self, event=None):
+        pane = self.text_sash.master
+        available = pane.winfo_height() - self.text_sash.winfo_reqheight()
+        extra = max(0, available - sum(area.winfo_reqheight() for area in self.text_areas))
+        # 碰到两行下限就缩小高度差，反向拉大时两框能立即平分新增空间。
+        for row in (0, 2):
+            if pane.rowconfigure(row, "pad") > extra:
+                pane.rowconfigure(row, pad=extra)
 
     def _start_sash_drag(self, event):
         self._sash_grip = event.y
@@ -383,9 +394,9 @@ class TranslatorApp:
         delta = max(-upper, min(lower, event.y - self._sash_grip))
         if delta:
             pane = event.widget.master
-            # pad 记录拖动后各行的额外高度，之后缩放由 grid 按相同权重分配。
-            pane.rowconfigure(0, pad=upper + delta)
-            pane.rowconfigure(2, pad=lower - delta)
+            difference = (upper + delta) - (lower - delta)
+            pane.rowconfigure(0, pad=max(0, difference))
+            pane.rowconfigure(2, pad=max(0, -difference))
 
     # ========== 快捷键 ==========
 

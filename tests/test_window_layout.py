@@ -38,14 +38,23 @@ class WindowLayoutTests(TranslatorAppTestCase):
                     changes = (current[0] - initial[0], current[1] - initial[1])
                     self.assertEqual(sum(changes), delta)
                     self.assertLessEqual(abs(changes[0] - changes[1]), 1)
-                if offset:
-                    self.resize(minimum + 100)
-                    smaller = bottom if offset > 0 else top
-                    self.assertEqual(smaller.winfo_height(), smaller.winfo_reqheight())
-                self.resize(minimum)
-                self.drag_sash(self.app.text_sash.winfo_y())
                 self.assertEqual(self.resize(original), initial)
                 self.assertEqual(self.resize(original, width=760), initial)
+
+    def test_growing_after_either_pane_reaches_its_minimum_shares_the_first_pixels(self):
+        minimum = self.root.minsize()[1]
+        required = (self.app.input_text.winfo_reqheight(), self.app.output_text.winfo_reqheight())
+        for smaller in (0, 1):
+            with self.subTest(smaller=smaller):
+                self.resize(minimum + 300)
+                self.drag_sash(0 if smaller == 0 else minimum + 300)
+                for extra in (300, 160, 0):
+                    at_limit = self.resize(minimum + extra)
+                    self.assertEqual(at_limit[smaller], required[smaller])
+                    self.assertEqual(sum(at_limit), sum(required) + extra)
+                    for growth in (2, 40):
+                        expected = tuple(height + growth // 2 for height in at_limit)
+                        self.assertEqual(self.resize(minimum + extra + growth), expected)
 
     def test_both_panes_show_two_lines_at_minimum_height_after_drag(self):
         texts = (self.app.input_text, self.app.output_text)
