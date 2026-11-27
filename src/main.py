@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Thread
 import tkinter as tk
-from tkinter import font, ttk
+from tkinter import ttk
 
 # 直接运行 src/main.py 时，包的父目录才需要加入搜索路径。
 if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
@@ -128,6 +128,21 @@ def _without_dropdown_arrow(layout):
             options["children"] = _without_dropdown_arrow(options["children"])
         elements.append((name, options))
     return elements
+
+
+def _add_text_box(area, **options):
+    body = ttk.Frame(area)
+    body.pack(fill=tk.BOTH, expand=True)
+    text = tk.Text(body, font=FONT, height=2, wrap=tk.WORD,
+                   relief=tk.SOLID, borderwidth=1, **options)
+    scrollbar = ttk.Scrollbar(body, command=text.yview)
+    text.configure(yscrollcommand=scrollbar.set)
+    # 两行正文决定所需高度，滚动条跟随正文伸缩。
+    body.configure(height=text.winfo_reqheight())
+    body.pack_propagate(False)
+    scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+    text.pack(fill=tk.BOTH, expand=True)
+    return text
 
 
 # ============================================================
@@ -288,14 +303,14 @@ class TranslatorApp:
         # ---- 输入区域头（标签、语言选择和字数） ----
         in_header = ttk.Frame(input_area)
         in_header.pack(fill=tk.X, pady=(0, 2))
-        ttk.Label(in_header, text="输入文本", font=FONT_BOLD).pack(side=tk.LEFT)
+        input_label = ttk.Label(in_header, text="输入文本", font=FONT_BOLD)
+        input_label.pack(side=tk.LEFT, padx=(0, f"{FONT_BOLD[1]}p"))
         self.src_var = tk.StringVar(value=self._source_code_to_display(self.config["source_lang"]))
         self.src_combo = ttk.Combobox(
             in_header, textvariable=self.src_var, values=list(SOURCE_LANGUAGE_DISPLAY.values()),
             state="readonly", style="Compact.TCombobox", width=7, font=FONT,
         )
-        char_width = font.Font(root=self.root, font=FONT_BOLD).measure("字")
-        self.src_combo.pack(side=tk.LEFT, padx=(6 + char_width, 0))
+        self.src_combo.pack(side=tk.LEFT, padx=(6, 0))
         self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
 
         self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
@@ -314,16 +329,7 @@ class TranslatorApp:
         self.char_label.pack(side=tk.RIGHT)
 
         # ---- 输入框 ----
-        in_frame = ttk.Frame(input_area)
-        in_frame.pack(fill=tk.BOTH, expand=True)
-
-        self.input_text = tk.Text(in_frame, wrap=tk.WORD, font=FONT, height=2,
-                                  relief=tk.SOLID, borderwidth=1, undo=True,
-                                  background="#FFFDF7")
-        in_scroll = ttk.Scrollbar(in_frame, orient=tk.VERTICAL, command=self.input_text.yview)
-        self.input_text.configure(yscrollcommand=in_scroll.set)
-        self.input_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        in_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.input_text = _add_text_box(input_area, undo=True, background="#FFFDF7")
         self.input_text.bind("<KeyRelease>", self._on_input_change)
         self.input_text.bind("<Shift-Return>", self._on_input_newline)
         self.input_text.bind("<Control-Return>", self._on_input_newline)
@@ -352,16 +358,7 @@ class TranslatorApp:
         )
 
         # ---- 输出框 ----
-        out_frame = ttk.Frame(output_area)
-        out_frame.pack(fill=tk.BOTH, expand=True)
-
-        self.output_text = tk.Text(out_frame, wrap=tk.WORD, font=FONT, height=2,
-                                   relief=tk.SOLID, borderwidth=1, state=tk.DISABLED,
-                                   background="#F3F7FB")
-        out_scroll = ttk.Scrollbar(out_frame, orient=tk.VERTICAL, command=self.output_text.yview)
-        self.output_text.configure(yscrollcommand=out_scroll.set)
-        self.output_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        out_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.output_text = _add_text_box(output_area, state=tk.DISABLED, background="#F3F7FB")
         self.output_text.tag_configure("error", foreground="#CC0000")
         self.output_text.tag_configure("loading", foreground="#888888")
         self.text_pane.bind("<Configure>", self._fit_text_sash)
@@ -369,30 +366,24 @@ class TranslatorApp:
     def _update_minimum_height(self):
         self.root.update_idletasks()
         pane = self.text_pane
-        height = int(pane.cget("sashwidth"))
-        for text in (self.input_text, self.output_text):
-            body = text.master
-            area = body.master
-            # 标题及提示按实际高度计算，正文只需两行，滚动条可以随之缩短。
-            minimum = area.winfo_reqheight() - body.winfo_reqheight() + text.winfo_reqheight()
+        # 拖动过的分隔窗会记住上一次高度，只计入两块内容真正需要的空间。
+        controls_height = self.root.winfo_reqheight() - pane.winfo_reqheight()
+        pane_height = int(pane["sashwidth"])
+        for area in pane.winfo_children():
+            minimum = area.winfo_reqheight()
             pane.paneconfigure(area, minsize=minimum)
-            height += minimum
-        pane.configure(height=height)
-        self.root.update_idletasks()
-        self.root.minsize(MAIN_WINDOW_MIN_WIDTH, self.root.winfo_reqheight())
+            pane_height += minimum
+        self.root.minsize(MAIN_WINDOW_MIN_WIDTH, controls_height + pane_height)
         self._fit_text_sash()
 
     def _fit_text_sash(self, event=None):
         # Tk 缩窗时会沿用手动拖过的分隔位置，可能把下方的两行挤掉。
         pane = self.text_pane
-        top, bottom = pane.panes()
-        low = int(pane.panecget(top, "minsize"))
-        bottom_height = int(pane.panecget(bottom, "minsize"))
-        high = pane.winfo_height() - int(pane.cget("sashwidth")) - bottom_height
-        if low <= high:
-            x, y = pane.sash_coord(0)
-            if not low <= y <= high:
-                pane.sash_place(0, x, max(low, min(y, high)))
+        top_min, bottom_min = (int(pane.panecget(area, "minsize")) for area in pane.panes())
+        max_y = pane.winfo_height() - int(pane["sashwidth"]) - bottom_min
+        x, y = pane.sash_coord(0)
+        if top_min <= max_y and not top_min <= y <= max_y:
+            pane.sash_place(0, x, max(top_min, min(y, max_y)))
 
     # ========== 快捷键 ==========
 

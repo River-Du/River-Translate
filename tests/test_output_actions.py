@@ -60,11 +60,13 @@ class OutputActionTests(TranslatorAppTestCase):
         self.app.root.update_idletasks()
         toolbar = self.app.copy_btn.master
         normal_width = toolbar.winfo_reqwidth()
+        normal_height = self.app.root.minsize()[1]
         self.app.history_mgr.path.write_bytes(b'[{"source_text":"recoverable"}')
         self.finish_translation(self.start_translation("original"), "translation")
         self.wait_for(lambda: self.app._history_save is None)
         self.app.root.update_idletasks()
         self.assertEqual(toolbar.winfo_reqwidth(), normal_width)
+        self.assertGreater(self.app.root.minsize()[1], normal_height)
         self.assertEqual(self.app.history_warning.winfo_manager(), "pack")
         self.assertIn("历史未保存", self.app.history_warning.cget("text"))
         self.app.copy_btn.invoke()
@@ -75,4 +77,5 @@ class OutputActionTests(TranslatorAppTestCase):
         self.finish_translation(self.start_translation("next"), "new result")
         self.wait_for(lambda: self.app._history_save is None)
         self.assertEqual(self.app.history_warning.winfo_manager(), "")
+        self.assertEqual(self.app.root.minsize()[1], normal_height)
         self.assertEqual(self.app.history_mgr.get_all()[0]["target_text"], "new result")
