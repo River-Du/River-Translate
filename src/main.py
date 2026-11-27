@@ -295,8 +295,7 @@ class TranslatorApp:
         input_area, output_area = self.text_areas
         input_area.grid(row=0, column=0, sticky="nsew")
         output_area.grid(row=2, column=0, sticky="nsew")
-        self.text_sash = tk.Frame(pane, height=10, borderwidth=2, relief=tk.GROOVE,
-                                  cursor="sb_v_double_arrow")
+        self.text_sash = ttk.Frame(pane, height=10, cursor="sb_v_double_arrow")
         self.text_sash.grid(row=1, column=0, sticky="ew")
         for button in (1, 2):
             self.text_sash.bind(f"<ButtonPress-{button}>", self._start_sash_drag)
