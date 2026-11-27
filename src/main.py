@@ -119,6 +119,18 @@ def _configure_windows_process():
         pass
 
 
+def _without_dropdown_arrow(layout):
+    """保留当前主题的边框、焦点和文本区域，去掉箭头及其占位。"""
+    elements = []
+    for name, options in layout:
+        if name.endswith("downarrow"):
+            continue
+        if "children" in options:
+            options["children"] = _without_dropdown_arrow(options["children"])
+        elements.append((name, options))
+    return elements
+
+
 # ============================================================
 #  主窗口
 # ============================================================
@@ -181,6 +193,7 @@ class TranslatorApp:
         style.configure("TButton", font=FONT)
         style.configure("TCheckbutton", font=FONT)
         style.configure("TCombobox", font=FONT)
+        style.layout("Compact.TCombobox", _without_dropdown_arrow(style.layout("TCombobox")))
         style.configure("TLabel", font=FONT)
         style.configure("TRadiobutton", font=FONT)
         style.configure("TEntry", font=FONT)
@@ -228,49 +241,9 @@ class TranslatorApp:
                         variable=self.auto_copy_var,
                         command=self._save_config).pack(anchor=tk.NW)
 
-        self.topmost_var = tk.BooleanVar(value=self.config.get("always_on_top", True))
-        self.topmost_cb = ttk.Checkbutton(opt_right, text="窗口置顶", variable=self.topmost_var,
-                                          command=self._toggle_topmost)
-        self.topmost_cb.pack(anchor=tk.NW)
-
-        # ---- 行1: 语言选择 ----
-        lang_frame = ttk.Frame(main)
-        lang_frame.pack(fill=tk.X, pady=(0, 6))
-
-        ttk.Label(lang_frame, text="源语言:", font=FONT).pack(side=tk.LEFT)
-
-        self.src_var = tk.StringVar(
-            value=self._source_code_to_display(self.config.get("source_lang", "auto"))
-        )
-        self.src_combo = ttk.Combobox(lang_frame, textvariable=self.src_var,
-                                      values=list(SOURCE_LANGUAGE_DISPLAY.values()),
-                                      state="readonly",
-                                      width=7, font=FONT)
-        self.src_combo.pack(side=tk.LEFT, padx=(4, 8))
-        self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
-
-        self.swap_btn = ttk.Button(lang_frame, text="⇄", width=3, command=self._do_swap)
-        self.swap_btn.pack(side=tk.LEFT, padx=4)
-
-        ttk.Label(lang_frame, text="目标语言:", font=FONT).pack(side=tk.LEFT, padx=(8, 0))
-        self.tgt_var = tk.StringVar(
-            value=self._target_code_to_display(
-                self.config.get("target_lang", DEFAULT_CONFIG["target_lang"])
-            )
-        )
-        tgt_choices = list(TARGET_LANGUAGE_DISPLAY.values())
-        self.tgt_combo = ttk.Combobox(lang_frame, textvariable=self.tgt_var,
-                                      values=tgt_choices, state="readonly",
-                                      width=7, font=FONT)
-        self.tgt_combo.pack(side=tk.LEFT, padx=(4, 4))
-        self.tgt_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
-        self._refresh_swap_button_state()
-
-        # ---- 行2: 引擎 + 窗口置顶 ----
+        # ---- 引擎、设置和置顶 ----
         engine_frame = ttk.Frame(main)
         engine_frame.pack(fill=tk.X, pady=(0, 8))
-
-        ttk.Label(engine_frame, text="翻译引擎:", font=FONT).pack(side=tk.LEFT)
 
         eng_display = ENGINE_NAMES.get(
             self.config["current_engine"],
@@ -279,12 +252,12 @@ class TranslatorApp:
         self.engine_var = tk.StringVar(value=eng_display)
         self.engine_combo = ttk.Combobox(engine_frame, textvariable=self.engine_var,
                                          values=list(ENGINE_NAMES.values()),
-                                         state="readonly", width=9, font=FONT)
-        self.engine_combo.pack(side=tk.LEFT, padx=(4, 8))
+                                         state="readonly", width=9, font=FONT, style="Compact.TCombobox")
+        self.engine_combo.pack(side=tk.LEFT, padx=(0, 6))
         self.engine_combo.bind("<<ComboboxSelected>>", self._on_engine_select)
 
         self.settings_btn = ttk.Button(
-            engine_frame, text="⚙ 设置", width=9, command=self._open_settings
+            engine_frame, text="⚙ 设置", width=7, command=self._open_settings
         )
         self.settings_btn.pack(side=tk.LEFT, padx=2)
 
@@ -292,10 +265,15 @@ class TranslatorApp:
         self.help_btn = ttk.Button(engine_frame, text="❔", width=3, command=self._open_help)
         self.help_btn.pack(side=tk.LEFT, padx=(2, 0))
 
+        self.topmost_var = tk.BooleanVar(value=self.config.get("always_on_top", True))
+        self.topmost_cb = ttk.Checkbutton(engine_frame, text="窗口置顶", variable=self.topmost_var,
+                                          command=self._toggle_topmost)
+        self.topmost_cb.pack(side=tk.RIGHT)
+
         # ---- 分隔 ----
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))
 
-        # ---- 行3~6: 输入/输出区域 ----
+        # ---- 输入/输出区域 ----
         text_pane = tk.PanedWindow(
             main,
             orient=tk.VERTICAL,
@@ -311,10 +289,30 @@ class TranslatorApp:
         text_pane.add(input_area, stretch="always", minsize=90)
         text_pane.add(output_area, stretch="always", minsize=90)
 
-        # ---- 输入区域头（标签 + 字数） ----
+        # ---- 输入区域头（标签、语言选择和字数） ----
         in_header = ttk.Frame(input_area)
         in_header.pack(fill=tk.X, pady=(0, 2))
         ttk.Label(in_header, text="输入文本", font=FONT_BOLD).pack(side=tk.LEFT)
+        self.src_var = tk.StringVar(value=self._source_code_to_display(self.config["source_lang"]))
+        self.src_combo = ttk.Combobox(
+            in_header, textvariable=self.src_var, values=list(SOURCE_LANGUAGE_DISPLAY.values()),
+            state="readonly", style="Compact.TCombobox", width=7, font=FONT,
+        )
+        self.src_combo.pack(side=tk.LEFT, padx=(6, 0))
+        self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
+
+        self.swap_btn = ttk.Button(in_header, text="⇄", width=2, command=self._do_swap)
+        self.swap_btn.pack(side=tk.LEFT, padx=3)
+
+        self.tgt_var = tk.StringVar(value=self._target_code_to_display(self.config["target_lang"]))
+        self.tgt_combo = ttk.Combobox(
+            in_header, textvariable=self.tgt_var, values=list(TARGET_LANGUAGE_DISPLAY.values()),
+            state="readonly", style="Compact.TCombobox", width=7, font=FONT,
+        )
+        self.tgt_combo.pack(side=tk.LEFT)
+        self.tgt_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
+        self._refresh_swap_button_state()
+
         self.char_label = ttk.Label(in_header, text="0/5000", font=FONT, foreground="gray")
         self.char_label.pack(side=tk.RIGHT)
 
@@ -340,15 +338,15 @@ class TranslatorApp:
         ttk.Label(out_header, text="翻译结果", font=FONT_BOLD).pack(side=tk.LEFT)
 
         self.copy_btn = ttk.Button(
-            out_header, text="📋 复制", width=9, command=self._do_copy, state=tk.DISABLED
+            out_header, text="📋 复制", width=7, command=self._do_copy, state=tk.DISABLED
         )
         self.copy_btn.pack(side=tk.RIGHT, padx=2)
 
-        self.clear_btn = ttk.Button(out_header, text="❌ 清空", width=9, command=self._do_clear)
+        self.clear_btn = ttk.Button(out_header, text="❌ 清空", width=7, command=self._do_clear)
         self.clear_btn.pack(side=tk.RIGHT, padx=2)
 
         self.history_btn = ttk.Button(
-            out_header, text="📜 历史", width=9, command=self._open_history
+            out_header, text="📜 历史", width=7, command=self._open_history
         )
         self.history_btn.pack(side=tk.RIGHT, padx=2)
 
