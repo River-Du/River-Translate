@@ -62,6 +62,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - Request config, including current engine config and `request_timeout_seconds`, is deep-copied before passing to worker threads to avoid races with the settings dialog.
 - `ConfigManager.load()` normalizes `current_engine`, `source_lang`, and `target_lang` to valid values; history restore still uses local UI fallbacks for old records.
 - Each `ConfigManager` tracks its own last local snapshot. Saves merge changed fields into the latest file under a process lock, so closing one window preserves edits from another.
+- History additions hold the history file lock from read through replacement. Clearing history uses the same lock. Use `get_all(raise_on_error=True)` when the caller needs to distinguish an unreadable file from an empty history.
 - `_unique_engine_name` deduplicates AI display names against built-in engine names, appending a numeric suffix if needed.
 - `build.bat` deletes the entire `dist/` before each build — any `user_data/` inside it (from a previous packaged run) is lost.
 - PyInstaller does not support Python 3.10.0. Source execution still supports it, but `build.bat` rejects it and accepts other Python 3.8+ versions.

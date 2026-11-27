@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -135,6 +136,43 @@ def config_int_requirement(field):
     return f"{min_value} ~ {max_value} 的整数"
 
 
+@contextmanager
+def _json_lock(path, *, reading=False):
+    # JSON 会被原子替换，各进程锁定同一个独立文件，关闭句柄即释放锁。
+    lock_path = path.with_name(path.name + ".lock")
+    if reading:
+        try:
+            lock_file = lock_path.open("rb")
+        except FileNotFoundError:
+            try:
+                lock_file = lock_path.open("a+b")
+            except PermissionError:
+                # 只读目录中的旧数据可能没有锁文件，仍允许查看。
+                yield
+                return
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lock_file = lock_path.open("a+b")
+    with lock_file:
+        if os.name == "nt":
+            import msvcrt
+            lock_file.seek(0)
+            # CRT 的阻塞锁按秒重试，保留十秒上限，缩短短时占用后的等待。
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except PermissionError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.01)
+        else:
+            import fcntl
+            fcntl.flock(lock_file, fcntl.LOCK_SH if reading else fcntl.LOCK_EX)
+        yield
+
+
 def _write_json(path, data):
     """先写同目录临时文件再原子替换，避免写入中断破坏原文件。"""
     temporary_path = None
@@ -215,7 +253,8 @@ class ConfigManager:
 
     def load(self):
         try:
-            config = self._read()
+            with _json_lock(self.path, reading=True):
+                config = self._read()
         except (OSError, ValueError):
             config = None
         if config is None:
@@ -229,7 +268,7 @@ class ConfigManager:
         try:
             if config == self._last_local and self.path.is_file():
                 return True
-            with self._write_lock():
+            with _json_lock(self.path):
                 latest = self._read()
                 if latest is None or self._last_local is None:
                     latest = config
@@ -254,21 +293,6 @@ class ConfigManager:
         if not isinstance(data, dict):
             raise ValueError("配置文件的根节点应为 JSON 对象")
         return self._merge_defaults(data)
-
-    @contextmanager
-    def _write_lock(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        # JSON 会被原子替换，各进程锁定同一个独立文件，关闭句柄即释放锁。
-        lock_path = self.path.with_name(self.path.name + ".lock")
-        with lock_path.open("a+b") as lock_file:
-            if os.name == "nt":
-                import msvcrt
-                lock_file.seek(0)
-                msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(lock_file, fcntl.LOCK_EX)
-            yield
 
     @staticmethod
     def _apply_changes(latest, previous, local):
@@ -379,38 +403,52 @@ class HistoryManager:
         self.path = Path(path) if path else BASE_DIR / "user_data" / "history.json"
         self.max_items = coerce_config_int("history_max_items", max_items)
 
-    def get_all(self):
+    def get_all(self, *, raise_on_error=False):
         try:
-            with open(self.path, "r", encoding="utf-8-sig") as f:
-                data = json.load(f)
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            with _json_lock(self.path, reading=True):
+                return self._read()
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError):
+            if raise_on_error:
+                raise
+            return []
+
+    def add(self, entry):
+        if not isinstance(entry, dict):
+            return False
+        normalized = self._normalize_entry(entry)
+        dedupe_key = self._dedupe_key(normalized)
+        try:
+            with _json_lock(self.path):
+                history = self._read()
+                history = [item for item in history if self._dedupe_key(item) != dedupe_key]
+                history.insert(0, normalized)
+                return _write_json(self.path, history[: self.max_items])
+        except (OSError, ValueError):
+            return False
+
+    def clear(self):
+        try:
+            with _json_lock(self.path):
+                return _write_json(self.path, [])
+        except OSError:
+            return False
+
+    # ------- private -------
+
+    def _read(self):
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8-sig"))
+        except FileNotFoundError:
             return []
         if not isinstance(data, list):
-            return []
+            raise ValueError("翻译历史应为 JSON 数组")
         history = []
         for entry in data:
             if isinstance(entry, dict):
                 history.append(self._normalize_entry(entry))
         return history[: self.max_items]
-
-    def add(self, entry):
-        if not isinstance(entry, dict):
-            return False
-        history = self.get_all()
-        normalized = self._normalize_entry(entry)
-        dedupe_key = self._dedupe_key(normalized)
-        history = [item for item in history if self._dedupe_key(item) != dedupe_key]
-        history.insert(0, normalized)
-        history = history[: self.max_items]
-        return self._save(history)
-
-    def clear(self):
-        return self._save([])
-
-    # ------- private -------
-
-    def _save(self, history):
-        return _write_json(self.path, history)
 
     @staticmethod
     def _normalize_entry(entry):

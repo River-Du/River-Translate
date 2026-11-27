@@ -343,7 +343,8 @@ class TranslatorApp:
         # ---- 输出区域头（标签 + 操作按钮） ----
         out_header = ttk.Frame(output_area)
         out_header.pack(fill=tk.X, pady=(0, 2))
-        ttk.Label(out_header, text="翻译结果", font=FONT_BOLD).pack(side=tk.LEFT)
+        self.output_label = ttk.Label(out_header, text="翻译结果", font=FONT_BOLD)
+        self.output_label.pack(side=tk.LEFT)
 
         self.copy_btn = ttk.Button(out_header, text="📋 复制", width=9, command=self._do_copy)
         self.copy_btn.pack(side=tk.RIGHT, padx=2)
@@ -708,15 +709,16 @@ class TranslatorApp:
             self._copy_to_clipboard(result)
 
         # 记历史
-        src_text = self.input_text.get("1.0", "end-1c").strip()
-        self.history_mgr.add({
-            "source_text": src_text,
+        saved = self.history_mgr.add({
+            "source_text": submitted_text,
             "source_lang": src_code,
             "target_text": result,
             "target_lang": tgt_code,
             "engine": engine,
             "time": datetime.now().isoformat(timespec="seconds"),
         })
+        if not saved:
+            self.output_label.configure(text="翻译结果（历史未保存）")
 
         self._finish_translation(request_id)
 
@@ -797,6 +799,7 @@ class TranslatorApp:
         self._replace_output(msg, tag=tag)
 
     def _replace_output(self, text, tag=None):
+        self.output_label.configure(text="翻译结果")
         self.output_text.configure(state=tk.NORMAL)
         self.output_text.delete("1.0", tk.END)
         self.output_text.insert("1.0", text)
@@ -997,7 +1000,10 @@ class TranslatorApp:
     # ========== 历史弹窗 ==========
 
     def _open_history(self):
-        history = self.history_mgr.get_all()
+        try:
+            history = self.history_mgr.get_all(raise_on_error=True)
+        except (OSError, ValueError):
+            history = None
         HistoryDialog(
             self.root,
             history,
@@ -1424,7 +1430,8 @@ class SettingsDialog:
 # ============================================================
 class HistoryDialog:
     def __init__(self, parent, history, history_mgr, callback, topmost=False):
-        self.history = history
+        self._read_failed = history is None
+        self.history = history or []
         self.history_mgr = history_mgr
         self.callback = callback
 
@@ -1545,7 +1552,10 @@ class HistoryDialog:
         has_history = bool(self.history)
         has_selection = bool(self.tree.selection())
         max_items = getattr(self.history_mgr, "max_items", DEFAULT_HISTORY_MAX_ITEMS)
-        self.status_label.configure(text=f"共 {len(self.history)}/{max_items} 条", foreground="gray")
+        if self._read_failed:
+            self.status_label.configure(text="无法读取 history.json", foreground="red")
+        else:
+            self.status_label.configure(text=f"共 {len(self.history)}/{max_items} 条", foreground="gray")
         self.clear_history_btn.configure(state=tk.NORMAL if has_history else tk.DISABLED)
         self.restore_btn.configure(state=tk.NORMAL if has_selection else tk.DISABLED)
 
