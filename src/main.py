@@ -279,7 +279,7 @@ class TranslatorApp:
         output_area.grid(row=2, column=0, sticky="nsew")
         self.text_sash = ttk.Frame(pane, height=10, cursor="sb_v_double_arrow")
         self.text_sash.grid(row=1, column=0, sticky="ew")
-        self._sash_preview = ttk.Separator(pane, orient=tk.HORIZONTAL)
+        self._sash_job = None
         pane.bind("<Configure>", self._limit_text_split)
         for button in (1, 2):
             self.text_sash.bind(f"<ButtonPress-{button}>", self._start_sash_drag)
@@ -374,18 +374,24 @@ class TranslatorApp:
         self._sash_grip = event.y
 
     def _drag_text_sash(self, event):
-        upper, lower = (area.winfo_height() - area.winfo_reqheight() for area in self.text_areas)
-        delta = max(-upper, min(lower, event.y - self._sash_grip))
-        if event.type == tk.EventType.Motion:
-            y = self.text_sash.winfo_y() + self.text_sash.winfo_height() // 2 + delta
-            self._sash_preview.place(y=y, relwidth=1, anchor=tk.W)
-            return
-        self._sash_preview.place_forget()
-        if delta:
-            pane = event.widget.master
-            difference = (upper + delta) - (lower - delta)
-            pane.rowconfigure(0, pad=max(0, difference))
-            pane.rowconfigure(2, pad=max(0, -difference))
+        self._sash_root_y = event.y_root - self._sash_grip
+        if event.type == tk.EventType.ButtonRelease:
+            if self._sash_job is not None:
+                self.root.after_cancel(self._sash_job)
+            self._apply_text_split()
+        elif self._sash_job is None:
+            # 合并密集的鼠标事件，每次布局只使用最新位置。
+            self._sash_job = self.root.after(16, self._apply_text_split)
+
+    def _apply_text_split(self):
+        self._sash_job = None
+        pane = self.text_sash.master
+        extra = max(0, pane.winfo_height() - pane.winfo_reqheight())
+        upper_extra = self._sash_root_y - pane.winfo_rooty() - self.text_areas[0].winfo_reqheight()
+        # grid 平分剩余空间，只需给较高的一行补上两侧的高度差。
+        difference = max(-extra, min(extra, 2 * upper_extra - extra))
+        pane.rowconfigure(0, pad=max(0, difference))
+        pane.rowconfigure(2, pad=max(0, -difference))
 
     # ========== 快捷键 ==========
 
@@ -412,6 +418,8 @@ class TranslatorApp:
         if self._closed:
             return
         self._closed = True
+        if self._sash_job is not None:
+            self.root.after_cancel(self._sash_job)
         self._cancel_auto_translate()
         self._cancel_translation_state()
         self._save_config()
