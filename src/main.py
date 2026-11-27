@@ -194,6 +194,9 @@ class TranslatorApp:
         style.configure("TButton", font=FONT)
         style.configure("TCheckbutton", font=FONT)
         style.configure("TCombobox", font=FONT)
+        if style.theme_use() == "vista":
+            # 保留焦点边框，去掉只读框的焦点填色和反白文字。
+            style.map("TCombobox", focusfill=[], foreground=[("disabled", "SystemGrayText")])
         style.layout("Compact.TCombobox", _without_dropdown_arrow(style.layout("TCombobox")))
         style.configure("TLabel", font=FONT)
         style.configure("TRadiobutton", font=FONT)
@@ -310,6 +313,8 @@ class TranslatorApp:
         )
         self.tgt_combo.pack(side=tk.LEFT)
         self.tgt_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
+        for combo in (self.engine_combo, self.src_combo, self.tgt_combo):
+            combo.bind("<<ComboboxSelected>>", lambda event: event.widget.selection_clear(), add="+")
         self._refresh_swap_button_state()
 
         self.char_label = ttk.Label(in_header, anchor=tk.E, font=FONT, foreground="gray")

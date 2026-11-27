@@ -50,6 +50,14 @@ class EngineDefinitionTests(unittest.TestCase):
 
 
 class EngineSelectionTests(TranslatorAppTestCase):
+    def test_selecting_an_option_clears_the_text_highlight(self):
+        for combo in (self.app.engine_combo, self.app.src_combo, self.app.tgt_combo):
+            with self.subTest(combo=combo):
+                combo.current(1)
+                combo.selection_range(0, tk.END)
+                combo.event_generate("<<ComboboxSelected>>")
+                self.assertFalse(combo.selection_present())
+
     def test_selected_engine_survives_renaming_and_history_restore(self):
         with ExitStack() as ui:
             ui.enter_context(patch.dict(ENGINE_NAMES))
