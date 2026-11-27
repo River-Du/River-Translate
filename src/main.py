@@ -37,6 +37,7 @@ from src.config import (
     config_int_requirement,
     parse_config_int,
 )
+from src.file_tasks import FileTasks
 from src.translator import (
     ENGINE_NAMES,
     DEFAULT_ENGINE_NAMES,
@@ -154,6 +155,8 @@ class TranslatorApp:
         self.history_mgr = HistoryManager(
             max_items=self.config.get("history_max_items", DEFAULT_HISTORY_MAX_ITEMS)
         )
+        self._history_tasks = FileTasks(self.root)
+        self._history_save = None
         self.clipboard_poll_ms = self.config.get("clipboard_poll_ms", DEFAULT_CLIPBOARD_POLL_MS)
         self._get_clipboard_sequence_number = self._init_clipboard_sequence_api()
 
@@ -407,10 +410,13 @@ class TranslatorApp:
         return "break"
 
     def _on_close(self):
+        if self._closed:
+            return
         self._closed = True
         self._cancel_auto_translate()
         self._cancel_translation_state()
         self._save_config()
+        self._history_tasks.close()
         self.root.destroy()
 
     # ========== 语言/引擎切换 ==========
@@ -693,18 +699,24 @@ class TranslatorApp:
             self._do_copy()
 
         # 记历史
-        saved = self.history_mgr.add({
+        entry = {
             "source_text": request.text,
             "source_lang": request.source_language,
             "target_text": result,
             "target_lang": request.display_target_language,
             "engine": request.engine,
             "time": datetime.now().isoformat(timespec="seconds"),
-        })
-        if not saved:
-            self.history_warning.pack(before=self.output_text.master, anchor=tk.W, pady=(0, 2))
-
+        }
+        self._history_save = self._history_tasks.submit(
+            self.history_mgr.add, entry, on_done=self._on_history_saved
+        )
         self._finish_translation(request)
+
+    def _on_history_saved(self, future):
+        if future is self._history_save:
+            self._history_save = None
+            if not future.result():
+                self.history_warning.pack(before=self.output_text.master, anchor=tk.W, pady=(0, 2))
 
     def _on_translate_fail(self, request: TranslationRequest, message: str):
         if not self._accept_translation(request):
@@ -775,6 +787,7 @@ class TranslatorApp:
         self._replace_output(text)
 
     def _replace_output(self, text, tag=None):
+        self._history_save = None
         self.history_warning.pack_forget()
         self.copy_btn.configure(state=tk.NORMAL if self._result_text is not None else tk.DISABLED)
         self.output_text.configure(state=tk.NORMAL)
@@ -911,9 +924,10 @@ class TranslatorApp:
         self.config = new_config
         self._sync_ai_names()
         self.clipboard_poll_ms = self.config.get("clipboard_poll_ms", DEFAULT_CLIPBOARD_POLL_MS)
-        self.history_mgr.max_items = self.config.get(
-            "history_max_items", DEFAULT_HISTORY_MAX_ITEMS
-        )
+        limit = self.config["history_max_items"]
+        if limit != self.history_mgr.max_items:
+            # 已排队的操作继续使用提交时的上限。
+            self.history_mgr = HistoryManager(self.history_mgr.path, max_items=limit)
 
         self.src_var.set(self._source_code_to_display(self.config.get("source_lang", "auto")))
         self.tgt_var.set(
@@ -973,14 +987,10 @@ class TranslatorApp:
     # ========== 历史弹窗 ==========
 
     def _open_history(self):
-        try:
-            history = self.history_mgr.get_all(raise_on_error=True)
-        except (OSError, ValueError):
-            history = None
         HistoryDialog(
             self.root,
-            history,
             self.history_mgr,
+            self._history_tasks,
             self._on_history_select,
             topmost=self.topmost_var.get(),
         )
@@ -1398,10 +1408,11 @@ class SettingsDialog:
 #  历史弹窗
 # ============================================================
 class HistoryDialog:
-    def __init__(self, parent, history, history_mgr, callback, topmost=False):
-        self._read_failed = history is None
-        self.history = history or []
+    def __init__(self, parent, history_mgr, tasks, callback, topmost=False):
+        self.history = []
+        self._busy = True
         self.history_mgr = history_mgr
+        self._tasks = tasks
         self.callback = callback
 
         self.dialog = tk.Toplevel(parent)
@@ -1418,6 +1429,7 @@ class HistoryDialog:
         self._center_on_parent(parent)
         self.dialog.deiconify()
         self.dialog.grab_set()
+        self._tasks.submit(self.history_mgr.get_all, raise_on_error=True, on_done=self._loaded)
 
     def _center_on_parent(self, parent):
         self.dialog.update_idletasks()
@@ -1434,7 +1446,7 @@ class HistoryDialog:
         bf = ttk.Frame(main)
         bf.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
 
-        self.status_label = ttk.Label(bf, text="", foreground="gray")
+        self.status_label = ttk.Label(bf, text="正在读取历史…", foreground="gray")
         self.status_label.pack(side=tk.LEFT)
 
         self.restore_btn = ttk.Button(bf, text="回填", command=self._on_select)
@@ -1467,15 +1479,34 @@ class HistoryDialog:
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
 
-        for entry in self.history:
-            src_t = self._preview(entry.get("source_text", ""))
-            t = self._format_time(entry.get("time", ""))
-            self.tree.insert("", "end", values=(src_t, t))
-
         self.tree.bind("<Double-Button-1>", self._on_select)
         self.tree.bind("<Return>", self._on_select)
-        self.tree.bind("<<TreeviewSelect>>", self._on_tree_select)
-        self._refresh_state()
+        self.tree.bind("<<TreeviewSelect>>", self._refresh_buttons)
+        self._refresh_buttons()
+
+    def _loaded(self, future):
+        if not self.dialog.winfo_exists():
+            return
+        self._busy = False
+        try:
+            entries = future.result()
+        except (OSError, ValueError):
+            self.status_label.configure(text="无法读取 history.json", foreground="red")
+            self._refresh_buttons()
+            return
+        self._show_entries(entries)
+
+    def _show_entries(self, entries):
+        self.history = entries
+        self.tree.delete(*self.tree.get_children())
+        for entry in entries:
+            preview = self._preview(entry["source_text"])
+            timestamp = self._format_time(entry["time"])
+            self.tree.insert("", "end", values=(preview, timestamp))
+        self.status_label.configure(
+            text=f"共 {len(entries)}/{self.history_mgr.max_items} 条", foreground="gray"
+        )
+        self._refresh_buttons()
 
     def _prevent_separator_resize(self, event):
         if self.tree.identify_region(event.x, event.y) == "separator":
@@ -1497,7 +1528,7 @@ class HistoryDialog:
 
     def _on_select(self, event=None):
         sel = self.tree.selection()
-        if not sel:
+        if self._busy or not sel:
             return
         idx = self.tree.index(sel[0])
         if 0 <= idx < len(self.history):
@@ -1505,26 +1536,26 @@ class HistoryDialog:
             self.dialog.destroy()
 
     def _clear(self):
-        if not self.history:
+        if self._busy or not self.history:
             return
-        if not self.history_mgr.clear():
+        self._busy = True
+        self.status_label.configure(text="正在清空历史…", foreground="gray")
+        self._refresh_buttons()
+        self._tasks.submit(self.history_mgr.clear, on_done=self._cleared)
+
+    def _cleared(self, future):
+        if not self.dialog.winfo_exists():
+            return
+        self._busy = False
+        if not future.result():
             self.status_label.configure(text="清空失败，请检查数据目录写入权限", foreground="red")
+            self._refresh_buttons()
             return
-        self.history = []
-        self.tree.delete(*self.tree.get_children())
-        self._refresh_state()
+        self._show_entries([])
 
-    def _on_tree_select(self, event=None):
-        self._refresh_state()
-
-    def _refresh_state(self):
-        has_history = bool(self.history)
-        has_selection = bool(self.tree.selection())
-        max_items = getattr(self.history_mgr, "max_items", DEFAULT_HISTORY_MAX_ITEMS)
-        if self._read_failed:
-            self.status_label.configure(text="无法读取 history.json", foreground="red")
-        else:
-            self.status_label.configure(text=f"共 {len(self.history)}/{max_items} 条", foreground="gray")
+    def _refresh_buttons(self, event=None):
+        has_history = not self._busy and bool(self.history)
+        has_selection = not self._busy and bool(self.tree.selection())
         self.clear_history_btn.configure(state=tk.NORMAL if has_history else tk.DISABLED)
         self.restore_btn.configure(state=tk.NORMAL if has_selection else tk.DISABLED)
 

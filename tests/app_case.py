@@ -1,3 +1,4 @@
+import time
 import tkinter as tk
 import unittest
 from contextlib import ExitStack
@@ -21,11 +22,22 @@ class TranslatorAppTestCase(unittest.TestCase):
             startup.enter_context(patch.object(tk.Tk, "deiconify"))
             startup.enter_context(patch.object(tk.Tk, "after"))
             self.app = main.TranslatorApp()
-        self.addCleanup(self.app.root.destroy)
+        self.addCleanup(self.close_app)
         self.app.auto_translate_var.set(False)
         worker = patch.object(main, "Thread")
         self.workers = worker.start()
         self.addCleanup(worker.stop)
+
+    def close_app(self):
+        self.app._on_close()
+        self.app._history_tasks.close(wait=True)
+
+    def wait_for(self, predicate):
+        deadline = time.monotonic() + 5
+        while not predicate():
+            self.assertLess(time.monotonic(), deadline, "Timed out waiting for Tk callback")
+            self.app.root.update()
+            time.sleep(0.005)
 
     def start_translation(self, text):
         self.app.input_text.delete("1.0", tk.END)

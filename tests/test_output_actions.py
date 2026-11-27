@@ -62,6 +62,7 @@ class OutputActionTests(TranslatorAppTestCase):
         normal_width = toolbar.winfo_reqwidth()
         self.app.history_mgr.path.write_bytes(b'[{"source_text":"recoverable"}')
         self.finish_translation(self.start_translation("original"), "translation")
+        self.wait_for(lambda: self.app._history_save is None)
         self.app.root.update_idletasks()
         self.assertEqual(toolbar.winfo_reqwidth(), normal_width)
         self.assertEqual(self.app.history_warning.winfo_manager(), "pack")
@@ -72,5 +73,6 @@ class OutputActionTests(TranslatorAppTestCase):
 
         self.app.history_mgr.path.write_text("[]", encoding="utf-8")
         self.finish_translation(self.start_translation("next"), "new result")
+        self.wait_for(lambda: self.app._history_save is None)
         self.assertEqual(self.app.history_warning.winfo_manager(), "")
         self.assertEqual(self.app.history_mgr.get_all()[0]["target_text"], "new result")
