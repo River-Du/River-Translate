@@ -6,13 +6,13 @@
 python src/main.py
 ```
 
-Python 3.8+ required. No install step — run directly from repo root. `run.bat` uses `pythonw` (no console window).
+Python 3.8+ required. No install step — run directly from repo root. `run.bat` uses `pythonw -m src.main` (no console window). Use `src.*` package imports throughout the app and tests.
 
 Run regression tests from the repo root with `python -m unittest discover`.
 
 ## Architecture
 
-Three source files in `src/`, zero runtime dependencies (Python stdlib only):
+The `src` package contains three application modules and uses the Python standard library:
 
 ```
 src/

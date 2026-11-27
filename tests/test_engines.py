@@ -7,8 +7,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from src import main
+from src.translator import ENGINES
 from tests.app_case import TranslatorAppTestCase
-from translator import ENGINES
 
 
 class EngineDefinitionTests(unittest.TestCase):

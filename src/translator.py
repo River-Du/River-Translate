@@ -17,7 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from config import DEFAULT_REQUEST_TIMEOUT_SECONDS, LANGUAGES, coerce_engine_api_mode
+from src.config import DEFAULT_REQUEST_TIMEOUT_SECONDS, LANGUAGES, coerce_engine_api_mode
 
 # ============================================================
 #  API 语言代码映射

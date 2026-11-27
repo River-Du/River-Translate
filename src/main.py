@@ -16,11 +16,11 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
-_src_dir = str(Path(__file__).resolve().parent)
-if _src_dir not in sys.path:
-    sys.path.insert(0, _src_dir)
+# 直接运行 src/main.py 时，包的父目录才需要加入搜索路径。
+if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from config import (
+from src.config import (
     APP_ICON_PATH,
     CONFIG_INT_FIELDS,
     ConfigManager,
@@ -37,7 +37,7 @@ from config import (
     config_int_requirement,
     parse_config_int,
 )
-from translator import (
+from src.translator import (
     ENGINE_NAMES,
     DEFAULT_ENGINE_NAMES,
     AuthError,
@@ -114,8 +114,9 @@ class TranslationRequest:
     display_target_language: str
 
 
-# ---- Windows 应用标识与 DPI 感知 ----
-if sys.platform == "win32":
+def _configure_windows_process():
+    if sys.platform != "win32":
+        return
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
     except (AttributeError, OSError):
@@ -139,6 +140,7 @@ def apply_window_icon(window):
 # ============================================================
 class TranslatorApp:
     def __init__(self):
+        _configure_windows_process()
         self.root = tk.Tk()
         self.root.withdraw()
         self.root.title(f"{APP_DISPLAY_NAME}  {APP_VERSION}")
