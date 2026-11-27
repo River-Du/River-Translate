@@ -285,9 +285,11 @@ class TranslatorApp:
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))
 
         # ---- 输入/输出区域 ----
+        self._sash_offset = 0
         self.text_pane = tk.PanedWindow(
             main,
             orient=tk.VERTICAL,
+            opaqueresize=True,
             borderwidth=0,
             sashwidth=10,
             sashrelief=tk.GROOVE,
@@ -297,8 +299,8 @@ class TranslatorApp:
 
         input_area = ttk.Frame(self.text_pane)
         output_area = ttk.Frame(self.text_pane)
-        self.text_pane.add(input_area, stretch="always")
-        self.text_pane.add(output_area, stretch="always")
+        self.text_pane.add(input_area)
+        self.text_pane.add(output_area)
 
         # ---- 输入区域头（标签、语言选择和字数） ----
         in_header = ttk.Frame(input_area)
@@ -361,7 +363,8 @@ class TranslatorApp:
         self.output_text = _add_text_box(output_area, state=tk.DISABLED, background="#F3F7FB")
         self.output_text.tag_configure("error", foreground="#CC0000")
         self.output_text.tag_configure("loading", foreground="#888888")
-        self.text_pane.bind("<Configure>", self._fit_text_sash)
+        self.text_pane.bind("<Configure>", lambda _: self._layout_text_panes())
+        self.text_pane.bind("<ButtonRelease-1>", lambda _: self._layout_text_panes(dragged=True))
 
     def _update_minimum_height(self):
         self.root.update_idletasks()
@@ -374,16 +377,27 @@ class TranslatorApp:
             pane.paneconfigure(area, minsize=minimum)
             pane_height += minimum
         self.root.minsize(MAIN_WINDOW_MIN_WIDTH, controls_height + pane_height)
-        self._fit_text_sash()
+        self._layout_text_panes()
 
-    def _fit_text_sash(self, event=None):
-        # Tk 缩窗时会沿用手动拖过的分隔位置，可能把下方的两行挤掉。
+    def _layout_text_panes(self, *, dragged=False):
         pane = self.text_pane
-        top_min, bottom_min = (int(pane.panecget(area, "minsize")) for area in pane.panes())
-        max_y = pane.winfo_height() - int(pane["sashwidth"]) - bottom_min
-        x, y = pane.sash_coord(0)
-        if top_min <= max_y and not top_min <= y <= max_y:
-            pane.sash_place(0, x, max(top_min, min(y, max_y)))
+        top, bottom = pane.winfo_children()
+        available = pane.winfo_height() - int(pane["sashwidth"])
+        min_y = top.winfo_reqheight()
+        max_y = available - bottom.winfo_reqheight()
+        if max_y < min_y:
+            return
+
+        # 两侧先留足两行，再平分剩余高度。拖动分隔条只改变相对中点的偏移。
+        midpoint = (min_y + max_y) // 2
+        split_y = max(min_y, min(max_y, midpoint + self._sash_offset))
+        if dragged:
+            actual_y = pane.sash_coord(0)[1]
+            if actual_y != split_y:
+                self._sash_offset = actual_y - midpoint
+        else:
+            pane.paneconfigure(top, height=split_y)
+            pane.paneconfigure(bottom, height=available - split_y)
 
     # ========== 快捷键 ==========
 
