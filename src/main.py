@@ -23,15 +23,16 @@ if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", Fal
 from src.config import (
     AI_ENGINE_CODES,
     BUILTIN_ENGINE_CODES,
+    DEFAULT_CONFIG,
+    LANGUAGES,
     ConfigManager,
     HistoryManager,
-    LANGUAGES,
-    DEFAULT_CONFIG,
+    snapshot_translation_config,
 )
 from src.file_tasks import FileTasks
 from src.translator import (
-    ENGINE_NAMES,
     DEFAULT_ENGINE_NAMES,
+    ENGINE_NAMES,
     AuthError,
     create_translator,
     resolve_target_language,
@@ -45,7 +46,7 @@ from src.views import (
     HistoryDialog,
     SettingsDialog,
     apply_window_icon,
-    center_on_parent,
+    open_help,
 )
 
 APP_DISPLAY_NAME = "River Translate"
@@ -166,6 +167,7 @@ class TranslatorApp:
         self._closed = False
         self._active_request = None
         self._auto_translate_job = None
+        self._clipboard_job = None
         self._clipboard_last_sequence = None
         self._settings_window = None
         self._pending_text = None
@@ -182,7 +184,7 @@ class TranslatorApp:
         # 加载完毕后应用置顶 + 聚焦输入框
         self.root.after(80, self._apply_topmost_on_start)
         self.root.after(120, self.input_text.focus_set)
-        self.root.after(180, self._poll_clipboard)
+        self._poll_clipboard()
 
     # ========== 样式 ==========
 
@@ -423,6 +425,7 @@ class TranslatorApp:
         if self._closed:
             return
         self._closed = True
+        self._update_clipboard_polling()
         if self._sash_job is not None:
             self.root.after_cancel(self._sash_job)
         self._cancel_auto_translate()
@@ -530,26 +533,31 @@ class TranslatorApp:
 
     def _on_clipboard_translate_toggle(self):
         self._save_config()
-        if self.clipboard_translate_var.get():
-            self._reset_clipboard_baseline()
+        self._update_clipboard_polling()
+
+    def _update_clipboard_polling(self):
+        if self._clipboard_job is not None:
+            self.root.after_cancel(self._clipboard_job)
+        self._clipboard_last_sequence = None
+        self._poll_clipboard()
 
     def _poll_clipboard(self):
-        if self._closed:
+        self._clipboard_job = None
+        if self._closed or self._settings_window is not None or not self.clipboard_translate_var.get():
             return
 
-        try:
-            if self._settings_window is None and self.clipboard_translate_var.get():
-                sequence = self._get_clipboard_sequence()
-                if sequence is not None:
-                    if self._clipboard_last_sequence is None:
-                        self._clipboard_last_sequence = sequence
-                    elif sequence != self._clipboard_last_sequence:
-                        self._clipboard_last_sequence = sequence
-                        self._translate_clipboard_text(self.root.clipboard_get())
-        except tk.TclError:
-            pass
-
-        self.root.after(self.config["clipboard_poll_ms"], self._poll_clipboard)
+        sequence = self._get_clipboard_sequence()
+        if sequence is not None:
+            previous = self._clipboard_last_sequence
+            self._clipboard_last_sequence = sequence
+            if previous is not None and sequence != previous:
+                try:
+                    text = self.root.clipboard_get()
+                except tk.TclError:
+                    pass  # 剪贴板暂不可读或内容不是文本。
+                else:
+                    self._translate_clipboard_text(text)
+        self._clipboard_job = self.root.after(self.config["clipboard_poll_ms"], self._poll_clipboard)
 
     def _reset_clipboard_baseline(self):
         self._clipboard_last_sequence = self._get_clipboard_sequence()
@@ -613,11 +621,8 @@ class TranslatorApp:
     def _toggle_topmost(self):
         self.root.attributes("-topmost", self.topmost_var.get())
         if self.help_window is not None and self.help_window.winfo_exists():
-            self._apply_child_topmost(self.help_window)
+            self.help_window.attributes("-topmost", self.topmost_var.get())
         self._save_config()
-
-    def _apply_child_topmost(self, window):
-        window.attributes("-topmost", self.topmost_var.get())
 
     # ========== 核心翻译流程 ==========
 
@@ -649,16 +654,11 @@ class TranslatorApp:
         tgt_code = self._target_display_to_code(self.tgt_var.get())
         request_tgt_code = resolve_target_language(tgt_code, text)
 
-        # 深拷贝当前请求配置，避免子线程与设置弹窗竞态
-        request_config = {
-            "request_timeout_seconds": self.config["request_timeout_seconds"],
-            "engines": {engine: copy.deepcopy(self.config["engines"][engine])},
-        }
         self._translation_id += 1
         request = TranslationRequest(
             request_id=self._translation_id,
             engine=engine,
-            config=request_config,
+            config=snapshot_translation_config(self.config, engine),
             text=text,
             source_language=src_code,
             target_language=request_tgt_code,
@@ -841,12 +841,13 @@ class TranslatorApp:
             topmost=self.topmost_var.get(),
         )
         self._settings_window = settings.dialog
+        self._update_clipboard_polling()
         self._settings_window.bind("<Destroy>", self._on_settings_closed)
 
     def _on_settings_closed(self, event):
         if event.widget is self._settings_window:
-            self._reset_clipboard_baseline()
             self._settings_window = None
+            self._update_clipboard_polling()
 
     def _open_help(self):
         if self.help_window is not None and self.help_window.winfo_exists():
@@ -854,52 +855,7 @@ class TranslatorApp:
             self.help_window.focus_force()
             return
 
-        win = tk.Toplevel(self.root)
-        win.withdraw()
-        apply_window_icon(win)
-        self.help_window = win
-        win.title("帮助")
-        win.transient(self.root)
-        self._apply_child_topmost(win)
-
-        main = ttk.Frame(win, padding=14)
-        main.pack(fill=tk.BOTH, expand=True)
-
-        button_row = ttk.Frame(main)
-        button_row.pack(side=tk.BOTTOM, fill=tk.X, pady=(12, 0))
-        ttk.Button(button_row, text="关闭", command=self._close_help).pack(side=tk.RIGHT)
-
-        text_frame = ttk.Frame(main)
-        text_frame.pack(fill=tk.BOTH, expand=True)
-
-        help_text_widget = tk.Text(
-            text_frame,
-            wrap=tk.WORD,
-            font=FONT,
-            relief=tk.SOLID,
-            borderwidth=1,
-            padx=8,
-            pady=8,
-        )
-        scrollbar = ttk.Scrollbar(text_frame, orient=tk.VERTICAL, command=help_text_widget.yview)
-        help_text_widget.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-        help_text_widget.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        help_text_widget.insert("1.0", HELP_TEXT)
-        help_text_widget.configure(state=tk.DISABLED)
-
-        win.protocol("WM_DELETE_WINDOW", self._close_help)
-        center_on_parent(win, self.root, 560, 520)
-        win.deiconify()
-
-    def _close_help(self):
-        if self.help_window is None:
-            return
-        try:
-            self.help_window.destroy()
-        except tk.TclError:
-            pass
-        self.help_window = None
+        self.help_window = open_help(self.root, HELP_TEXT, topmost=self.topmost_var.get())
 
     def _on_settings_saved(self, fields):
         self.config.update(fields)

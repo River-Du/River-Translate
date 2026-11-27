@@ -60,6 +60,27 @@ class ConfigSaveTests(unittest.TestCase):
         saved = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(saved, {**config, "auto_translate_delay_ms": 1000})
 
+    def test_startup_save_repairs_nested_fields_and_numeric_types(self):
+        original = self.first.load()
+        del original["engines"]["ai2"]["domain"]
+        original["engines"]["google"]["obsolete"] = "old"
+        original["engines"]["ai2"]["model"] = "my-model"
+        original["always_on_top"] = 1
+        self.path.parent.mkdir(exist_ok=True)
+        self.path.write_text(json.dumps(original), encoding="utf-8")
+
+        self.assertTrue(self.first.save(self.first.load()))
+        saved = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["engines"]["ai2"]["domain"], "")
+        self.assertEqual(saved["engines"]["ai2"]["model"], "my-model")
+        self.assertNotIn("obsolete", saved["engines"]["google"])
+        self.assertIs(saved["always_on_top"], True)
+
+        saved["always_on_top"] = 1
+        self.path.write_text(json.dumps(saved), encoding="utf-8")
+        self.assertTrue(self.first.save(self.first.load()))
+        self.assertIs(json.loads(self.path.read_text(encoding="utf-8"))["always_on_top"], True)
+
     def test_processes_can_edit_different_fields_of_the_same_engine(self):
         local = self.first.load()
         local["engines"]["ai2"]["domain"] = "physics"

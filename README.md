@@ -64,7 +64,7 @@ River Translate\
 └── River Translate.exe
 ```
 
-首次运行后，程序会在 EXE 同级目录自动创建：
+首次启动会在 EXE 同级的 `user_data` 目录生成 `config.json`，首次保存翻译历史时再生成 `history.json`。
 
 ```text
 River Translate\
@@ -101,13 +101,7 @@ run.bat
 python src\main.py
 ```
 
-源码方式首次运行会在项目根目录自动创建：
-
-```text
-user_data\
-├── config.json
-└── history.json
-```
+源码运行时，`user_data` 位于项目根目录。要运行回归测试，在项目根目录执行 `python -m unittest discover`。
 
 ## 使用说明
 
@@ -151,6 +145,8 @@ https://example.com/v1/chat/completions
 点击设置底部的“配置文件”可在资源管理器中打开 `user_data` 目录。点击右上角 × 可放弃未保存的设置。手动编辑 `config.json` 前请先关闭程序，修改后重新启动生效。
 
 同时打开多个窗口时，每个窗口只保存自己修改的配置项。两个窗口修改同一项时，以最后一次保存为准。如果已有配置文件无法读取，程序会保留原文件，修复后即可重新保存。
+
+升级后，程序会为旧配置补齐新增字段，修正类型或范围错误的值，并移除已废弃的字段。已有的有效引擎配置会保留。
 
 多个窗口共用一份翻译历史。保存、查看和清空历史会在后台按操作顺序执行。关闭窗口后，已经提交的写入仍会完成。若已有的 `user_data/history.json` 无法读取，程序会保留原文件，并在对应译文上方显示“历史未保存”。修复文件后，后续翻译会继续记入历史。
 
@@ -199,20 +195,12 @@ dist\River Translate\
 └── River Translate.exe
 ```
 
- `onedir` 输出结构：
+`onedir` 输出结构：
 
 ```text
 dist\River Translate\
 ├── River Translate.exe
 └── _internal\
-```
-
-打包后的程序首次启动后会在 EXE 同级目录创建：
-
-```text
-dist\River Translate\user_data\
-├── config.json
-└── history.json
 ```
 
 ## 项目结构
@@ -227,9 +215,10 @@ River Translate\
 │   ├── config.py            # 默认配置、配置读写、历史管理
 │   ├── file_tasks.py        # 后台文件操作队列
 │   ├── translator.py        # 自动语言解析和翻译引擎实现
-│   ├── views.py             # 设置窗口、历史窗口和共用窗口布局
+│   ├── views.py             # 设置、历史、帮助窗口和共用窗口布局
 │   └── main.py              # 主窗口、翻译调度和应用入口
 ├── user_data\               # 本地运行数据，首次运行自动生成
+├── tests\                   # 标准库 unittest 回归测试
 ├── build.bat                # PyInstaller 打包脚本
 ├── run.bat                  # 无控制台启动脚本
 ├── README.md

@@ -104,6 +104,29 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
             read.assert_called_once_with()
             self.assertEqual(app._active_request.text, "next copy")
 
+    def test_clipboard_timer_only_runs_while_enabled_and_outside_settings(self):
+        app = self.app
+
+        def timers():
+            return set(app.root.tk.splitlist(app.root.tk.call("after", "info")))
+
+        with patch.object(app, "_get_clipboard_sequence", return_value=1):
+            app.clipboard_translate_var.set(True)
+            app._on_clipboard_translate_toggle()
+            timer = app._clipboard_job
+            self.assertIn(timer, timers())
+            app.settings_btn.invoke()
+            self.assertNotIn(timer, timers())
+            self.assertIsNone(app._clipboard_job)
+            window = app._settings_window
+            window.tk.call(window.protocol("WM_DELETE_WINDOW"))
+            timer = app._clipboard_job
+            self.assertIn(timer, timers())
+            app.clipboard_translate_var.set(False)
+            app._on_clipboard_translate_toggle()
+            self.assertNotIn(timer, timers())
+            self.assertIsNone(app._clipboard_job)
+
     def test_interleaved_saves_keep_settings_and_preferences(self):
         path = self.app.config_mgr.path
         dialog = self.open_settings(45)

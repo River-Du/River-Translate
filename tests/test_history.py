@@ -55,6 +55,12 @@ class HistorySaveTests(unittest.TestCase):
         self.assertTrue(self.store.add({"source_text": "new"}))
         self.assertEqual([item["source_text"] for item in self.store.get_all()], ["new", "recovered"])
 
+    def test_limit_counts_only_valid_records_in_older_history(self):
+        self.path.write_text('[null, {"source_text": 1}, [], {"source_text": "two"}, {}]',
+                             encoding="utf-8")
+        entries = HistoryManager(self.path, max_items=2).get_all(raise_on_error=True)
+        self.assertEqual([entry["source_text"] for entry in entries], ["1", "two"])
+
     def test_history_can_be_opened_while_another_window_is_saving(self):
         self.assertTrue(self.store.add({"source_text": "existing"}))
         stop = Event()

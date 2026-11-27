@@ -6,7 +6,6 @@
 零外部依赖：仅使用 Python 标准库
 """
 
-from abc import ABC, abstractmethod
 import hashlib
 import html
 import http.client
@@ -16,8 +15,14 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from abc import ABC, abstractmethod
 
-from src.config import DEFAULT_REQUEST_TIMEOUT_SECONDS, LANGUAGES, coerce_engine_api_mode
+from src.config import (
+    DEFAULT_REQUEST_TIMEOUT_SECONDS,
+    LANGUAGES,
+    coerce_config_int,
+    coerce_engine_api_mode,
+)
 
 # ============================================================
 #  API 语言代码映射
@@ -27,19 +32,12 @@ LANG_DEEPL = {
     "fr": "FR", "de": "DE", "ru": "RU", "es": "ES",
 }
 
-LANG_DEEPL_TARGET = {
-    "zh": "ZH", "en": "EN-US", "ja": "JA", "ko": "KO",
-    "fr": "FR", "de": "DE", "ru": "RU", "es": "ES",
-}
+LANG_DEEPL_TARGET = {code: value for code, value in LANG_DEEPL.items() if value is not None}
+LANG_DEEPL_TARGET["en"] = "EN-US"
 
 LANG_BAIDU = {
     "auto": "auto", "zh": "zh", "en": "en", "ja": "jp", "ko": "kor",
     "fr": "fra", "de": "de", "ru": "ru", "es": "spa",
-}
-
-LANG_GOOGLE = {
-    "auto": "auto", "zh": "zh", "en": "en", "ja": "ja", "ko": "ko",
-    "fr": "fr", "de": "de", "ru": "ru", "es": "es",
 }
 
 CJK_CHARACTER_NAME_PREFIXES = (
@@ -371,13 +369,12 @@ class OpenAITranslator(BaseTranslator):
 
         url = self._chat_completions_url()
 
-        src_name = LANGUAGES[source_lang]
+        src_name = "" if source_lang == "auto" else LANGUAGES[source_lang]
         tgt_name = LANGUAGES[target_lang]
-
-        if source_lang == "auto":
-            system_prompt = f"你是一个翻译助手。请将用户输入的文本翻译为{tgt_name}，只输出译文，不要添加任何解释或额外内容。"
-        else:
-            system_prompt = f"你是一个翻译助手。请将用户输入的{src_name}文本翻译为{tgt_name}，只输出译文，不要添加任何解释或额外内容。"
+        system_prompt = (
+            f"你是一个翻译助手。请将用户输入的{src_name}文本翻译为{tgt_name}，"
+            "只输出译文，不要添加任何解释或额外内容。"
+        )
 
         if self.domain:
             system_prompt += f"翻译时请遵循{self.domain}领域的专业术语和表达风格。"
@@ -430,12 +427,9 @@ class GoogleTranslator(BaseTranslator):
 
     def translate(self, text, source_lang, target_lang):
         _validate_language_pair(source_lang, target_lang)
-        src = _map_language(LANG_GOOGLE, source_lang, "源")
-        tgt = _map_language(LANG_GOOGLE, target_lang, "目标")
-
         if self.current_api == "cloud":
-            return self._translate_cloud(text, src, tgt)
-        return self._translate_free(text, src, tgt)
+            return self._translate_cloud(text, source_lang, target_lang)
+        return self._translate_free(text, source_lang, target_lang)
 
     def _translate_free(self, text, src, tgt):
         url = "https://translate.googleapis.com/translate_a/single"
@@ -478,7 +472,7 @@ class GoogleTranslator(BaseTranslator):
             "X-Goog-Api-Key": self.api_key,
         }
 
-        result = self._request(url, body, headers, method="POST")
+        result = self._request(url, body, headers)
 
         try:
             translations = result["data"]["translations"]
@@ -508,9 +502,7 @@ def create_translator(engine_name, config):
     if cls is None:
         raise TranslationError(f"不支持的翻译引擎: {engine_name}")
     translator = cls(engine_config)
-    timeout = config.get("request_timeout_seconds", translator.TIMEOUT)
-    if type(timeout) is int and timeout > 0:
-        translator.timeout = timeout
-    else:
-        translator.timeout = translator.TIMEOUT
+    translator.timeout = coerce_config_int(
+        "request_timeout_seconds", config.get("request_timeout_seconds")
+    )
     return translator

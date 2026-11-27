@@ -25,7 +25,7 @@ src/
 ├── config.py      — ConfigManager + HistoryManager + all defaults/constants
 ├── file_tasks.py  — ordered background file operations and Tk completion callbacks
 ├── translator.py  — language helpers + BaseTranslator + 5 engines + create_translator()
-├── views.py       — SettingsDialog, HistoryDialog, shared Tk geometry and fonts
+├── views.py       — settings, history and help windows, shared Tk geometry and fonts
 └── main.py        — TranslatorApp, translation lifecycle and application entry
 user_data/         — config.json and history.json (auto-generated at runtime, gitignored)
 ```
@@ -37,12 +37,12 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - **No pip dependencies.** Keep the app on Python stdlib modules only.
 - **Windows target.** DPI awareness via `ctypes.windll`, font is `Microsoft YaHei UI`.
 - **Threading model.** Translation runs in `daemon=True` threads. UI updates via `root.after(0, callback)`. Never touch tkinter widgets from worker threads.
-- **Config is king.** `config.json` is auto-generated on first run. `_merge_defaults` enforces strict key matching — old keys from renamed fields are silently dropped. If you rename a config field, users must delete `config.json`.
+- **Configuration schema.** `DEFAULT_CONFIG` defines the supported keys, field types and defaults. Startup fills missing fields and drops obsolete ones, including inside each engine. Add a migration when renaming a field whose existing value should carry over.
 - **ENGINE_NAMES is mutable at runtime.** AI1/AI2 display names come from config's `name` field and are synced to the global `ENGINE_NAMES` dict via `_sync_ai_names()`. The engine combo reads `ENGINE_NAMES.values()`.
 
 ## Engine layer (`translator.py`)
 
-- Unified language codes (`zh`, `en`, etc.) mapped to API-specific codes via `LANG_*` dicts. Add new languages in `config.py` `LANGUAGES` and every engine language map in `translator.py`; DeepL has separate source and target maps because target English must use a regional code. `VALID_LANGUAGE_CODES` is derived from `LANGUAGES`.
+- Add supported languages to `LANGUAGES` in `config.py`. Google uses these codes directly. Check the Baidu and DeepL mappings in `translator.py`. DeepL derives its target codes from its source map, with a regional override for English.
 - `OpenAITranslator` handles AI1; `AI2Translator` inherits from it. Domain field injected into system prompt if non-empty.
 - Google free: `translate.googleapis.com/translate_a/single` (GET, no auth). Cloud: `language/translate/v2` (POST, API key in header).
 - DeepL and Google use `current_api` to select an interface. Config loading, settings and the translators share `coerce_engine_api_mode()` and `ENGINE_API_MODES` in `config.py`.
@@ -58,6 +58,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - Bottom bar packed first with `side=tk.BOTTOM` to prevent being pushed off-screen when window shrinks.
 - Translate button is `tk.Button` (not ttk) for color control — stays enabled during translation, switches to terminate mode.
 - Auto-translate uses `auto_translate_delay_ms` from the general settings. Editing the text restarts the timer. History restore cancels pending auto-translate to avoid overwriting.
+- Clipboard polling runs only while enabled and outside settings. Enabling it or closing settings captures the current clipboard sequence before watching for new copies.
 
 ## Gotchas
 
@@ -65,9 +66,8 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - `run.bat` uses `pythonw` (no console). If Python is not in PATH, user must adjust.
 - Baidu API requires MD5 signature: `hashlib.md5(appid + text + salt + secret_key)`.
 - When adding an engine, update `ENGINES`, `DEFAULT_ENGINE_NAMES`, `DEFAULT_CONFIG` and `SettingsDialog.TAB_LABELS`, then wire its settings fields into `_make_tab_frame` and collection. Include editable names in `_sync_ai_names()`. Tab order follows the engine defaults. The main window stores the selected engine ID in `config["current_engine"]`.
-- `DEFAULT_CONFIG` in `config.py` is the single source of truth for all config keys. `_merge_defaults` walks it strictly — any key not in `DEFAULT_CONFIG` is dropped on load. If you rename a config field, users must delete `config.json`.
 - The active `TranslationRequest` is shared by the worker and its completion callbacks. Only that request can finish the translation. Queued follow-ups also check the request ID and current input before starting.
-- Request config, including current engine config and `request_timeout_seconds`, is deep-copied before passing to worker threads to avoid races with the settings dialog.
+- Translation and connection tests share `snapshot_translation_config()`, which copies the active engine settings and request timeout before starting a worker.
 - `ConfigManager.load()` normalizes `current_engine`, `source_lang`, and `target_lang` to valid values; history restore still uses local UI fallbacks for old records.
 - Each `ConfigManager` tracks its own last local snapshot. Saves merge changed fields into the latest file under a process lock, so closing one window preserves edits from another.
 - Load the initial config before building the UI. Queue subsequent config writes on the window's configuration worker. The main window submits its preferences and the settings dialog submits its engine and numeric fields via `save_fields()`.

@@ -20,6 +20,7 @@ from src.config import (
     USER_DATA_DIR,
     coerce_engine_api_mode,
     parse_config_int,
+    snapshot_translation_config,
 )
 from src.translator import ENGINE_NAMES, create_translator
 
@@ -45,6 +46,16 @@ def apply_window_icon(window):
         pass
 
 
+def _create_dialog(parent, title, topmost):
+    window = tk.Toplevel(parent)
+    window.withdraw()
+    window.title(title)
+    window.transient(parent)
+    window.attributes("-topmost", topmost)
+    apply_window_icon(window)
+    return window
+
+
 def center_on_parent(window, parent, width, height):
     window.update_idletasks()
     min_width, min_height = window.minsize()
@@ -52,6 +63,26 @@ def center_on_parent(window, parent, width, height):
     x = parent.winfo_rootx() + (parent.winfo_width() - width) // 2
     y = parent.winfo_rooty() + (parent.winfo_height() - height) // 2
     window.geometry(f"{width}x{height}+{x}+{y}")
+
+
+def open_help(parent, content, *, topmost=False):
+    window = _create_dialog(parent, "帮助", topmost)
+    main = ttk.Frame(window, padding=14)
+    main.pack(fill=tk.BOTH, expand=True)
+    buttons = ttk.Frame(main)
+    buttons.pack(side=tk.BOTTOM, fill=tk.X, pady=(12, 0))
+    ttk.Button(buttons, text="关闭", command=window.destroy).pack(side=tk.RIGHT)
+
+    text = tk.Text(main, wrap=tk.WORD, font=FONT, relief=tk.SOLID, borderwidth=1, padx=8, pady=8)
+    scrollbar = ttk.Scrollbar(main, command=text.yview)
+    text.configure(yscrollcommand=scrollbar.set)
+    scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+    text.pack(fill=tk.BOTH, expand=True)
+    text.insert("1.0", content)
+    text.configure(state=tk.DISABLED)
+    center_on_parent(window, parent, 560, 520)
+    window.deiconify()
+    return window
 
 
 # ============================================================
@@ -78,9 +109,6 @@ class SettingsDialog:
         self.config = {key: copy.deepcopy(config[key]) for key in (*CONFIG_INT_FIELDS, "engines")}
         self._save_fields = save_fields
         self.callback = callback
-        self.initial_tab = (
-            initial_tab if initial_tab in self.TABS else DEFAULT_CONFIG["current_engine"]
-        )
         self.general_entries = {}
         self.entries = {}
         self.api_types = {}
@@ -89,14 +117,12 @@ class SettingsDialog:
         self._saving = False
         self._tested_config = None
 
-        self.dialog = tk.Toplevel(parent)
-        self.dialog.withdraw()
-        apply_window_icon(self.dialog)
-        self.dialog.title("设置")
-        self.dialog.transient(parent)
-        if topmost:
-            self.dialog.attributes("-topmost", True)
+        self.dialog = _create_dialog(parent, "设置", topmost)
         self.dialog.protocol("WM_DELETE_WINDOW", self._close)
+        self.active_tab = tk.StringVar(
+            self.dialog,
+            value=initial_tab if initial_tab in self.TABS else DEFAULT_CONFIG["current_engine"],
+        )
 
         self._build_ui()
         center_on_parent(self.dialog, parent, SETTINGS_WINDOW_WIDTH, SETTINGS_WINDOW_HEIGHT)
@@ -124,7 +150,6 @@ class SettingsDialog:
         btn_frame = ttk.Frame(main)
         btn_frame.pack(fill=tk.X, pady=(0, 4))
 
-        self.active_tab = tk.StringVar(value=self.initial_tab)
         for code in self.TABS:
             ttk.Radiobutton(btn_frame, text=self.TAB_LABELS[code],
                             variable=self.active_tab, value=code,
@@ -219,16 +244,11 @@ class SettingsDialog:
             self.general_entries[field] = entry
 
     def _make_ai_tab(self, parent, code, cfg):
-        self.entries[(code, "name")] = self._make_row(parent, "Provider:", cfg["name"])
-        self.entries[(code, "api_key")] = self._make_row(
-            parent, "API Key:", cfg["api_key"], show="*"
-        )
-        self.entries[(code, "base_url")] = self._make_row(
-            parent, "Base URL:", cfg["base_url"]
-        )
-        self.entries[(code, "model")] = self._make_row(
-            parent, "Model:", cfg["model"]
-        )
+        for field, label in (("name", "Provider:"), ("api_key", "API Key:"),
+                             ("base_url", "Base URL:"), ("model", "Model:")):
+            self.entries[(code, field)] = self._make_row(
+                parent, label, cfg[field], show="*" if field == "api_key" else None
+            )
         ttk.Separator(parent, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=6)
         self.entries[(code, "domain")] = self._make_row(parent, "领域/风格:", cfg["domain"])
 
@@ -289,19 +309,19 @@ class SettingsDialog:
         return True
 
     def _collect_engine_values(self, code):
-        for (entry_code, field), entry in self.entries.items():
-            if entry_code == code:
-                self.config["engines"][code][field] = entry.get().strip()
+        fields = self.config["engines"][code]
+        for field in fields:
+            entry = self.entries.get((code, field))
+            if entry is not None:
+                fields[field] = entry.get().strip()
 
         if code in self.api_types:
-            self.config["engines"][code]["current_api"] = coerce_engine_api_mode(
-                code, self.api_types[code].get()
-            )
+            fields["current_api"] = coerce_engine_api_mode(code, self.api_types[code].get())
 
         max_chars = self._read_config_int(self.max_entries[code], "max_chars", "最大字数", code)
         if max_chars is None:
             return False
-        self.config["engines"][code]["max_chars"] = max_chars
+        fields["max_chars"] = max_chars
 
         if code in AI_ENGINE_CODES:
             self._apply_ai_defaults(code)
@@ -370,7 +390,7 @@ class SettingsDialog:
     # ---------- 测试连接 ----------
 
     def _on_api_mode_change(self, code):
-        if self._tested_config is not None:
+        if self._tested_config is not None and code in self._tested_config["engines"]:
             tested_mode = self._tested_config["engines"][code]["current_api"]
             if self.api_types[code].get() != tested_mode:
                 self._invalidate_connection_test()
@@ -396,7 +416,7 @@ class SettingsDialog:
         self.config["request_timeout_seconds"] = timeout
         if not self._collect_engine_values(code):
             return
-        self._tested_config = config_snapshot = copy.deepcopy(self.config)
+        self._tested_config = config_snapshot = snapshot_translation_config(self.config, code)
         self.settings_status.configure(text="测试中...", foreground="gray")
         self.test_btn.configure(state=tk.DISABLED)
 
@@ -439,14 +459,8 @@ class HistoryDialog:
         self._tasks = tasks
         self.callback = callback
 
-        self.dialog = tk.Toplevel(parent)
-        self.dialog.withdraw()
-        apply_window_icon(self.dialog)
-        self.dialog.title("翻译历史")
+        self.dialog = _create_dialog(parent, "翻译历史", topmost)
         self.dialog.minsize(400, 280)
-        self.dialog.transient(parent)
-        if topmost:
-            self.dialog.attributes("-topmost", True)
 
         self._build_ui()
         center_on_parent(self.dialog, parent, HISTORY_WINDOW_WIDTH, HISTORY_WINDOW_HEIGHT)

@@ -145,7 +145,7 @@ move /y "%STAGE_APP%\%APP_NAME%.exe" "%OUTPUT_EXE%" >nul || goto :restore_runtim
 echo.
 echo [OK] Build finished: %OUTPUT_EXE%
 if /I "%BUILD_MODE%"=="onedir" echo Runtime files are in: %OUTPUT_INTERNAL%
-echo App data will be created on launch: %RELEASE_DIR%\user_data\config.json and history.json
+echo App data directory: %RELEASE_DIR%\user_data
 echo.
 pause
 exit /b 0

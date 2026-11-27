@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from itertools import islice
 from pathlib import Path
 
 if getattr(sys, "frozen", False):
@@ -65,18 +66,10 @@ CONFIG_INT_FIELDS = {
     ),
 }
 
-ENGINE_INT_FIELDS = {
+INT_FIELD_SPECS = {
+    **CONFIG_INT_FIELDS,
     "max_chars": (DEFAULT_MAX_CHARS, MIN_ENGINE_MAX_CHARS, MAX_ENGINE_MAX_CHARS),
 }
-
-INT_FIELD_SPECS = {**CONFIG_INT_FIELDS, **ENGINE_INT_FIELDS}
-
-BOOL_FIELDS = (
-    "always_on_top",
-    "auto_translate",
-    "auto_copy",
-    "clipboard_translate",
-)
 
 ENGINE_API_MODES = {
     "google": ("free", "cloud"),
@@ -101,11 +94,7 @@ HISTORY_DEDUPE_FIELDS = (
 
 
 def _int_in_range(value, min_value, max_value):
-    if type(value) is not int:
-        return False
-    if value < min_value:
-        return False
-    return max_value is None or value <= max_value
+    return type(value) is int and value >= min_value and (max_value is None or value <= max_value)
 
 
 def _coerce_choice(value, choices, default):
@@ -180,7 +169,6 @@ def _write_json(path, data):
     """先写同目录临时文件再原子替换，避免写入中断破坏原文件。"""
     temporary_path = None
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
@@ -259,6 +247,39 @@ def coerce_engine_api_mode(engine, value):
     return _coerce_choice(value, ENGINE_API_MODES[engine], default)
 
 
+def snapshot_translation_config(config, engine):
+    """工作线程只持有本次请求的超时和引擎配置。"""
+    return {
+        "request_timeout_seconds": config["request_timeout_seconds"],
+        "engines": {engine: copy.deepcopy(config["engines"][engine])},
+    }
+
+
+def _same_config(stored, expected):
+    # JSON 的 true、1、1.0 在 Python 中相等，配置字段的类型却不同。
+    if type(stored) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return stored.keys() == expected.keys() and all(
+            _same_config(stored[key], value) for key, value in expected.items()
+        )
+    return stored == expected
+
+
+def _with_defaults(values, defaults):
+    if not isinstance(values, dict):
+        return copy.deepcopy(defaults)
+    result = {}
+    for key, default in defaults.items():
+        value = values.get(key, default)
+        if isinstance(default, dict):
+            value = _with_defaults(value, default)
+        elif type(value) is not type(default):
+            value = default
+        result[key] = value
+    return result
+
+
 class ConfigManager:
     """负责 config.json 的读写，缺失时自动补默认值"""
 
@@ -280,10 +301,9 @@ class ConfigManager:
             return False
         try:
             if config == self._last_local and self.path.is_file():
-                # 已有配置缺少新增字段时，仍需补写默认值。
                 with _json_lock(self.path, reading=True):
                     stored = self._read_file()
-                    if stored is not None and DEFAULT_CONFIG.keys() <= stored.keys():
+                    if _same_config(stored, self._merge_defaults(stored)):
                         return True
             with _json_lock(self.path):
                 stored = self._read_file()
@@ -335,51 +355,23 @@ class ConfigManager:
             else:
                 latest[key] = value
 
-    def _merge_defaults(self, loaded):
-        """严格合并：仅保留默认配置中存在的 key，自动清理过期字段"""
-        result = copy.deepcopy(DEFAULT_CONFIG)
-        if loaded is None:
-            return result
-
-        loaded_engines = loaded.get("engines", {})
-        if not isinstance(loaded_engines, dict):
-            loaded_engines = {}
-
-        for key in DEFAULT_CONFIG:
-            if key != "engines" and key in loaded:
-                result[key] = loaded[key]
-        for engine, fields in result["engines"].items():
-            values = loaded_engines.get(engine)
-            if isinstance(values, dict):
-                fields.update({key: values[key] for key in fields if key in values})
-        self._normalize_config(result)
-        return result
-
     @staticmethod
-    def _normalize_config(config):
+    def _merge_defaults(loaded):
+        """按默认结构和类型读取配置，再校验数值范围和可选项。"""
+        config = _with_defaults(loaded, DEFAULT_CONFIG)
         for field in CONFIG_INT_FIELDS:
             config[field] = coerce_config_int(field, config[field])
-        for field in BOOL_FIELDS:
-            if type(config[field]) is not bool:
-                config[field] = DEFAULT_CONFIG[field]
         config["current_engine"] = _coerce_choice(
-            config.get("current_engine"),
-            DEFAULT_CONFIG["engines"],
-            DEFAULT_CONFIG["current_engine"],
+            config["current_engine"], DEFAULT_CONFIG["engines"], DEFAULT_CONFIG["current_engine"]
         )
         for field in ("source_lang", "target_lang"):
             config[field] = _coerce_choice(config[field], VALID_LANGUAGE_CODES, DEFAULT_CONFIG[field])
 
-        for engine, defaults in DEFAULT_CONFIG["engines"].items():
-            engine_config = config["engines"][engine]
-            for field, default in defaults.items():
-                value = engine_config[field]
-                if field == "max_chars":
-                    engine_config[field] = coerce_config_int("max_chars", value)
-                elif field == "current_api":
-                    engine_config[field] = coerce_engine_api_mode(engine, value)
-                elif isinstance(default, str) and not isinstance(value, str):
-                    engine_config[field] = default
+        for engine, fields in config["engines"].items():
+            fields["max_chars"] = coerce_config_int("max_chars", fields["max_chars"])
+            if engine in ENGINE_API_MODES:
+                fields["current_api"] = coerce_engine_api_mode(engine, fields["current_api"])
+        return config
 
 
 # ============================================================
@@ -428,16 +420,14 @@ class HistoryManager:
 
     def _read(self):
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8-sig"))
+            with self.path.open("r", encoding="utf-8-sig") as file:
+                data = json.load(file)
         except FileNotFoundError:
             return []
         if not isinstance(data, list):
             raise ValueError("翻译历史应为 JSON 数组")
-        history = []
-        for entry in data:
-            if isinstance(entry, dict):
-                history.append(self._normalize_entry(entry))
-        return history[: self.max_items]
+        entries = (entry for entry in data if isinstance(entry, dict))
+        return [self._normalize_entry(entry) for entry in islice(entries, self.max_items)]
 
     @staticmethod
     def _normalize_entry(entry):
