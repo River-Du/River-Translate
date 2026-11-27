@@ -79,7 +79,7 @@ HELP_TEXT = (
     "【语言】\n"
     "源语言可设为「自动检测」。\n"
     "目标语言可设为「自动中英」：根据输入首个有效文字字符自动选择中文或英语。\n"
-    "当指定源语言和目标语言时，可交换两者。\n\n"
+    "指定源语言和目标语言后可交换方向。有译文时也会交换原文和译文。\n\n"
     "【翻译引擎】\n"
     "「谷歌翻译」: 免费接口无需配置，开箱即用。\n"
     "「百度翻译」: 国内可直接使用，需在设置中配置。\n"
@@ -163,6 +163,7 @@ class TranslatorApp:
         self._skip_next_auto_translate = False
         self._translation_id = 0
         self._active_text = ""
+        self._result_text = None
 
         # 建 UI
         self._setup_style()
@@ -346,7 +347,9 @@ class TranslatorApp:
         self.output_label = ttk.Label(out_header, text="翻译结果", font=FONT_BOLD)
         self.output_label.pack(side=tk.LEFT)
 
-        self.copy_btn = ttk.Button(out_header, text="📋 复制", width=9, command=self._do_copy)
+        self.copy_btn = ttk.Button(
+            out_header, text="📋 复制", width=9, command=self._do_copy, state=tk.DISABLED
+        )
         self.copy_btn.pack(side=tk.RIGHT, padx=2)
 
         self.clear_btn = ttk.Button(out_header, text="❌ 清空", width=9, command=self._do_clear)
@@ -702,11 +705,11 @@ class TranslatorApp:
         if self._discard_stale_translation(submitted_text, request_id):
             return
 
-        self._replace_output(result)
+        self._set_result(result)
 
         # 自动复制
         if self.auto_copy_var.get():
-            self._copy_to_clipboard(result)
+            self._do_copy()
 
         # 记历史
         saved = self.history_mgr.add({
@@ -795,11 +798,17 @@ class TranslatorApp:
         self.swap_btn.configure(state=state, style=style)
 
     def _set_output_message(self, msg, error=False):
+        self._result_text = None
         tag = "error" if error else "loading"
         self._replace_output(msg, tag=tag)
 
+    def _set_result(self, text):
+        self._result_text = text if text.strip() else None
+        self._replace_output(text)
+
     def _replace_output(self, text, tag=None):
         self.output_label.configure(text="翻译结果")
+        self.copy_btn.configure(state=tk.NORMAL if self._result_text is not None else tk.DISABLED)
         self.output_text.configure(state=tk.NORMAL)
         self.output_text.delete("1.0", tk.END)
         self.output_text.insert("1.0", text)
@@ -824,22 +833,19 @@ class TranslatorApp:
         self.tgt_var.set(src)
         self._refresh_swap_button_state()
 
-        in_text = self.input_text.get("1.0", "end-1c")
-        out_text = self.output_text.get("1.0", "end-1c")
-
-        self.input_text.delete("1.0", tk.END)
-        self.input_text.insert("1.0", out_text)
-
-        self._replace_output(in_text)
+        new_result = ""
+        if self._result_text is not None:
+            new_result = self.input_text.get("1.0", "end-1c")
+            self.input_text.delete("1.0", tk.END)
+            self.input_text.insert("1.0", self._result_text)
+        self._set_result(new_result)
 
         self._on_input_change()
         self._save_config()
 
     def _do_copy(self):
-        text = self.output_text.get("1.0", "end-1c").strip()
-        if not text:
-            return
-        self._copy_to_clipboard(text)
+        if self._result_text is not None:
+            self._copy_to_clipboard(self._result_text)
 
     def _copy_to_clipboard(self, text):
         try:
@@ -855,7 +861,7 @@ class TranslatorApp:
         self._cancel_auto_translate()
         self._cancel_translation_state()
         self.input_text.delete("1.0", tk.END)
-        self._replace_output("")
+        self._set_result("")
         self._update_char_count()
 
     # ========== 设置弹窗 ==========
@@ -1036,7 +1042,7 @@ class TranslatorApp:
         self.input_text.delete("1.0", tk.END)
         self.input_text.insert("1.0", entry.get("source_text", ""))
 
-        self._replace_output(entry.get("target_text", ""))
+        self._set_result(entry.get("target_text", ""))
 
         self._on_input_change()
         self._save_config()
