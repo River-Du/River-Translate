@@ -123,6 +123,14 @@ class ParseError(TranslationError):
     pass
 
 
+def _translation_text(value, error_message):
+    if isinstance(value, str):
+        text = html.unescape(value)
+        if text.strip():
+            return text
+    raise ParseError(error_message)
+
+
 def _validate_language_pair(source_language, target_language):
     if not isinstance(source_language, str) or source_language not in LANGUAGES:
         raise TranslationError(f"不支持的源语言: {source_language}")
@@ -280,10 +288,7 @@ class DeepLTranslator(BaseTranslator):
             translated = translations[0]["text"]
         except (KeyError, TypeError):
             raise ParseError("DeepL API 响应格式异常")
-        if not isinstance(translated, str) or not translated.strip():
-            raise ParseError("DeepL API 响应格式异常")
-
-        return html.unescape(translated)
+        return _translation_text(translated, "DeepL API 响应格式异常")
 
 
 # ============================================================
@@ -333,25 +338,23 @@ class BaiduTranslator(BaseTranslator):
                 raise QuotaError(f"百度翻译频率或配额受限: {msg}")
             raise TranslationError(f"百度翻译错误 ({code}): {msg}")
 
-        trans_list = result.get("trans_result", [])
-        if not trans_list:
+        translations = result.get("trans_result", [])
+        if not isinstance(translations, list):
+            raise ParseError("百度翻译响应格式异常")
+        if not translations:
             raise ParseError("未获得翻译结果")
 
         parts = []
-        for item in trans_list:
+        for item in translations:
             if not isinstance(item, dict):
                 raise ParseError("百度翻译响应格式异常")
             part = item.get("dst", "")
-            if not part:
+            if part is None or part == "":
                 continue
             if not isinstance(part, str):
                 raise ParseError("百度翻译响应格式异常")
             parts.append(part)
-        translation = "\n".join(parts)
-        if not translation:
-            raise ParseError("百度翻译响应格式异常")
-
-        return html.unescape(translation)
+        return _translation_text("\n".join(parts), "百度翻译响应格式异常")
 
 
 # ============================================================
@@ -405,10 +408,7 @@ class OpenAITranslator(BaseTranslator):
             raise ParseError("响应格式异常，请检查 Base URL 和 Model 是否正确")
         if not isinstance(content, str):
             raise ParseError("响应格式异常，请检查 Base URL 和 Model 是否正确")
-        translated = content.strip()
-        if not translated:
-            raise ParseError("未获得翻译结果")
-        return html.unescape(translated)
+        return _translation_text(content.strip(), "未获得翻译结果")
 
     def _chat_completions_url(self):
         if self.base_url.endswith("/chat/completions"):
@@ -462,17 +462,12 @@ class GoogleTranslator(BaseTranslator):
             if not isinstance(item, (list, tuple)):
                 raise ParseError("Google 免费接口响应格式异常")
             part = item[0]
-            if not part:
+            if part is None or part == "":
                 continue
             if not isinstance(part, str):
                 raise ParseError("Google 免费接口响应格式异常")
             translation_parts.append(part)
-        translation = "".join(translation_parts)
-
-        if not translation:
-            raise ParseError("翻译结果为空")
-
-        return html.unescape(translation)
+        return _translation_text("".join(translation_parts), "翻译结果为空")
 
     def _translate_cloud(self, text, src, tgt):
         if not self.api_key:
@@ -494,13 +489,10 @@ class GoogleTranslator(BaseTranslator):
             translations = result["data"]["translations"]
             if not translations:
                 raise ParseError("未获得翻译结果")
-            t = translations[0]
-            translated = t["translatedText"]
-            if not isinstance(translated, str) or not translated.strip():
-                raise ParseError("Google Cloud API 响应格式异常，请检查 API Key")
-            return html.unescape(translated)
+            translated = translations[0]["translatedText"]
         except (KeyError, IndexError, TypeError):
             raise ParseError("Google Cloud API 响应格式异常，请检查 API Key")
+        return _translation_text(translated, "Google Cloud API 响应格式异常，请检查 API Key")
 
 
 # ============================================================
