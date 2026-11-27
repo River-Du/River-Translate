@@ -3,7 +3,7 @@ from threading import Event
 from unittest.mock import patch
 
 from src.config import _json_lock
-from src.main import HistoryDialog
+from src.views import HistoryDialog
 from tests.app_case import TranslatorAppTestCase
 
 

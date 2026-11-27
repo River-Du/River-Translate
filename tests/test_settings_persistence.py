@@ -3,7 +3,7 @@ from threading import Event
 from unittest.mock import patch
 
 from src.config import ConfigManager, _json_lock
-from src.main import SettingsDialog
+from src.views import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
 
 

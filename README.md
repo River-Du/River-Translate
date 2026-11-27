@@ -228,7 +228,8 @@ River Translate\
 │   ├── config.py            # 默认配置、配置读写、历史管理
 │   ├── file_tasks.py        # 后台文件操作队列
 │   ├── translator.py        # 自动语言解析和翻译引擎实现
-│   └── main.py              # tkinter 界面和交互逻辑
+│   ├── views.py             # 设置窗口、历史窗口和共用窗口布局
+│   └── main.py              # 主窗口、翻译调度和应用入口
 ├── user_data\               # 本地运行数据，首次运行自动生成
 ├── build.bat                # PyInstaller 打包脚本
 ├── run.bat                  # 无控制台启动脚本

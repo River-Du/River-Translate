@@ -6,20 +6,21 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from src import main
-from src.translator import ENGINES
+from src.config import DEFAULT_CONFIG, ENGINE_API_MODES, ConfigManager
+from src.translator import ENGINES, ENGINE_NAMES, create_translator
+from src.views import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
 
 
 class EngineDefinitionTests(unittest.TestCase):
     def test_settings_and_factories_cover_the_configured_engines(self):
-        engines = main.DEFAULT_CONFIG["engines"]
+        engines = DEFAULT_CONFIG["engines"]
         self.assertCountEqual(ENGINES, engines)
-        self.assertCountEqual(main.ENGINE_NAMES, engines)
-        self.assertEqual(tuple(main.SettingsDialog.TABS), ("general", *engines))
-        self.assertCountEqual(main.SettingsDialog.TAB_LABELS, main.SettingsDialog.TABS)
+        self.assertCountEqual(ENGINE_NAMES, engines)
+        self.assertEqual(SettingsDialog.TABS, ("general", *engines))
+        self.assertCountEqual(SettingsDialog.TAB_LABELS, SettingsDialog.TABS)
         mode_engines = {code for code, fields in engines.items() if "current_api" in fields}
-        self.assertEqual(set(main.ENGINE_API_MODES), mode_engines)
+        self.assertEqual(set(ENGINE_API_MODES), mode_engines)
 
     def test_loading_config_and_creating_clients_agree_on_api_mode(self):
         with TemporaryDirectory() as folder:
@@ -30,22 +31,22 @@ class EngineDefinitionTests(unittest.TestCase):
                     with self.subTest(engine=code, raw=raw):
                         config = {"engines": {code: {"current_api": raw}}}
                         path.write_text(json.dumps(config), encoding="utf-8")
-                        loaded = main.ConfigManager(path).load()
+                        loaded = ConfigManager(path).load()
                         self.assertEqual(loaded["engines"][code]["current_api"], expected)
-                        self.assertEqual(main.create_translator(code, config).current_api, expected)
+                        self.assertEqual(create_translator(code, config).current_api, expected)
 
 
 class EngineSelectionTests(TranslatorAppTestCase):
     def test_selected_engine_survives_renaming_and_history_restore(self):
         with ExitStack() as ui:
-            ui.enter_context(patch.dict(main.ENGINE_NAMES))
+            ui.enter_context(patch.dict(ENGINE_NAMES))
             ui.enter_context(patch.object(tk.Toplevel, "deiconify"))
             ui.enter_context(patch.object(tk.Toplevel, "grab_set"))
             combo = self.app.engine_combo
-            combo.current(tuple(main.ENGINE_NAMES).index("ai2"))
+            combo.current(tuple(ENGINE_NAMES).index("ai2"))
             combo.event_generate("<<ComboboxSelected>>")
             self.assertEqual(self.app.config["current_engine"], "ai2")
-            dialog = main.SettingsDialog(
+            dialog = SettingsDialog(
                 self.app.root, self.app.config, self.app._save_config_fields,
                 self.app._on_settings_saved, "ai2",
             )
@@ -56,12 +57,12 @@ class EngineSelectionTests(TranslatorAppTestCase):
             dialog.api_types["deepl"].set("pro")
             dialog._save()
             self.wait_for(lambda: dialog._closed)
-            saved = main.ConfigManager(self.app.config_mgr.path).load()
+            saved = ConfigManager(self.app.config_mgr.path).load()
             self.assertEqual((saved["current_engine"], self.app.engine_var.get()), ("ai2", "校对引擎"))
             self.assertEqual(saved["engines"]["google"]["current_api"], "cloud")
             self.assertEqual(saved["engines"]["deepl"]["current_api"], "pro")
 
-            combo.current(tuple(main.ENGINE_NAMES).index("google"))
+            combo.current(tuple(ENGINE_NAMES).index("google"))
             combo.event_generate("<<ComboboxSelected>>")
             self.app._on_history_select({"engine": "ai2", "source_text": "saved"})
             self.assertEqual(self.app.engine_var.get(), "校对引擎")

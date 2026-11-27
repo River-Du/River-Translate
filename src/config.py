@@ -241,6 +241,12 @@ DEFAULT_CONFIG = {
 }
 
 
+AI_ENGINE_CODES = ("ai1", "ai2")
+BUILTIN_ENGINE_CODES = tuple(
+    code for code in DEFAULT_CONFIG["engines"] if code not in AI_ENGINE_CODES
+)
+
+
 # ============================================================
 #  配置管理
 # ============================================================

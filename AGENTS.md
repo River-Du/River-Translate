@@ -19,7 +19,8 @@ src/
 ├── config.py      — ConfigManager + HistoryManager + all defaults/constants
 ├── file_tasks.py  — ordered background file operations and Tk completion callbacks
 ├── translator.py  — language helpers + BaseTranslator + 5 engines + create_translator()
-└── main.py        — tkinter UI: TranslatorApp, SettingsDialog, HistoryDialog
+├── views.py       — SettingsDialog, HistoryDialog, shared Tk geometry and fonts
+└── main.py        — TranslatorApp, translation lifecycle and application entry
 user_data/         — config.json and history.json (auto-generated at runtime, gitignored)
 ```
 
