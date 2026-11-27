@@ -67,5 +67,5 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - Load the initial config before building the UI. Queue subsequent config writes on the window's configuration worker. The main window submits its preferences and the settings dialog submits its engine and numeric fields via `save_fields()`.
 - History additions hold the history file lock from read through replacement. The main window and history dialog submit additions, reads and clears to the same single-worker queue. Tk polls completed futures while there are pending callbacks. Closing the app drains accepted writes. Use `get_all(raise_on_error=True)` to distinguish an unreadable file from an empty history.
 - `_unique_engine_name` deduplicates AI display names against built-in engine names, appending a numeric suffix if needed.
-- `build.bat` deletes the entire `dist/` before each build — any `user_data/` inside it (from a previous packaged run) is lost.
+- `build.bat` stages builds under `build/` and publishes the executable and runtime into `dist/River Translate/`. Packaged user data stays in place across rebuilds and mode switches.
 - PyInstaller does not support Python 3.10.0. Source execution still supports it, but `build.bat` rejects it and accepts other Python 3.8+ versions.

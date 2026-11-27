@@ -189,8 +189,8 @@ build.bat onefile
 - 检查 `assets\app.ico` 和 `src\main.py` 是否存在。
 - 复用或创建 `.venv`。
 - 在 `.venv` 中检查或安装 PyInstaller。
-- 删除旧的 `build\` 和 `dist\`。
-- 生成新的打包结果。
+- 清理临时 `build\` 目录，在其中生成新的打包结果。
+- 构建成功后更新发布目录中的可执行文件和运行库，保留原有的 `user_data\`。
 
 `onefile` 输出结构：
 
@@ -214,8 +214,6 @@ dist\River Translate\user_data\
 ├── config.json
 └── history.json
 ```
-
-注意：当前构建脚本每次打包前都会删除整个 `dist\`，因此旧的打包结果以及 `dist\River Translate\user_data` 中的配置和历史都会被清除。源码根目录下的 `user_data\` 不会被打包脚本删除。
 
 ## 项目结构
 

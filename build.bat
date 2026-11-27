@@ -1,7 +1,7 @@
 @echo off
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
 
-cd /d "%~dp0"
+cd /d "%~dp0" || exit /b 1
 
 set "APP_NAME=River Translate"
 set "DEFAULT_MODE=onedir"
@@ -12,6 +12,8 @@ set "VENV_PY=%PROJECT_DIR%\.venv\Scripts\python.exe"
 set "DIST_ROOT=%PROJECT_DIR%\dist"
 set "RELEASE_DIR=%DIST_ROOT%\%APP_NAME%"
 set "BUILD_DIR=%PROJECT_DIR%\build"
+set "STAGE_DIR=%BUILD_DIR%\package"
+set "STAGE_APP=%STAGE_DIR%\%APP_NAME%"
 set "PY_CMD="
 set "BUILD_MODE=%~1"
 
@@ -20,11 +22,11 @@ if "%BUILD_MODE%"=="" set "BUILD_MODE=%DEFAULT_MODE%"
 if /I "%BUILD_MODE%"=="onefile" (
     set "BUILD_MODE=onefile"
     set "PYINSTALLER_MODE=--onefile"
-    set "DIST_PATH=%RELEASE_DIR%"
+    set "DIST_PATH=%STAGE_APP%"
 ) else if /I "%BUILD_MODE%"=="onedir" (
     set "BUILD_MODE=onedir"
     set "PYINSTALLER_MODE=--onedir"
-    set "DIST_PATH=%DIST_ROOT%"
+    set "DIST_PATH=%STAGE_DIR%"
 ) else (
     echo [ERROR] Unknown build mode: %BUILD_MODE%
     echo Usage: build.bat [onefile^|onedir]
@@ -67,9 +69,11 @@ if exist "%VENV_PY%" (
         echo Install Python 3.8+ except Python 3.10.0 and enable Add python.exe to PATH.
         exit /b 1
     )
+)
 
-    echo [INFO] Creating virtual environment with !PY_CMD!...
-    !PY_CMD! -m venv .venv
+if defined PY_CMD (
+    echo [INFO] Creating virtual environment with %PY_CMD%...
+    %PY_CMD% -m venv .venv
     if errorlevel 1 (
         echo [ERROR] Failed to create .venv.
         exit /b 1
@@ -92,16 +96,10 @@ if errorlevel 1 (
     echo [INFO] PyInstaller already installed in .venv.
 )
 
-echo [INFO] Cleaning previous build and release output...
+echo [INFO] Cleaning temporary build files...
 if exist "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"
 if exist "%BUILD_DIR%" (
     echo [ERROR] Failed to clean build directory: %BUILD_DIR%
-    exit /b 1
-)
-
-if exist "%DIST_ROOT%" rmdir /s /q "%DIST_ROOT%"
-if exist "%DIST_ROOT%" (
-    echo [ERROR] Failed to clean release directory: %DIST_ROOT%
     exit /b 1
 )
 
@@ -120,17 +118,29 @@ echo [INFO] Building %BUILD_MODE% executable...
     "%ENTRY_PATH%"
 if errorlevel 1 exit /b 1
 
-if not exist "%OUTPUT_EXE%" (
-    echo [ERROR] Build output was not found: %OUTPUT_EXE%
+if not exist "%STAGE_APP%\%APP_NAME%.exe" (
+    echo [ERROR] Staged executable was not found.
     exit /b 1
 )
 
 if /I "%BUILD_MODE%"=="onedir" (
-    if not exist "%OUTPUT_INTERNAL%" (
-        echo [ERROR] onedir runtime folder was not found: %OUTPUT_INTERNAL%
+    if not exist "%STAGE_APP%\_internal\" (
+        echo [ERROR] Staged onedir runtime was not found.
         exit /b 1
     )
 )
+
+rem Publish only the executable and runtime. user_data stays at its original path.
+if not exist "%RELEASE_DIR%\" (
+    mkdir "%RELEASE_DIR%" || exit /b 1
+)
+if exist "%OUTPUT_INTERNAL%\" (
+    move "%OUTPUT_INTERNAL%" "%BUILD_DIR%\previous_internal" >nul || exit /b 1
+)
+if /I "%BUILD_MODE%"=="onedir" (
+    move "%STAGE_APP%\_internal" "%OUTPUT_INTERNAL%" >nul || goto :restore_previous
+)
+move /y "%STAGE_APP%\%APP_NAME%.exe" "%OUTPUT_EXE%" >nul || goto :restore_runtime
 
 echo.
 echo [OK] Build finished: %OUTPUT_EXE%
@@ -138,3 +148,11 @@ if /I "%BUILD_MODE%"=="onedir" echo Runtime files are in: %OUTPUT_INTERNAL%
 echo App data will be created on launch: %RELEASE_DIR%\user_data\config.json and history.json
 echo.
 pause
+exit /b 0
+
+:restore_runtime
+if exist "%OUTPUT_INTERNAL%\" move "%OUTPUT_INTERNAL%" "%STAGE_APP%\_internal" >nul
+:restore_previous
+if exist "%BUILD_DIR%\previous_internal\" move "%BUILD_DIR%\previous_internal" "%OUTPUT_INTERNAL%" >nul
+echo [ERROR] Failed to publish. Check whether the application is running.
+exit /b 1
