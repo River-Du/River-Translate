@@ -24,10 +24,11 @@ class ConfigSaveTests(unittest.TestCase):
         self.first = ConfigManager(self.path)
         self.second = ConfigManager(self.path)
 
-    def test_previous_max_chars_ceiling_migrates_to_five_digits(self):
+    def test_stored_max_chars_above_the_ceiling_is_capped(self):
         config = self.first.load()
         for fields in config["engines"].values():
             fields["max_chars"] = 100000
+        config["engines"]["ai2"]["max_chars"] = 150000
         self.path.parent.mkdir(exist_ok=True)
         self.path.write_text(json.dumps(config), encoding="utf-8")
         self.assertTrue(self.first.save(self.first.load()))

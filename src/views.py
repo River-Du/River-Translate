@@ -344,13 +344,13 @@ class SettingsDialog:
 
     def _on_saved(self, future):
         self._saving = False
-        if future.result():
-            self.callback(self.config)
-            self._close()
-            return
         self.saving_notice.pack_forget()
         self.form.pack(fill=tk.BOTH, expand=True)
         self._switch_tab()
+        if future.result():
+            self.callback(copy.deepcopy(self.config))
+            self.settings_status.configure(text="上次保存成功", foreground="green")
+            return
         self.settings_status.configure(
             text="配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。",
             foreground="red",

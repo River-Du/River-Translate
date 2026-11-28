@@ -368,10 +368,8 @@ class ConfigManager:
             config[field] = _coerce_choice(config[field], VALID_LANGUAGE_CODES, DEFAULT_CONFIG[field])
 
         for engine, fields in config["engines"].items():
-            if fields["max_chars"] == 100000:  # 旧版允许的最大值
-                fields["max_chars"] = MAX_ENGINE_MAX_CHARS
-            else:
-                fields["max_chars"] = coerce_config_int("max_chars", fields["max_chars"])
+            limit = min(fields["max_chars"], MAX_ENGINE_MAX_CHARS)
+            fields["max_chars"] = coerce_config_int("max_chars", limit)
             if engine in ENGINE_API_MODES:
                 fields["current_api"] = coerce_engine_api_mode(engine, fields["current_api"])
         return config

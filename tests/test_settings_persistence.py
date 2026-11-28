@@ -34,6 +34,27 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.assertTrue(dialog.test_btn.instate(["!disabled"]))
         thread.assert_called_once()
 
+    def test_save_keeps_current_tab_and_later_edits_private(self):
+        dialog = self.open_settings(tab="ai2")
+        model = dialog.entries[("ai2", "model")]
+        for value in ("first", "second"):
+            model.delete(0, tk.END)
+            model.insert(0, value)
+            dialog._save()
+            self.wait_for(lambda: not dialog._saving)
+            self.assertTrue(dialog.dialog.winfo_exists())
+            self.assertEqual(dialog.active_tab.get(), "ai2")
+            self.assertEqual(dialog.form.winfo_manager(), "pack")
+            self.assertEqual(self.app.config["engines"]["ai2"]["model"], value)
+
+        model.insert(tk.END, "-unsaved")
+        with patch("src.views.Thread"):
+            dialog.test_btn.invoke()
+        dialog.dialog.tk.call(dialog.dialog.protocol("WM_DELETE_WINDOW"))
+        self.assertEqual(self.app.config["engines"]["ai2"]["model"], "second")
+        saved = ConfigManager(self.app.config_mgr.path).load()
+        self.assertEqual(saved["engines"]["ai2"]["model"], "second")
+
     @patch("src.views.Thread")
     @patch("src.views.create_translator")
     def test_changed_api_discards_late_results_during_retry(self, create_translator, thread):
@@ -70,7 +91,8 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         limit.delete(0, tk.END)
         limit.insert(0, "800")
         dialog._save()
-        self.wait_for(lambda: dialog._closed)
+        self.wait_for(lambda: not dialog._saving)
+        dialog._close()
         self.assertEqual(ConfigManager(self.app.config_mgr.path).load()["auto_translate_delay_ms"], 350)
         self.assertIsNone(self.app._auto_translate_job)
         self.workers.assert_not_called()
@@ -139,7 +161,7 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
             self.wait_for(tick.is_set)
             self.assertTrue(dialog._saving)
             self.assertFalse(preferences.done())
-        self.wait_for(lambda: dialog._closed)
+        self.wait_for(lambda: not dialog._saving)
         self.assertTrue(preferences.result(timeout=5))
         saved = ConfigManager(path).load()
         self.assertEqual(saved["request_timeout_seconds"], 45)
@@ -159,7 +181,8 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.assertEqual(path.read_bytes(), b"[")
         path.write_bytes(original)
         dialog._save()
-        self.wait_for(lambda: dialog._closed)
+        self.wait_for(lambda: not dialog._saving)
+        self.assertEqual(dialog.settings_status.cget("text"), "上次保存成功")
         self.assertEqual(ConfigManager(path).load()["request_timeout_seconds"], 45)
 
     def test_close_preserves_settings_already_in_the_queue(self):
