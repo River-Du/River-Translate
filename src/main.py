@@ -260,15 +260,17 @@ class TranslatorApp:
         self.engine_combo.bind("<<ComboboxSelected>>", self._on_engine_select)
 
         self.topmost_var = tk.BooleanVar(value=self.config["always_on_top"])
-        self.topmost_cb = ttk.Checkbutton(engine_frame, text="置顶", variable=self.topmost_var,
-                                          command=self._toggle_topmost)
+        self.topmost_btn = ttk.Checkbutton(
+            engine_frame, text="📌", width=3, style="Toolbutton",
+            variable=self.topmost_var, command=self._toggle_topmost,
+        )
 
         self.help_window = None
         self.help_btn = ttk.Button(engine_frame, text="❔", width=3, command=self._open_help)
         self.help_btn.pack(side=tk.RIGHT)
         self.settings_btn = ttk.Button(engine_frame, text="⚙", width=3, command=self._open_settings)
         self.settings_btn.pack(side=tk.RIGHT, padx=(0, 4))
-        self.topmost_cb.pack(side=tk.RIGHT, padx=(0, 6))
+        self.topmost_btn.pack(side=tk.RIGHT, padx=(0, 6))
 
         # ---- 分隔 ----
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))
@@ -331,15 +333,15 @@ class TranslatorApp:
         ttk.Label(out_header, text="翻译结果", font=FONT_BOLD).pack(side=tk.LEFT)
 
         self.copy_btn = ttk.Button(
-            out_header, text="📋 复制", width=7, command=self._do_copy, state=tk.DISABLED
+            out_header, text="复制", width=0, command=self._do_copy, state=tk.DISABLED
         )
         self.copy_btn.pack(side=tk.RIGHT, padx=2)
 
-        self.clear_btn = ttk.Button(out_header, text="❌ 清空", width=7, command=self._do_clear)
+        self.clear_btn = ttk.Button(out_header, text="清空", width=0, command=self._do_clear)
         self.clear_btn.pack(side=tk.RIGHT, padx=2)
 
         self.history_btn = ttk.Button(
-            out_header, text="📜 历史", width=7, command=self._open_history
+            out_header, text="历史", width=0, command=self._open_history
         )
         self.history_btn.pack(side=tk.RIGHT, padx=2)
 
