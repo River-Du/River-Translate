@@ -72,7 +72,7 @@ BAIDU_QUOTA_ERROR_CODES = ("54003", "54004", "54005")
 
 
 def resolve_target_language(target_language: str, text: str) -> str:
-    """自动中英只统计文字字符，汉字超过半数时译为英语。"""
+    """自动中英按每个汉字 3 票、其他字母各 1 票判断，汉字票数较多时译为英语。"""
     if target_language != "auto":
         return target_language
 
@@ -82,7 +82,7 @@ def resolve_target_language(target_language: str, text: str) -> str:
             han += 1
         elif character.isalpha():
             other_letters += 1
-    return "en" if han > other_letters else "zh"
+    return "en" if 3 * han > other_letters else "zh"
 
 
 def is_chinese_character(character: str) -> bool:

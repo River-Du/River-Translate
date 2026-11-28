@@ -13,10 +13,11 @@ from tests.app_case import TranslatorAppTestCase
 
 
 class TargetLanguageTests(unittest.TestCase):
-    def test_auto_requires_a_strict_han_majority(self):
+    def test_auto_requires_a_strict_weighted_han_majority(self):
         for text, expected in (
-            ("A接口 2026！🙂", "en"), ("𠀀字é", "en"), ("汉é", "zh"), ("字ab", "zh"),
-            ("東京へいこう", "zh"), ("Привет 한국어", "zh"), ("123 !🙂", "zh"),
+            ("A接口 2026！🙂", "en"), ("𠀀字é", "en"), ("汉é", "en"), ("字ab", "en"),
+            ("更新 Redis", "en"), ("更新 Python", "zh"), ("字abcd", "zh"),
+            ("東京へいこう", "en"), ("Привет 한국어", "zh"), ("123 !🙂", "zh"),
         ):
             with self.subTest(text=text):
                 self.assertEqual(resolve_target_language("auto", text), expected)
