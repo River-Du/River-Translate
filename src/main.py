@@ -260,8 +260,9 @@ class TranslatorApp:
         self.engine_combo.bind("<<ComboboxSelected>>", self._on_engine_select)
 
         self.topmost_var = tk.BooleanVar(value=self.config["always_on_top"])
-        self.topmost_btn = ttk.Checkbutton(
-            engine_frame, text="📌", width=3, style="Toolbutton",
+        self.topmost_btn = tk.Checkbutton(
+            engine_frame, text="📌", font=FONT, width=3, indicatoron=False,
+            anchor=tk.CENTER, offrelief=tk.RAISED, borderwidth=1,
             variable=self.topmost_var, command=self._toggle_topmost,
         )
 
@@ -333,15 +334,15 @@ class TranslatorApp:
         ttk.Label(out_header, text="翻译结果", font=FONT_BOLD).pack(side=tk.LEFT)
 
         self.copy_btn = ttk.Button(
-            out_header, text="复制", width=0, command=self._do_copy, state=tk.DISABLED
+            out_header, text="复制", width=5, command=self._do_copy, state=tk.DISABLED
         )
         self.copy_btn.pack(side=tk.RIGHT, padx=2)
 
-        self.clear_btn = ttk.Button(out_header, text="清空", width=0, command=self._do_clear)
+        self.clear_btn = ttk.Button(out_header, text="清空", width=5, command=self._do_clear)
         self.clear_btn.pack(side=tk.RIGHT, padx=2)
 
         self.history_btn = ttk.Button(
-            out_header, text="历史", width=0, command=self._open_history
+            out_header, text="历史", width=5, command=self._open_history
         )
         self.history_btn.pack(side=tk.RIGHT, padx=2)
 
