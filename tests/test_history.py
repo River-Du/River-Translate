@@ -61,6 +61,20 @@ class HistorySaveTests(unittest.TestCase):
         entries = HistoryManager(self.path, max_items=2).get_all(raise_on_error=True)
         self.assertEqual([entry["source_text"] for entry in entries], ["1", "two"])
 
+    def test_zero_limit_pauses_writes_and_keeps_history_accessible(self):
+        paused = HistoryManager(self.path, max_items=0)
+        self.assertTrue(paused.add({"source_text": "skipped"}))
+        self.assertFalse(self.path.exists())
+        self.assertTrue(self.store.add({"source_text": "saved"}))
+        original = self.path.read_bytes()
+        self.assertTrue(paused.add({"source_text": "skipped again"}))
+        self.assertEqual(self.path.read_bytes(), original)
+        self.assertEqual([row["source_text"] for row in paused.get_all()], ["saved"])
+        self.assertTrue(paused.clear())
+        self.assertEqual(paused.get_all(), [])
+        self.assertTrue(self.store.add({"source_text": "resumed"}))
+        self.assertEqual(self.store.get_all()[0]["source_text"], "resumed")
+
     def test_history_can_be_opened_while_another_window_is_saving(self):
         self.assertTrue(self.store.add({"source_text": "existing"}))
         stop = Event()

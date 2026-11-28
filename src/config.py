@@ -35,7 +35,7 @@ DEFAULT_CLIPBOARD_POLL_MS = 500
 MIN_CLIPBOARD_POLL_MS = 100
 MAX_CLIPBOARD_POLL_MS = 5000
 DEFAULT_HISTORY_MAX_ITEMS = 50
-MIN_HISTORY_MAX_ITEMS = 1
+MIN_HISTORY_MAX_ITEMS = 0
 MAX_HISTORY_MAX_ITEMS = 200
 
 LANGUAGES = {
@@ -399,6 +399,8 @@ class HistoryManager:
     def add(self, entry):
         if not isinstance(entry, dict):
             return False
+        if self.max_items == 0:
+            return True  # 暂停记录，保留已有历史。
         normalized = self._normalize_entry(entry)
         dedupe_key = self._dedupe_key(normalized)
         try:
@@ -428,7 +430,7 @@ class HistoryManager:
         if not isinstance(data, list):
             raise ValueError("翻译历史应为 JSON 数组")
         entries = (entry for entry in data if isinstance(entry, dict))
-        return [self._normalize_entry(entry) for entry in islice(entries, self.max_items)]
+        return [self._normalize_entry(entry) for entry in islice(entries, self.max_items or None)]
 
     @staticmethod
     def _normalize_entry(entry):

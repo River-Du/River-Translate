@@ -524,9 +524,9 @@ class HistoryDialog:
             preview = self._preview(entry["source_text"])
             timestamp = self._format_time(entry["time"])
             self.tree.insert("", "end", values=(preview, timestamp))
-        self.status_label.configure(
-            text=f"共 {len(entries)}/{self.history_mgr.max_items} 条", foreground="gray"
-        )
+        limit = self.history_mgr.max_items
+        status = f"共 {len(entries)}/{limit} 条" if limit else f"共 {len(entries)} 条（已暂停记录）"
+        self.status_label.configure(text=status, foreground="gray")
         self._refresh_buttons()
 
     def _on_double_click(self, event):
