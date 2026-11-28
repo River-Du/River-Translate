@@ -111,18 +111,6 @@ def _configure_windows_process():
         pass
 
 
-def _without_dropdown_arrow(layout):
-    """保留当前主题的边框、焦点和文本区域，去掉箭头及其占位。"""
-    elements = []
-    for name, options in layout:
-        if name.endswith("downarrow"):
-            continue
-        if "children" in options:
-            options["children"] = _without_dropdown_arrow(options["children"])
-        elements.append((name, options))
-    return elements
-
-
 def _add_text_box(pane, row, **options):
     text = tk.Text(pane, font=FONT, width=1, height=2, wrap=tk.WORD,
                    relief=tk.SOLID, borderwidth=1, **options)
@@ -197,7 +185,6 @@ class TranslatorApp:
         if style.theme_use() == "vista":
             # 保留焦点边框，去掉只读框的焦点填色和反白文字。
             style.map("TCombobox", focusfill=[], foreground=[("disabled", "SystemGrayText")])
-        style.layout("Compact.TCombobox", _without_dropdown_arrow(style.layout("TCombobox")))
         style.configure("TLabel", font=FONT)
         style.configure("TRadiobutton", font=FONT)
         style.configure("TEntry", font=FONT)
@@ -294,7 +281,7 @@ class TranslatorApp:
         self.src_var = tk.StringVar(value=self._source_code_to_display(self.config["source_lang"]))
         self.src_combo = ttk.Combobox(
             in_header, textvariable=self.src_var, values=list(LANGUAGES.values()),
-            state="readonly", style="Compact.TCombobox", width=7, font=FONT,
+            state="readonly", width=7, font=FONT,
         )
         self.src_combo.pack(side=tk.LEFT)
         self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
@@ -305,7 +292,7 @@ class TranslatorApp:
         self.tgt_var = tk.StringVar(value=self._target_code_to_display(self.config["target_lang"]))
         self.tgt_combo = ttk.Combobox(
             in_header, textvariable=self.tgt_var, values=list(TARGET_LANGUAGE_DISPLAY.values()),
-            state="readonly", style="Compact.TCombobox", width=7, font=FONT,
+            state="readonly", width=7, font=FONT,
         )
         self.tgt_combo.pack(side=tk.LEFT)
         self.tgt_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
