@@ -260,7 +260,7 @@ class TranslatorApp:
         engine_frame.pack(fill=tk.X, pady=(0, 8))
 
         self.engine_var = tk.StringVar(value=ENGINE_NAMES[self.config["current_engine"]])
-        engine_label = ttk.Label(engine_frame, text="翻译引擎：")
+        engine_label = ttk.Label(engine_frame, text="引擎：")
         engine_label.pack(side=tk.LEFT)
         self.engine_combo = ttk.Combobox(engine_frame, textvariable=self.engine_var,
                                          values=list(ENGINE_NAMES.values()),
@@ -301,7 +301,7 @@ class TranslatorApp:
         # ---- 输入区域头（标签、语言选择和字数） ----
         in_header = ttk.Frame(pane)
         in_header.grid(row=0, column=0, sticky="ew", pady=(0, 2))
-        input_label = ttk.Label(in_header, text="输入文本", font=FONT_BOLD)
+        input_label = ttk.Label(in_header, text="原文", font=FONT_BOLD)
         label_gap = max(0, engine_label.winfo_reqwidth() - input_label.winfo_reqwidth())
         input_label.pack(side=tk.LEFT, padx=(0, label_gap))
         self.src_var = tk.StringVar(value=self._source_code_to_display(self.config["source_lang"]))
@@ -339,7 +339,7 @@ class TranslatorApp:
         # ---- 输出区域头（标签 + 操作按钮） ----
         out_header = ttk.Frame(pane)
         out_header.grid(row=3, column=0, sticky="ew", pady=(0, 2))
-        ttk.Label(out_header, text="翻译结果", font=FONT_BOLD).pack(side=tk.LEFT)
+        ttk.Label(out_header, text="译文", font=FONT_BOLD).pack(side=tk.LEFT)
 
         self.copy_btn = ttk.Button(
             out_header, text="复制", width=5, command=self._do_copy, state=tk.DISABLED
