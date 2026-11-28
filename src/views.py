@@ -495,10 +495,11 @@ class HistoryDialog:
 
         self.tree = ttk.Treeview(lf, columns=("source", "time"), show="headings",
                                  selectmode="browse", style="History.Treeview")
-        self.tree.heading("source", text="翻译原文")
+        self.tree.heading("source", text="原文", anchor=tk.W)
         self.tree.heading("time", text="时间")
-        self.tree.column("source", width=320, minwidth=80)
-        self.tree.column("time", width=table_font.measure("00-00 00:00") + 12, anchor="e")
+        time_width = table_font.measure("00-00 00:00") + 16
+        self.tree.column("source", width=HISTORY_WINDOW_WIDTH - time_width, minwidth=80)
+        self.tree.column("time", width=time_width, minwidth=time_width, anchor=tk.CENTER)
 
         sb = ttk.Scrollbar(lf, orient=tk.VERTICAL, command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)

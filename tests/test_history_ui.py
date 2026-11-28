@@ -72,6 +72,14 @@ class HistoryWindowTests(TranslatorAppTestCase):
             tree.event_generate(event, x=pos, y=y)
             self.app.root.update()
         self.assertLess(tree.column("source", "width"), width)
+        boundary = tree.bbox(item, "time")[0]
+        for event, pos in (("<ButtonPress-1>", boundary), ("<B1-Motion>", tree.winfo_width() + 100),
+                           ("<ButtonRelease-1>", tree.winfo_width() + 100)):
+            tree.event_generate(event, x=pos, y=y)
+            self.app.root.update()
+        left, _, time_width, _ = tree.bbox(item, "time")
+        self.assertEqual(time_width, tree.column("time", "minwidth"))
+        self.assertLessEqual(left + time_width, tree.winfo_width())
         self.assertEqual(tree.selection(), (item,))
         for timestamp in (1000, 1100):
             tree.event_generate("<ButtonPress-1>", x=20, y=y, time=timestamp)
