@@ -65,10 +65,12 @@ def center_on_parent(window, parent, width, height):
     window.geometry(f"{width}x{height}+{x}+{y}")
 
 
-def open_help(parent, content, *, topmost=False):
+def open_help(parent, content, check_updates, *, topmost=False):
     window = _create_dialog(parent, "帮助", topmost)
     main = ttk.Frame(window, padding=14)
     main.pack(fill=tk.BOTH, expand=True)
+    update_btn = ttk.Button(main, text="检查更新", command=lambda: check_updates(update_btn))
+    update_btn.pack(side=tk.BOTTOM, anchor=tk.E, pady=(8, 0))
     text = tk.Text(main, wrap=tk.WORD, font=FONT, relief=tk.SOLID, borderwidth=1, padx=8, pady=8)
     scrollbar = ttk.Scrollbar(main, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)

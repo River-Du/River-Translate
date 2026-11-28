@@ -9,12 +9,14 @@ River Translate - 主界面 (tkinter)
 import copy
 import ctypes
 import sys
+import webbrowser
 from dataclasses import dataclass
 from datetime import datetime
+from http.client import HTTPException
 from pathlib import Path
 from threading import Thread
 import tkinter as tk
-from tkinter import font, ttk
+from tkinter import font, messagebox, ttk
 
 # 直接运行 src/main.py 时，包的父目录才需要加入搜索路径。
 if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
@@ -49,6 +51,7 @@ from src.views import (
     apply_window_icon,
     open_help,
 )
+from src.updates import RELEASE_PAGE, available_update
 
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.5.0"
@@ -830,7 +833,35 @@ class TranslatorApp:
             self.help_window.focus_force()
             return
 
-        self.help_window = open_help(self.root, HELP_TEXT, topmost=self.topmost_var.get())
+        self.help_window = open_help(self.root, HELP_TEXT, self._check_updates, topmost=self.topmost_var.get())
+
+    def _check_updates(self, button):
+        button.configure(text="正在检查…", state=tk.DISABLED)
+
+        def worker():
+            try:
+                tag = available_update(APP_VERSION)
+            except (OSError, ValueError, HTTPException):
+                self._schedule_on_main(finish, None, True)
+            else:
+                self._schedule_on_main(finish, tag, False)
+
+        def finish(tag, failed):
+            if not button.winfo_exists():
+                return
+            parent = button.winfo_toplevel()
+            button.configure(text="检查更新", state=tk.NORMAL)
+            if failed:
+                messagebox.showwarning("检查更新", "无法获取 GitHub 发行信息，请稍后重试。", parent=parent)
+            elif tag:
+                prompt = f"当前版本 {APP_VERSION}，最新版本 {tag}。\n打开下载页？"
+                if messagebox.askyesno("发现新版本", prompt, parent=parent):
+                    if not webbrowser.open(RELEASE_PAGE):
+                        messagebox.showinfo("下载新版", RELEASE_PAGE, parent=parent)
+            else:
+                messagebox.showinfo("检查更新", f"当前版本 {APP_VERSION}，暂无更新。", parent=parent)
+
+        Thread(target=worker, daemon=True).start()
 
     def _on_settings_saved(self, fields):
         self.config.update(fields)

@@ -171,7 +171,7 @@ class WindowLayoutTests(TranslatorAppTestCase):
         help_window.geometry("400x300")
         self.root.update()
         controls = help_window.winfo_children()[0].winfo_children()
-        self.assertCountEqual([w.winfo_class() for w in controls], ["Text", "TScrollbar"])
+        self.assertCountEqual([w.winfo_class() for w in controls], ["Text", "TScrollbar", "TButton"])
         self.assertTrue(all(w.winfo_ismapped() for w in controls))
         self.assertTrue(all(help_window.resizable()))
         help_window.tk.call(help_window.protocol("WM_DELETE_WINDOW"))

@@ -25,6 +25,7 @@ src/
 ├── config.py      — configuration defaults and validation, ConfigManager and HistoryManager
 ├── file_tasks.py  — ordered background file operations and Tk completion callbacks
 ├── translator.py  — language helpers + BaseTranslator + 5 engines + create_translator()
+├── updates.py     — compare versions and check the latest GitHub release on demand
 ├── views.py       — settings, history and help windows, shared Tk geometry and fonts
 └── main.py        — TranslatorApp, translation lifecycle and application entry
 user_data/         — config.json and history.json (auto-generated at runtime, gitignored)
