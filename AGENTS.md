@@ -22,7 +22,7 @@ The `src` package uses the Python standard library:
 
 ```
 src/
-├── config.py      — ConfigManager + HistoryManager + all defaults/constants
+├── config.py      — configuration defaults and validation, ConfigManager and HistoryManager
 ├── file_tasks.py  — ordered background file operations and Tk completion callbacks
 ├── translator.py  — language helpers + BaseTranslator + 5 engines + create_translator()
 ├── views.py       — settings, history and help windows, shared Tk geometry and fonts
@@ -56,6 +56,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 ## UI layout (`TranslatorApp._setup_ui`)
 
 - Bottom bar packed first with `side=tk.BOTTOM` to prevent being pushed off-screen when window shrinks.
+- `APP_VERSION` in `main.py` supplies the version for both the main window and Help.
 - Translate button is `tk.Button` (not ttk) for color control — stays enabled during translation, switches to terminate mode.
 - Auto-translate uses `auto_translate_delay_ms` from the general settings. Editing the text restarts the timer. History restore cancels pending auto-translate to avoid overwriting.
 - Clipboard polling runs only while enabled and outside settings. Enabling it or closing settings captures the current clipboard sequence before watching for new copies.

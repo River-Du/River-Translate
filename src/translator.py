@@ -11,6 +11,7 @@ import html
 import http.client
 import json
 import random
+import socket
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -75,6 +76,8 @@ def resolve_target_language(target_language: str, text: str) -> str:
     """自动中英按每个汉字 3 票、其他字母各 1 票判断，汉字票数较多时译为英语。"""
     if target_language != "auto":
         return target_language
+    if text.isascii():
+        return "zh"
 
     han = other_letters = 0
     for character in text:
@@ -147,7 +150,7 @@ def _map_language(mapping, language, role):
 #  基础翻译器
 # ============================================================
 class BaseTranslator(ABC):
-    TIMEOUT = DEFAULT_REQUEST_TIMEOUT_SECONDS
+    timeout = DEFAULT_REQUEST_TIMEOUT_SECONDS
 
     @abstractmethod
     def translate(self, text, source_lang, target_lang):
@@ -179,27 +182,27 @@ class BaseTranslator(ABC):
                 headers=headers,
                 method=method,
             )
-            timeout = getattr(self, "timeout", self.TIMEOUT)
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 return json.loads(response.read().decode("utf-8-sig"))
         except urllib.error.HTTPError as e:
             try:
-                err_body = e.read().decode("utf-8-sig", errors="replace")
+                with e:
+                    err_body = e.read().decode("utf-8-sig", errors="replace")
             except (OSError, http.client.HTTPException, ValueError):
                 err_body = ""
             self._handle_http_error(e.code, err_body)
         except urllib.error.URLError as e:
-            reason = getattr(e, "reason", "")
+            reason = e.reason
             reason_text = str(reason).lower()
             is_timeout = (
-                isinstance(reason, TimeoutError)
+                isinstance(reason, (TimeoutError, socket.timeout))
                 or "timed out" in reason_text
                 or "timeout" in reason_text
             )
             if is_timeout:
                 raise NetworkError("请求超时") from e
             raise NetworkError("网络连接失败，请检查网络") from e
-        except TimeoutError as e:
+        except (TimeoutError, socket.timeout) as e:
             raise NetworkError("请求超时") from e
         except (http.client.HTTPException, OSError) as e:
             raise NetworkError("网络连接失败，请检查网络") from e

@@ -22,7 +22,7 @@ from src.config import (
     parse_config_int,
     snapshot_translation_config,
 )
-from src.translator import ENGINE_NAMES, create_translator
+from src.translator import DEFAULT_ENGINE_NAMES, create_translator
 
 
 FONT = ("Microsoft YaHei UI", 11)
@@ -306,10 +306,11 @@ class SettingsDialog:
 
     def _collect_engine_values(self, code):
         fields = self.config["engines"][code]
+        defaults = DEFAULT_CONFIG["engines"][code]
         for field in fields:
             entry = self.entries.get((code, field))
             if entry is not None:
-                fields[field] = entry.get().strip()
+                fields[field] = entry.get().strip() or defaults[field]
 
         if code in self.api_types:
             fields["current_api"] = coerce_engine_api_mode(code, self.api_types[code].get())
@@ -319,16 +320,7 @@ class SettingsDialog:
             return False
         fields["max_chars"] = max_chars
 
-        if code in AI_ENGINE_CODES:
-            self._apply_ai_defaults(code)
         return True
-
-    def _apply_ai_defaults(self, code):
-        defaults = DEFAULT_CONFIG["engines"][code]
-        values = self.config["engines"][code]
-        for field in ("name", "base_url", "model"):
-            if not values[field]:
-                values[field] = defaults[field]
 
     def _save(self):
         if self._saving or not self._collect_values():
@@ -348,6 +340,11 @@ class SettingsDialog:
         self.form.pack(fill=tk.BOTH, expand=True)
         self._switch_tab()
         if future.result():
+            for (code, field), entry in self.entries.items():
+                saved = self.config["engines"][code][field]
+                if entry.get() != saved:
+                    entry.delete(0, tk.END)
+                    entry.insert(0, saved)
             self.callback(copy.deepcopy(self.config))
             self.settings_status.configure(text="保存成功", foreground="green")
             return
@@ -357,7 +354,7 @@ class SettingsDialog:
         )
 
     def _validate_engine_names(self):
-        used = {ENGINE_NAMES[code] for code in BUILTIN_ENGINE_CODES}
+        used = {DEFAULT_ENGINE_NAMES[code] for code in BUILTIN_ENGINE_CODES}
         for code in AI_ENGINE_CODES:
             name = self.config["engines"][code]["name"]
             if name in used:

@@ -63,6 +63,7 @@ class OutputActionTests(TranslatorAppTestCase):
         result = "  翻译中...\n"
         self.app.auto_copy_var.set(True)
         self.finish_translation(request, result)
+        self.assertFalse(self.app.output_text.tag_ranges("loading"))
         self.copy.assert_called_once_with(result)
         self.app.copy_btn.invoke()
         self.copy.assert_called_with(result)

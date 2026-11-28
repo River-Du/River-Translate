@@ -9,6 +9,7 @@ set "PROJECT_DIR=%CD%"
 set "ICON_PATH=%PROJECT_DIR%\assets\app.ico"
 set "ENTRY_PATH=%PROJECT_DIR%\src\main.py"
 set "VENV_PY=%PROJECT_DIR%\.venv\Scripts\python.exe"
+set "CHECK_PYTHON=import sys; v = sys.version_info; sys.exit(v < (3, 8) or v[:3] == (3, 10, 0))"
 set "DIST_ROOT=%PROJECT_DIR%\dist"
 set "RELEASE_DIR=%DIST_ROOT%\%APP_NAME%"
 set "BUILD_DIR=%PROJECT_DIR%\build"
@@ -49,18 +50,18 @@ if not exist "%ENTRY_PATH%" (
 )
 
 if exist "%VENV_PY%" (
-    "%VENV_PY%" -c "import sys; v = sys.version_info; raise SystemExit(0 if v >= (3, 8) and not v[:3] == (3, 10, 0) else 1)" >nul 2>nul
+    "%VENV_PY%" -c "%CHECK_PYTHON%" >nul 2>nul
     if errorlevel 1 (
         echo [ERROR] Existing .venv Python is unsupported or broken.
         echo Use Python 3.8+ except Python 3.10.0, then delete .venv and retry.
         exit /b 1
     )
 ) else (
-    py -3 -c "import sys; v = sys.version_info; raise SystemExit(0 if v >= (3, 8) and not v[:3] == (3, 10, 0) else 1)" >nul 2>nul
+    py -3 -c "%CHECK_PYTHON%" >nul 2>nul
     if not errorlevel 1 set "PY_CMD=py -3"
 
     if not defined PY_CMD (
-        python -c "import sys; v = sys.version_info; raise SystemExit(0 if v >= (3, 8) and not v[:3] == (3, 10, 0) else 1)" >nul 2>nul
+        python -c "%CHECK_PYTHON%" >nul 2>nul
         if not errorlevel 1 set "PY_CMD=python"
     )
 

@@ -18,6 +18,7 @@ class TargetLanguageTests(unittest.TestCase):
             ("A接口 2026！🙂", "en"), ("𠀀字é", "en"), ("汉é", "en"), ("字ab", "en"),
             ("更新 Redis", "en"), ("更新 Python", "zh"), ("字abcd", "zh"),
             ("東京へいこう", "en"), ("Привет 한국어", "zh"), ("123 !🙂", "zh"),
+            ("Hello, world!", "zh"), ("", "zh"),
         ):
             with self.subTest(text=text):
                 self.assertEqual(resolve_target_language("auto", text), expected)

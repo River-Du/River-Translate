@@ -50,7 +50,6 @@ LANGUAGES = {
     "es": "西班牙语",
     "ar": "阿拉伯语",
 }
-VALID_LANGUAGE_CODES = tuple(LANGUAGES)
 
 CONFIG_INT_FIELDS = {
     "request_timeout_seconds": (DEFAULT_REQUEST_TIMEOUT_SECONDS, 1, None),
@@ -366,7 +365,7 @@ class ConfigManager:
             config["current_engine"], DEFAULT_CONFIG["engines"], DEFAULT_CONFIG["current_engine"]
         )
         for field in ("source_lang", "target_lang"):
-            config[field] = _coerce_choice(config[field], VALID_LANGUAGE_CODES, DEFAULT_CONFIG[field])
+            config[field] = _coerce_choice(config[field], LANGUAGES, DEFAULT_CONFIG[field])
 
         for engine, fields in config["engines"].items():
             limit = min(fields["max_chars"], MAX_ENGINE_MAX_CHARS)

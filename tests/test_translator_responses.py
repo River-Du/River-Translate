@@ -1,10 +1,28 @@
+import io
+import socket
 import unittest
+from urllib.error import HTTPError, URLError
 from unittest.mock import patch
 
-from src.translator import ParseError, create_translator
+from src.translator import AuthError, NetworkError, ParseError, create_translator
 
 
 class TranslatorResponseTests(unittest.TestCase):
+    def test_socket_timeouts_are_reported_for_connection_and_read(self):
+        client = create_translator("google", {})
+        for error in (socket.timeout(), URLError(socket.timeout())):
+            with self.subTest(error=error), patch("urllib.request.urlopen", side_effect=error):
+                with self.assertRaisesRegex(NetworkError, "请求超时"):
+                    client.translate("hello", "en", "zh")
+
+    def test_http_error_closes_response_after_reading_api_message(self):
+        body = io.BytesIO(b'{"error": {"message": "invalid key"}}')
+        error = HTTPError("https://example.invalid", 401, "Unauthorized", {}, body)
+        with patch("urllib.request.urlopen", side_effect=error):
+            with self.assertRaisesRegex(AuthError, "invalid key"):
+                create_translator("google", {}).translate("hello", "en", "zh")
+        self.assertTrue(body.closed)
+
     def check_responses(self, engine, settings, valid, expected, invalid):
         client = create_translator(engine, {"engines": {engine: settings}})
         with patch.object(client, "_request", return_value=valid):

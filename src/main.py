@@ -51,7 +51,7 @@ from src.views import (
 )
 
 APP_DISPLAY_NAME = "River Translate"
-APP_VERSION = "V1.4"
+APP_VERSION = "V1.5.0"
 APP_USER_MODEL_ID = "River.Translate.App"
 FIELD_BORDER = "#B9C3CC"
 FIELD_FOCUS_BORDER = "#6487A6"
@@ -63,33 +63,25 @@ TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 SOURCE_DISPLAY_TO_LANGUAGE = {display: code for code, display in LANGUAGES.items()}
 TARGET_DISPLAY_TO_LANGUAGE = {display: code for code, display in TARGET_LANGUAGE_DISPLAY.items()}
 HELP_TEXT = (
-    f"欢迎使用 {APP_DISPLAY_NAME} !\n\n"
-    "【项目地址】\n"
-    "https://github.com/river-du/river-translate\n\n"
+    f"{APP_DISPLAY_NAME}  {APP_VERSION}\n\n"
     "【快捷键】\n"
-    "Enter ：翻译\n"
-    "Ctrl/Shift + Enter ：换行\n"
-    "Escape：清空输入输出；翻译中按Escape终止\n\n"
+    "在原文框内按 Enter 翻译，按 Ctrl + Enter 或 Shift + Enter 换行。\n"
+    "Esc 清空原文和译文。翻译中按 Esc 终止等待，程序会忽略随后返回的结果。\n\n"
     "【语言】\n"
     "源语言可设为「自动检测」。\n"
     "「自动中英」每个汉字计 3 票，其他字母各计 1 票。汉字票数超过半数时译为英语，否则译为中文。\n"
-    "⇄ 交换语言方向，「自动检测」与「自动中英」随位置互换。有译文时将其移入输入框，并清空结果框。\n\n"
+    "⇄ 交换语言方向，自动选项随位置互换。有译文时将其移入原文框，并清空译文框。\n\n"
     "【翻译引擎】\n"
-    "「谷歌翻译」: 免费接口无需配置，开箱即用。\n"
-    "「百度翻译」: 国内可直接使用，需在设置中配置。\n"
-    "「DeepL」: 翻译质量高，需在设置中配置。\n"
-    "「自定义AI」: 支持OpenAI兼容接口如DeepSeek等，需在设置中配置，可填写「领域/风格」来调整翻译风格。\n\n"
+    "谷歌免费接口可直接试用。谷歌 Cloud 和 DeepL 需要 API Key，百度需要 AppID 和 SecretKey。\n"
+    "AI 1 和 AI 2 可分别连接兼容 OpenAI 的服务。在设置中填写接口地址和模型名，按需填写密钥与领域/风格。\n\n"
     "【可选功能】\n"
-    "复制即译 ：检测到新剪贴板内容时自动翻译，设置窗口打开期间暂停。\n"
-    "自动翻译 ：停止输入后自动翻译，等待时间可在设置的「通用」页调整。\n"
-    "译后复制 ：翻译完成后自动复制译文到剪贴板。\n"
-    "置顶 ：主窗口始终保持在其他窗口上方。\n\n"
-    "【历史记录】\n"
-    "翻译历史自动保存并去重，支持回填到输入框。\n\n"
-    "【常见问题】\n"
-    "谷歌免费接口不可用 : 受网络环境影响，国内可能无法访问，请切换其他引擎。\n"
-    "恢复默认设置 : 删除user_data/config.json后重启应用。\n"
-    "配置和历史保存在user_data目录，可能包含API_Key，请勿分享。\n"
+    "「复制即译」将新复制的文本填入原文框并翻译，打开设置期间暂停。\n"
+    "「自动翻译」在停止输入后翻译，等待时间可在「设置 → 通用」调整。\n"
+    "「译后复制」在翻译成功后将译文放入剪贴板。图钉按钮可切换窗口置顶。\n\n"
+    "【历史与配置】\n"
+    "双击历史记录可恢复原文、译文、语言和引擎。将历史记录上限设为 0 可暂停记录并保留已有历史。\n"
+    "「设置 → 配置文件」打开 user_data 目录，其中可能包含 API Key 和翻译文本。\n\n"
+    "项目地址  https://github.com/River-Du/River-Translate"
 )
 
 
@@ -682,11 +674,14 @@ class TranslatorApp:
 
         self._set_result(result)
 
-        # 自动复制
         if self.auto_copy_var.get():
             self._do_copy()
 
-        # 记历史
+        if self.history_mgr.max_items:
+            self._save_history(request, result)
+        self._finish_translation(request)
+
+    def _save_history(self, request, result):
         entry = {
             "source_text": request.text,
             "source_lang": request.source_language,
@@ -698,7 +693,6 @@ class TranslatorApp:
         self._history_save = self._history_tasks.submit(
             self.history_mgr.add, entry, on_done=self._on_history_saved
         )
-        self._finish_translation(request)
 
     def _on_history_saved(self, future):
         if future is self._history_save:
@@ -769,10 +763,7 @@ class TranslatorApp:
             self._update_minimum_size()
         self.copy_btn.configure(state=tk.NORMAL if self._result_text is not None else tk.DISABLED)
         self.output_text.configure(state=tk.NORMAL)
-        self.output_text.delete("1.0", tk.END)
-        self.output_text.insert("1.0", text)
-        if tag:
-            self.output_text.tag_add(tag, "1.0", tk.END)
+        self.output_text.replace("1.0", "end-1c", text, (tag,) if tag else ())
         self.output_text.configure(state=tk.DISABLED)
 
     # ========== 其他操作 ==========
@@ -853,10 +844,7 @@ class TranslatorApp:
         self._update_char_count()
 
     def _sync_ai_names(self):
-        for key in BUILTIN_ENGINE_CODES:
-            name = DEFAULT_ENGINE_NAMES[key]
-            ENGINE_NAMES[key] = name
-
+        ENGINE_NAMES.update(DEFAULT_ENGINE_NAMES)
         used = {DEFAULT_ENGINE_NAMES[key] for key in BUILTIN_ENGINE_CODES}
         for key in AI_ENGINE_CODES:
             default = DEFAULT_CONFIG["engines"][key]["name"]

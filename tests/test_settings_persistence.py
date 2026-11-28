@@ -2,7 +2,7 @@ import tkinter as tk
 from threading import Event
 from unittest.mock import patch
 
-from src.config import ConfigManager, _json_lock
+from src.config import DEFAULT_CONFIG, ConfigManager, _json_lock
 from src.views import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
 
@@ -167,6 +167,19 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.assertEqual(saved["request_timeout_seconds"], 45)
         self.assertTrue(saved["auto_copy"])
         self.assertTrue(self.app.auto_copy_var.get())
+
+    def test_successful_save_shows_effective_ai_settings(self):
+        dialog = self.open_settings(tab="ai1")
+        model = dialog.entries[("ai1", "model")]
+        model.delete(0, tk.END)
+        self.assertTrue(dialog._collect_engine_values("ai1"))
+        self.assertEqual(model.get(), "")
+        dialog._save()
+        self.wait_for(lambda: not dialog._saving)
+        saved = ConfigManager(self.app.config_mgr.path).load()["engines"]["ai1"]
+        self.assertEqual(saved["model"], DEFAULT_CONFIG["engines"]["ai1"]["model"])
+        self.assertEqual(model.get(), saved["model"])
+        self.assertEqual(dialog.entries[("ai2", "model")].get(), "")
 
     def test_failed_save_restores_form_for_retry(self):
         self.assertTrue(self.app._save_config().result(timeout=5))

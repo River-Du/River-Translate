@@ -62,6 +62,14 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.assertEqual(dialog.history, [])
         self.assertEqual([row["source_text"] for row in store.get_all()], ["second"])
 
+    def test_paused_history_displays_result_without_queueing_a_write(self):
+        self.app.history_mgr.max_items = 0
+        with patch.object(self.app._history_tasks, "submit") as submit:
+            self.finish_translation(self.start_translation("original"), "translation")
+            submit.assert_not_called()
+        self.assertIsNone(self.app._active_request)
+        self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "translation")
+
     def test_late_save_failure_does_not_label_a_restored_result(self):
         self.app.history_mgr.path.write_bytes(b"[")
         self.finish_translation(self.start_translation("original"), "identical text")
