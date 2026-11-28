@@ -203,8 +203,8 @@ class TranslatorApp:
         else:
             style.map("Pin.TButton", background=[("selected", "#b9dcf5")])
         style.configure("TCheckbutton", padding=(2, 0))
-        # clam 的输入框边框支持配色，只在主窗口的无箭头下拉框使用。
-        style.element_create("Compact.field", "from", "clam", "Combobox.field")
+        # 无箭头时使用 clam 的完整输入框边框，避免右侧留下与箭头拼接的缺口。
+        style.element_create("Compact.field", "from", "clam", "field")
         style.layout("Compact.TCombobox", [
             ("Compact.field", {"sticky": "nswe", "children": [
                 ("Combobox.padding", {"sticky": "nswe", "children": [
