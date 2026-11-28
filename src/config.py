@@ -214,10 +214,10 @@ DEFAULT_CONFIG = {
             "max_chars": DEFAULT_MAX_CHARS,
         },
         "ai1": {
-            "name": "自定义AI1",
+            "name": "DeepSeek",
             "api_key": "",
             "base_url": "https://api.deepseek.com",
-            "model": "deepseek-v4-flash",
+            "model": "deepseek-flash",
             "domain": "",
             "max_chars": DEFAULT_MAX_CHARS,
         },

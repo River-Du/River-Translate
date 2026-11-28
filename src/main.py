@@ -16,7 +16,7 @@ from http.client import HTTPException
 from pathlib import Path
 from threading import Thread
 import tkinter as tk
-from tkinter import font, messagebox, ttk
+from tkinter import font, ttk
 
 # 直接运行 src/main.py 时，包的父目录才需要加入搜索路径。
 if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
@@ -835,31 +835,34 @@ class TranslatorApp:
 
         self.help_window = open_help(self.root, HELP_TEXT, self._check_updates, topmost=self.topmost_var.get())
 
-    def _check_updates(self, button):
-        button.configure(text="正在检查…", state=tk.DISABLED)
+    def _check_updates(self, button, status):
+        status.configure(text="正在检查…")
+        button.configure(state=tk.DISABLED)
 
         def worker():
             try:
                 tag = available_update(APP_VERSION)
             except (OSError, ValueError, HTTPException):
-                self._schedule_on_main(finish, None, True)
+                self._schedule_on_main(finish, "检查失败，请稍后重试。")
             else:
-                self._schedule_on_main(finish, tag, False)
+                message = f"发现新版本 {tag}" if tag else f"当前版本 {APP_VERSION}，暂无更新。"
+                self._schedule_on_main(finish, message, tag)
 
-        def finish(tag, failed):
+        def finish(message, tag=None):
             if not button.winfo_exists():
                 return
-            parent = button.winfo_toplevel()
-            button.configure(text="检查更新", state=tk.NORMAL)
-            if failed:
-                messagebox.showwarning("检查更新", "无法获取 GitHub 发行信息，请稍后重试。", parent=parent)
-            elif tag:
-                prompt = f"当前版本 {APP_VERSION}，最新版本 {tag}。\n打开下载页？"
-                if messagebox.askyesno("发现新版本", prompt, parent=parent):
-                    if not webbrowser.open(RELEASE_PAGE):
-                        messagebox.showinfo("下载新版", RELEASE_PAGE, parent=parent)
-            else:
-                messagebox.showinfo("检查更新", f"当前版本 {APP_VERSION}，暂无更新。", parent=parent)
+            status.configure(text=message)
+            button.configure(state=tk.NORMAL)
+            if tag:
+                button.configure(text="打开下载页", command=open_release)
+
+        def open_release():
+            try:
+                if webbrowser.open(RELEASE_PAGE):
+                    return
+            except (OSError, webbrowser.Error):
+                pass
+            status.configure(text="无法打开浏览器，请稍后重试。")
 
         Thread(target=worker, daemon=True).start()
 

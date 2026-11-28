@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from src.updates import available_update
+from tests.app_case import TranslatorAppTestCase
 
 
 class UpdateTests(unittest.TestCase):
@@ -20,3 +21,25 @@ class UpdateTests(unittest.TestCase):
             with self.subTest(body=body), patch("src.updates.urlopen", return_value=io.BytesIO(body)):
                 with self.assertRaises(ValueError):
                     available_update("V1.5.0")
+
+
+class UpdateFeedbackTests(TranslatorAppTestCase):
+    def test_update_feedback_and_download_action_stay_in_help_footer(self):
+        self.app._open_help()
+        main = self.app.help_window.winfo_children()[0]
+        footer = next(w for w in main.winfo_children() if w.winfo_class() == "TFrame")
+        status, button = footer.winfo_children()
+        with patch("src.main.available_update", side_effect=[OSError(), None, "v2.0"]), \
+                patch("src.main.webbrowser.open", return_value=False) as browser:
+            for expected in ("检查失败", "暂无更新", "v2.0"):
+                button.invoke()
+                self.assertTrue(button.instate(["disabled"]))
+                self.workers.call_args.kwargs["target"]()
+                self.app.root.update()
+                self.assertIn(expected, status.cget("text"))
+                self.assertTrue(button.instate(["!disabled"]))
+            browser.assert_not_called()
+            self.assertEqual(button.cget("text"), "打开下载页")
+            button.invoke()
+            browser.assert_called_once()
+            self.assertIn("无法打开浏览器", status.cget("text"))

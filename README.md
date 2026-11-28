@@ -78,7 +78,7 @@ python src\main.py
 
 ## 使用说明
 
-点击主窗口右上角的帮助按钮，在帮助页选择“检查更新”即可查询 GitHub 最新正式版。发现新版后可打开下载页。升级时先关闭程序，将新版解压到原目录，并保留 `user_data`。
+点击主窗口右上角的帮助按钮，在帮助页选择“检查更新”。检查结果显示在帮助页底部，发现新版时点击“打开下载页”即可前往 GitHub。升级时先关闭程序，将新版解压到原目录，并保留 `user_data`。
 
 在主窗口选择引擎，在“原文”框内输入文本，按 `Enter` 或点击“翻译”。默认启用自动翻译，连续输入时会等到停顿后再发起请求。
 
@@ -101,6 +101,8 @@ python src\main.py
 | 百度翻译 | 通用翻译 API | 需要 AppID 和 SecretKey | 填写百度翻译开放平台的应用凭据。 |
 | DeepL | Free API / Pro API | 需要 API Key | 按账号类型选择接口并填写对应密钥。 |
 | 自定义 AI 1 / 2 | OpenAI 兼容接口 | Base URL 和 Model 必填，API Key 视服务而定 | 可接入 DeepSeek、MiMo、本地兼容服务等。 |
+
+AI 1 默认使用 DeepSeek，预填模型名为 `deepseek-flash`。已有配置会保留原来的 Provider 和模型。
 
 自定义 AI 的 Base URL 支持以下形式：
 

@@ -19,6 +19,8 @@ import urllib.request
 from abc import ABC, abstractmethod
 
 from src.config import (
+    AI_ENGINE_CODES,
+    DEFAULT_CONFIG,
     DEFAULT_REQUEST_TIMEOUT_SECONDS,
     LANGUAGES,
     coerce_config_int,
@@ -62,8 +64,7 @@ DEFAULT_ENGINE_NAMES = {
     "google": "谷歌翻译",
     "baidu": "百度翻译",
     "deepl": "DeepL",
-    "ai1": "自定义AI1",
-    "ai2": "自定义AI2",
+    **{code: DEFAULT_CONFIG["engines"][code]["name"] for code in AI_ENGINE_CODES},
 }
 ENGINE_NAMES = dict(DEFAULT_ENGINE_NAMES)
 
