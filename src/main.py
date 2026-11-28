@@ -213,7 +213,7 @@ class TranslatorApp:
             ]}),
         ])
         style.configure("Compact.TCombobox", bordercolor=FIELD_BORDER, lightcolor="white",
-                        fieldbackground="white", padding=(2, 1))
+                        fieldbackground="white", padding=(2, 0))
         style.map("Compact.TCombobox", bordercolor=[("focus", FIELD_FOCUS_BORDER)],
                   fieldbackground=[("readonly", "white")])
         style.configure("TLabel", font=FONT)
@@ -315,7 +315,7 @@ class TranslatorApp:
         self.src_combo.pack(side=tk.LEFT)
         self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
 
-        self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
+        self.swap_btn = ttk.Button(in_header, text="⇄", width=0, padding=(1, 0), command=self._do_swap)
         self.swap_btn.pack(side=tk.LEFT, padx=4)
 
         self.tgt_var = tk.StringVar(value=self._target_code_to_display(self.config["target_lang"]))
