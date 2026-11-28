@@ -55,7 +55,8 @@ APP_VERSION = "V1.4"
 APP_USER_MODEL_ID = "River.Translate.App"
 FIELD_BORDER = "#B9C3CC"
 FIELD_FOCUS_BORDER = "#6487A6"
-CONTROL_FOREGROUND = "#40464D"
+CONTROL_FOREGROUND = "#343A40"
+DISABLED_FOREGROUND = "#898E93"
 
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 SOURCE_DISPLAY_TO_LANGUAGE = {display: code for code, display in LANGUAGES.items()}
@@ -191,6 +192,7 @@ class TranslatorApp:
                 break
         for control in ("TButton", "TCheckbutton", "TRadiobutton", "TCombobox"):
             style.configure(control, font=FONT, foreground=CONTROL_FOREGROUND)
+            style.map(control, foreground=[("disabled", DISABLED_FOREGROUND)])
         if style.theme_use() == "vista":
             # 置顶时保持 Windows 原生按钮的按下配色。
             self.root.tk.call("ttk::style", "element", "create", "Pin.button", "vsapi",
@@ -213,7 +215,7 @@ class TranslatorApp:
         style.configure("Compact.TCombobox", bordercolor=FIELD_BORDER, lightcolor="white",
                         fieldbackground="white")
         style.map("Compact.TCombobox", bordercolor=[("focus", FIELD_FOCUS_BORDER)],
-                  foreground=[("disabled", "gray")], fieldbackground=[("readonly", "white")])
+                  fieldbackground=[("readonly", "white")])
         style.configure("TLabel", font=FONT)
         style.configure("TEntry", font=FONT)
         self.root.option_add("*TCombobox*Listbox.font", FONT)
