@@ -75,9 +75,9 @@ HELP_TEXT = (
     "「DeepL」: 翻译质量高，需在设置中配置。\n"
     "「自定义AI」: 支持OpenAI兼容接口如DeepSeek等，需在设置中配置，可填写「领域/风格」来调整翻译风格。\n\n"
     "【可选功能】\n"
-    "剪贴板翻译 ：检测到新剪贴板内容时自动翻译，设置窗口打开期间暂停。\n"
+    "复制即译 ：检测到新剪贴板内容时自动翻译，设置窗口打开期间暂停。\n"
     "自动翻译 ：停止输入后自动翻译，等待时间可在设置的「通用」页调整。\n"
-    "自动复制 ：翻译完成后自动复制译文到剪贴板。\n"
+    "译后复制 ：翻译完成后自动复制译文到剪贴板。\n"
     "置顶 ：主窗口始终保持在其他窗口上方。\n\n"
     "【历史记录】\n"
     "翻译历史自动保存并去重，支持回填到输入框。\n\n"
@@ -232,28 +232,24 @@ class TranslatorApp:
         self.translate_btn.pack(side=tk.LEFT, padx=2, pady=2)
 
         opt_frame = ttk.Frame(bottom)
-        opt_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(8, 0))
-        opt_left = ttk.Frame(opt_frame)
-        opt_left.pack(side=tk.LEFT)
-        opt_right = ttk.Frame(opt_frame)
-        opt_right.pack(side=tk.LEFT, padx=(34, 0), anchor=tk.N)
+        opt_frame.pack(side=tk.RIGHT, padx=(8, 0))
 
         self.clipboard_translate_var = tk.BooleanVar(
             value=self.config["clipboard_translate"]
         )
-        ttk.Checkbutton(opt_left, text="剪贴板翻译",
+        ttk.Checkbutton(opt_frame, text="复制即译",
                         variable=self.clipboard_translate_var,
-                        command=self._on_clipboard_translate_toggle).pack(anchor=tk.W)
+                        command=self._on_clipboard_translate_toggle).grid(row=0, column=0, sticky=tk.W)
 
         self.auto_translate_var = tk.BooleanVar(value=self.config["auto_translate"])
-        ttk.Checkbutton(opt_left, text="自动翻译",
+        ttk.Checkbutton(opt_frame, text="自动翻译",
                         variable=self.auto_translate_var,
-                        command=self._on_auto_translate_toggle).pack(anchor=tk.W)
+                        command=self._on_auto_translate_toggle).grid(row=1, column=0, sticky=tk.W, pady=(2, 0))
 
         self.auto_copy_var = tk.BooleanVar(value=self.config["auto_copy"])
-        ttk.Checkbutton(opt_right, text="自动复制",
+        ttk.Checkbutton(opt_frame, text="译后复制",
                         variable=self.auto_copy_var,
-                        command=self._save_config).pack(anchor=tk.NW)
+                        command=self._save_config).grid(row=0, column=1, padx=(14, 0))
 
         # ---- 引擎、设置和置顶 ----
         engine_frame = ttk.Frame(main)
