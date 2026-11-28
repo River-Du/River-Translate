@@ -57,7 +57,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 
 - Bottom bar packed first with `side=tk.BOTTOM` to prevent being pushed off-screen when window shrinks.
 - `APP_VERSION` in `main.py` supplies the version for both the main window and Help.
-- Translate button is `tk.Button` (not ttk) for color control — stays enabled during translation, switches to terminate mode.
+- Buttons, comboboxes and checkbuttons use the platform's default ttk styles. The translate button stays enabled during translation and changes its label to terminate mode.
 - Auto-translate uses `auto_translate_delay_ms` from the general settings. Editing the text restarts the timer. History restore cancels pending auto-translate to avoid overwriting.
 - Clipboard polling runs only while enabled and outside settings. Enabling it or closing settings captures the current clipboard sequence before watching for new copies.
 
@@ -72,7 +72,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - `ConfigManager.load()` normalizes `current_engine`, `source_lang`, and `target_lang` to valid values; history restore still uses local UI fallbacks for old records.
 - Each `ConfigManager` tracks its own last local snapshot. Saves merge changed fields into the latest file under a process lock, so closing one window preserves edits from another.
 - Load the initial config before building the UI. Queue subsequent config writes on the window's configuration worker. The main window submits its preferences and the settings dialog submits its engine and numeric fields via `save_fields()`.
-- History additions hold the history file lock from read through replacement. The main window and history dialog submit additions, reads and clears to the same single-worker queue. Tk polls completed futures while there are pending callbacks. Closing the app drains accepted writes. Use `get_all(raise_on_error=True)` to distinguish an unreadable file from an empty history.
+- History additions and single-record deletions hold the file lock from read through replacement. The main window and history dialog submit all history operations to the same single-worker queue. Tk polls completed futures while there are pending callbacks. Closing the app drains accepted writes. Use `get_all(raise_on_error=True)` to distinguish an unreadable file from an empty history.
 - `_unique_engine_name` deduplicates AI display names against built-in engine names, appending a numeric suffix if needed.
 - `build.bat` stages builds under `build/` and publishes the executable and runtime into `dist/River Translate/`. Packaged user data stays in place across rebuilds and mode switches.
 - PyInstaller does not support Python 3.10.0. Source execution still supports it, but `build.bat` rejects it and accepts other Python 3.8+ versions.

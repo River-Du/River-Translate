@@ -388,7 +388,7 @@ class HistoryManager:
     def get_all(self, *, raise_on_error=False):
         try:
             with _json_lock(self.path, reading=True):
-                return self._read()
+                return self._visible_entries(self._read())
         except FileNotFoundError:
             return []
         except (OSError, ValueError):
@@ -405,12 +405,25 @@ class HistoryManager:
         dedupe_key = self._dedupe_key(normalized)
         try:
             with _json_lock(self.path):
-                history = self._read()
+                history = self._visible_entries(self._read())
                 history = [item for item in history if self._dedupe_key(item) != dedupe_key]
                 history.insert(0, normalized)
                 return _write_json(self.path, history[: self.max_items])
         except (OSError, ValueError):
             return False
+
+    def delete(self, entry):
+        """删除选中的那一条，并返回最新的可见记录。其他窗口已替换的记录予以保留。"""
+        selected = self._normalize_entry(entry)
+        with _json_lock(self.path):
+            records = self._read()
+            for index, record in enumerate(records):
+                if isinstance(record, dict) and self._normalize_entry(record) == selected:
+                    del records[index]
+                    if not _write_json(self.path, records):
+                        raise OSError("无法写入翻译历史")
+                    break
+            return self._visible_entries(records)
 
     def clear(self):
         try:
@@ -429,7 +442,10 @@ class HistoryManager:
             return []
         if not isinstance(data, list):
             raise ValueError("翻译历史应为 JSON 数组")
-        entries = (entry for entry in data if isinstance(entry, dict))
+        return data
+
+    def _visible_entries(self, records):
+        entries = (entry for entry in records if isinstance(entry, dict))
         return [self._normalize_entry(entry) for entry in islice(entries, self.max_items or None)]
 
     @staticmethod

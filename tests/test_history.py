@@ -1,3 +1,4 @@
+import json
 import multiprocessing
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -74,6 +75,24 @@ class HistorySaveTests(unittest.TestCase):
         self.assertEqual(paused.get_all(), [])
         self.assertTrue(self.store.add({"source_text": "resumed"}))
         self.assertEqual(self.store.get_all()[0]["source_text"], "resumed")
+
+    def test_deleting_a_legacy_entry_preserves_all_other_rows_even_beyond_limit(self):
+        records = [{"source_text": 1}, {"source_text": 1}, None, {"source_text": "older"}]
+        self.path.write_text(json.dumps(records), encoding="utf-8")
+        limited = HistoryManager(self.path, max_items=1)
+        entry, = limited.get_all()
+        self.assertEqual(limited.delete(entry), [entry])
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), records[1:])
+
+    def test_deleting_a_stale_selection_keeps_a_newer_translation(self):
+        self.assertTrue(self.store.add({"source_text": "same", "target_text": "first"}))
+        paused = HistoryManager(self.path, max_items=0)
+        selected, = paused.get_all()
+        self.assertTrue(self.store.add({"source_text": "same", "target_text": "revised"}))
+        latest, = paused.delete(selected)
+        self.assertEqual(latest["target_text"], "revised")
+        self.assertEqual(paused.delete(latest), [])
+        self.assertEqual(self.store.get_all(), [])
 
     def test_history_can_be_opened_while_another_window_is_saving(self):
         self.assertTrue(self.store.add({"source_text": "existing"}))

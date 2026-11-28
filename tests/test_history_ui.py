@@ -15,6 +15,45 @@ class HistoryWindowTests(TranslatorAppTestCase):
                 self.app._on_history_select,
             )
 
+    def test_delete_selected_refreshes_from_disk_without_restoring_text(self):
+        store = self.app.history_mgr
+        for source in ("one", "two"):
+            self.assertTrue(store.add({"source_text": source}))
+        dialog = self.open_history()
+        self.wait_for(lambda: not dialog._busy)
+        self.assertTrue(dialog.delete_btn.instate(["disabled"]))
+        dialog.tree.selection_set(dialog.tree.get_children()[0])
+        self.wait_for(lambda: dialog.delete_btn.instate(["!disabled"]))
+        self.assertTrue(store.add({"source_text": "three"}))
+        with _json_lock(store.path):
+            dialog.delete_btn.invoke()
+            self.assertTrue(dialog.delete_btn.instate(["disabled"]))
+            self.assertTrue(dialog.clear_history_btn.instate(["disabled"]))
+        self.wait_for(lambda: not dialog._busy)
+        self.assertEqual(dialog.history, store.get_all())
+        self.assertEqual([row["source_text"] for row in dialog.history], ["three", "one"])
+        self.assertEqual(self.app.input_text.get("1.0", "end-1c"), "")
+
+    def test_failed_deletion_keeps_the_selection_and_file_for_retry(self):
+        store = self.app.history_mgr
+        self.assertTrue(store.add({"source_text": "original"}))
+        dialog = self.open_history()
+        self.wait_for(lambda: not dialog._busy)
+        dialog.tree.selection_set(dialog.tree.get_children()[0])
+        self.wait_for(lambda: dialog.delete_btn.instate(["!disabled"]))
+        original = store.path.read_bytes()
+        store.path.write_bytes(b"[")
+        dialog.delete_btn.invoke()
+        self.wait_for(lambda: not dialog._busy)
+        self.assertIn("删除失败", dialog.status_label.cget("text"))
+        self.assertEqual(store.path.read_bytes(), b"[")
+        self.assertTrue(dialog.delete_btn.instate(["!disabled"]))
+        store.path.write_bytes(original)
+        dialog.delete_btn.invoke()
+        self.wait_for(lambda: not dialog._busy)
+        self.assertEqual(store.get_all(), [])
+        self.assertTrue(dialog.delete_btn.instate(["disabled"]))
+
     def test_resizing_history_columns_preserves_selection_without_restoring(self):
         self.app.root.attributes("-alpha", 0)
         self.app.root.deiconify()

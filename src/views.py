@@ -27,7 +27,6 @@ from src.translator import DEFAULT_ENGINE_NAMES, create_translator
 
 FONT = ("Microsoft YaHei UI", 11)
 FONT_BOLD = ("Microsoft YaHei UI", 11, "bold")
-FONT_BTN = ("Microsoft YaHei UI", 13, "bold")
 
 MAIN_WINDOW_WIDTH = 600
 MAIN_WINDOW_HEIGHT = 640
@@ -470,11 +469,13 @@ class HistoryDialog:
         bf.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
 
         self.status_label = ttk.Label(bf, text="正在读取历史…", foreground="gray")
-        self.restore_btn = ttk.Button(bf, text="回填", command=self._on_select)
+        self.status_label.pack(anchor=tk.W, pady=(0, 4))
+        self.restore_btn = ttk.Button(bf, text="回填", width=6, command=self._on_select)
         self.restore_btn.pack(side=tk.RIGHT)
+        self.delete_btn = ttk.Button(bf, text="删除", width=6, command=self._delete_selected)
+        self.delete_btn.pack(side=tk.RIGHT, padx=4)
         self.clear_history_btn = ttk.Button(bf, text="清空历史", command=self._clear)
-        self.clear_history_btn.pack(side=tk.RIGHT, padx=2)
-        self.status_label.pack(side=tk.LEFT)
+        self.clear_history_btn.pack(side=tk.LEFT)
 
         # Treeview 样式：增高行 + 字体
         table_font = font.Font(root=self.dialog, font=FONT)
@@ -499,17 +500,18 @@ class HistoryDialog:
 
         self.tree.bind("<Double-Button-1>", self._on_double_click)
         self.tree.bind("<Return>", self._on_select)
+        self.tree.bind("<Delete>", self._delete_selected)
         self.tree.bind("<<TreeviewSelect>>", self._refresh_buttons)
         self._refresh_buttons()
 
-    def _loaded(self, future):
+    def _loaded(self, future, error_message="无法读取 history.json"):
         if not self.dialog.winfo_exists():
             return
         self._busy = False
         try:
             entries = future.result()
         except (OSError, ValueError):
-            self.status_label.configure(text="无法读取 history.json", foreground="red")
+            self.status_label.configure(text=error_message, foreground="red")
             self._refresh_buttons()
             return
         self._show_entries(entries)
@@ -544,21 +546,31 @@ class HistoryDialog:
         except (TypeError, ValueError):
             return str(value)
 
+    def _selected_entry(self):
+        selection = self.tree.selection()
+        if not self._busy and selection:
+            return self.history[self.tree.index(selection[0])]
+
     def _on_select(self, event=None):
-        sel = self.tree.selection()
-        if self._busy or not sel:
-            return
-        idx = self.tree.index(sel[0])
-        if 0 <= idx < len(self.history):
-            self.callback(self.history[idx])
+        entry = self._selected_entry()
+        if entry is not None:
+            self.callback(entry)
             self.dialog.destroy()
+
+    def _delete_selected(self, event=None):
+        entry = self._selected_entry()
+        if entry is None:
+            return
+        self._set_busy("正在删除记录…")
+        self._tasks.submit(
+            self.history_mgr.delete, entry,
+            on_done=lambda future: self._loaded(future, "删除失败，请检查历史文件和目录权限"),
+        )
 
     def _clear(self):
         if self._busy or not self.history:
             return
-        self._busy = True
-        self.status_label.configure(text="正在清空历史…", foreground="gray")
-        self._refresh_buttons()
+        self._set_busy("正在清空历史…")
         self._tasks.submit(self.history_mgr.clear, on_done=self._cleared)
 
     def _cleared(self, future):
@@ -571,8 +583,14 @@ class HistoryDialog:
             return
         self._show_entries([])
 
+    def _set_busy(self, message):
+        self._busy = True
+        self.status_label.configure(text=message, foreground="gray")
+        self._refresh_buttons()
+
     def _refresh_buttons(self, event=None):
         has_history = not self._busy and bool(self.history)
         has_selection = not self._busy and bool(self.tree.selection())
         self.clear_history_btn.configure(state=tk.NORMAL if has_history else tk.DISABLED)
-        self.restore_btn.configure(state=tk.NORMAL if has_selection else tk.DISABLED)
+        for button in (self.restore_btn, self.delete_btn):
+            button.configure(state=tk.NORMAL if has_selection else tk.DISABLED)
