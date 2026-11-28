@@ -139,3 +139,12 @@ class ConfigSaveTests(unittest.TestCase):
         self.path.write_bytes(b"[")
         self.assertFalse(self.first.save_fields({"engines": original["engines"]}))
         self.assertEqual(self.path.read_bytes(), b"[")
+
+    def test_excessively_nested_config_falls_back_and_preserves_file(self):
+        original = self.first.load()
+        self.path.parent.mkdir(exist_ok=True)
+        data = b'{"old":' + b"[" * 10000 + b"0" + b"]" * 10000 + b"}"
+        self.path.write_bytes(data)
+        self.assertEqual(self.first.load(), original)
+        self.assertFalse(self.first.save(original))
+        self.assertEqual(self.path.read_bytes(), data)

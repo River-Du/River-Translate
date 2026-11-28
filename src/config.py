@@ -165,6 +165,14 @@ def _json_lock(path, *, reading=False):
         yield
 
 
+def _read_json(path):
+    with path.open("r", encoding="utf-8-sig") as file:
+        try:
+            return json.load(file)
+        except RecursionError as error:
+            raise ValueError("JSON 嵌套层数过多") from error
+
+
 def _write_json(path, data):
     """先写同目录临时文件再原子替换，避免写入中断破坏原文件。"""
     temporary_path = None
@@ -182,7 +190,7 @@ def _write_json(path, data):
         os.replace(temporary_path, path)
         temporary_path = None
         return True
-    except (OSError, TypeError, UnicodeError, ValueError):
+    except (OSError, TypeError, ValueError, RecursionError):
         return False
     finally:
         if temporary_path is not None:
@@ -331,8 +339,7 @@ class ConfigManager:
 
     def _read_file(self):
         try:
-            with self.path.open("r", encoding="utf-8-sig") as file:
-                data = json.load(file)
+            data = _read_json(self.path)
         except FileNotFoundError:
             return None
         if not isinstance(data, dict):
@@ -436,8 +443,7 @@ class HistoryManager:
 
     def _read(self):
         try:
-            with self.path.open("r", encoding="utf-8-sig") as file:
-                data = json.load(file)
+            data = _read_json(self.path)
         except FileNotFoundError:
             return []
         if not isinstance(data, list):

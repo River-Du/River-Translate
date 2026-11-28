@@ -157,32 +157,16 @@ class BaseTranslator(ABC):
     def translate(self, text, source_lang, target_lang):
         pass
 
-    def _request(self, url, data=None, headers=None, method="POST"):
-        headers = headers or {}
-
+    def _request(self, url, data=None, headers=None):
         try:
-            if method.upper() == "GET" and data is not None:
-                query = (
-                    urllib.parse.urlencode(data)
-                    if isinstance(data, dict)
-                    else str(data)
-                )
-                separator = "&" if "?" in url else "?"
-                url = url + separator + query
-                body = None
-            elif isinstance(data, dict):
-                body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-            elif isinstance(data, bytes):
-                body = data
-            else:
-                body = None
-
-            request = urllib.request.Request(
-                url,
-                data=body,
-                headers=headers,
-                method=method,
-            )
+            if isinstance(data, dict):
+                data = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            request = urllib.request.Request(url, data=data)
+            for name, value in (headers or {}).items():
+                if name.lower() in ("authorization", "x-goog-api-key"):
+                    request.add_unredirected_header(name, value)
+                else:
+                    request.add_header(name, value)
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 return json.loads(response.read().decode("utf-8-sig"))
         except urllib.error.HTTPError as e:
@@ -404,7 +388,10 @@ class OpenAITranslator(BaseTranslator):
             raise ParseError("响应格式异常，请检查 Base URL 和 Model 是否正确")
         if not isinstance(content, str):
             raise ParseError("响应格式异常，请检查 Base URL 和 Model 是否正确")
-        return _translation_text(content.strip(), "未获得翻译结果")
+        content = content.strip()
+        if not content:
+            raise ParseError("未获得翻译结果")
+        return content
 
     def _chat_completions_url(self):
         if self.base_url.endswith("/chat/completions"):
@@ -412,13 +399,6 @@ class OpenAITranslator(BaseTranslator):
         if self.base_url.endswith("/v1"):
             return f"{self.base_url}/chat/completions"
         return f"{self.base_url}/v1/chat/completions"
-
-
-# ============================================================
-#  AI 2（与 AI 1 结构相同，独立配置）
-# ============================================================
-class AI2Translator(OpenAITranslator):
-    """与 AI1 共用 OpenAI 兼容实现，但读取独立的 AI2 配置。"""
 
 
 # ============================================================
@@ -440,7 +420,7 @@ class GoogleTranslator(BaseTranslator):
         params = {"client": "gtx", "sl": src, "tl": tgt, "dt": "t", "q": text}
         headers = {"User-Agent": "Mozilla/5.0"}
 
-        result = self._request(url, params, headers=headers, method="GET")
+        result = self._request(f"{url}?{urllib.parse.urlencode(params)}", headers=headers)
 
         if not isinstance(result, list) or not result or not result[0]:
             raise ParseError("未获得翻译结果")
@@ -496,7 +476,7 @@ ENGINES = {
     "baidu": BaiduTranslator,
     "deepl": DeepLTranslator,
     "ai1": OpenAITranslator,
-    "ai2": AI2Translator,
+    "ai2": OpenAITranslator,
 }
 
 

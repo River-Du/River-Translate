@@ -29,9 +29,9 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
         main = self.app.help_window.winfo_children()[0]
         footer = next(w for w in main.winfo_children() if w.winfo_class() == "TFrame")
         status, button = footer.winfo_children()
-        with patch("src.main.available_update", side_effect=[OSError(), None, "v2.0"]), \
+        with patch("src.main.available_update", side_effect=[OSError(), RecursionError(), None, "v2.0"]), \
                 patch("src.main.webbrowser.open", return_value=False) as browser:
-            for expected in ("检查失败", "暂无更新", "v2.0"):
+            for expected in ("检查失败", "检查失败", "暂无更新", "v2.0"):
                 button.invoke()
                 self.assertTrue(button.instate(["disabled"]))
                 self.workers.call_args.kwargs["target"]()

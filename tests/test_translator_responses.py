@@ -1,13 +1,23 @@
 import io
+import json
 import socket
 import unittest
 from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
 from src.translator import AuthError, NetworkError, ParseError, create_translator
 
 
 class TranslatorResponseTests(unittest.TestCase):
+    def test_google_free_encodes_text_in_get_query(self):
+        response = io.BytesIO(b'[[["ok"]]]')
+        with patch("urllib.request.urlopen", return_value=response) as send:
+            create_translator("google", {}).translate("中 & +?", "auto", "en")
+        request = send.call_args.args[0]
+        self.assertEqual(request.get_method(), "GET")
+        self.assertEqual(parse_qs(urlsplit(request.full_url).query)["q"], ["中 & +?"])
+
     def test_socket_timeouts_are_reported_for_connection_and_read(self):
         client = create_translator("google", {})
         for error in (socket.timeout(), URLError(socket.timeout())):
@@ -22,6 +32,17 @@ class TranslatorResponseTests(unittest.TestCase):
             with self.assertRaisesRegex(AuthError, "invalid key"):
                 create_translator("google", {}).translate("hello", "en", "zh")
         self.assertTrue(body.closed)
+
+    def test_cloud_key_is_sent_only_with_the_initial_request(self):
+        config = {"engines": {"google": {"current_api": "cloud", "api_key": "test"}}}
+        response = io.BytesIO(b'{"data":{"translations":[{"translatedText":"ok"}]}}')
+        with patch("urllib.request.urlopen", return_value=response) as send:
+            create_translator("google", config).translate("hello", "auto", "zh")
+        request = send.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(json.loads(request.data)["q"], "hello")
+        self.assertEqual(request.get_header("X-goog-api-key"), "test")
+        self.assertNotIn("X-goog-api-key", request.headers)
 
     def check_responses(self, engine, settings, valid, expected, invalid):
         client = create_translator(engine, {"engines": {engine: settings}})
@@ -70,7 +91,8 @@ class TranslatorResponseTests(unittest.TestCase):
             with self.subTest(engine=engine):
                 self.check_responses(
                     engine, {"base_url": "https://example.invalid", "model": "test"},
-                    {"choices": [{"message": {"content": "translated"}}]}, "translated",
+                    {"choices": [{"message": {"content": " Use &lt; and &amp; "}}]},
+                    "Use &lt; and &amp;",
                     [None, {}, {"choices": []}, {"choices": [{"message": {"content": 42}}]},
                      {"choices": [{"message": {"content": " "}}]}],
                 )

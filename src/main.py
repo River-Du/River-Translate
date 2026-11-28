@@ -54,7 +54,7 @@ from src.views import (
 from src.updates import RELEASE_PAGE, available_update
 
 APP_DISPLAY_NAME = "River Translate"
-APP_VERSION = "V1.5.0"
+APP_VERSION = "V1.5.1"
 APP_USER_MODEL_ID = "River.Translate.App"
 FIELD_BORDER = "#B9C3CC"
 FIELD_FOCUS_BORDER = "#6487A6"
@@ -842,7 +842,7 @@ class TranslatorApp:
         def worker():
             try:
                 tag = available_update(APP_VERSION)
-            except (OSError, ValueError, HTTPException):
+            except (OSError, ValueError, HTTPException, RecursionError):
                 self._schedule_on_main(finish, "检查失败，请稍后重试。")
             else:
                 message = f"发现新版本 {tag}" if tag else f"当前版本 {APP_VERSION}，暂无更新。"

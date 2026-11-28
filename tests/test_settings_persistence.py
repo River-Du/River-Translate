@@ -181,6 +181,14 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.assertEqual(model.get(), saved["model"])
         self.assertEqual(dialog.entries[("ai2", "model")].get(), "")
 
+    def test_editing_a_general_setting_clears_old_save_status(self):
+        dialog = self.open_settings()
+        dialog._save()
+        self.wait_for(lambda: not dialog._saving)
+        self.assertEqual(dialog.settings_status.cget("text"), "保存成功")
+        dialog.general_entries["auto_translate_delay_ms"].delete(0, tk.END)
+        self.assertEqual(dialog.settings_status.cget("text"), "")
+
     def test_failed_save_restores_form_for_retry(self):
         self.assertTrue(self.app._save_config().result(timeout=5))
         path = self.app.config_mgr.path

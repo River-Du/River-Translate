@@ -45,7 +45,8 @@ class HistorySaveTests(unittest.TestCase):
         self.assertCountEqual([item["source_text"] for item in self.store.get_all()], expected)
 
     def test_unreadable_history_survives_add_and_can_be_repaired(self):
-        for original in (b'[{"source_text":"recoverable"}', b'{"unexpected": 1}', b'\xff'):
+        for original in (b'[{"source_text":"recoverable"}', b'{"unexpected": 1}', b'\xff',
+                         b"[" * 10000 + b"0" + b"]" * 10000):
             with self.subTest(original=original):
                 self.path.write_bytes(original)
                 self.assertEqual(self.store.get_all(), [])

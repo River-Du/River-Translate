@@ -180,9 +180,8 @@ class SettingsDialog:
         self.content_area.pack(fill=tk.BOTH, expand=True)
 
         self.tab_frames = {code: self._make_tab_frame(code) for code in self.TABS}
-        on_edit = self.dialog.register(self._invalidate_connection_test)
-        for entry in (*self.entries.values(), *self.max_entries.values(),
-                      self.general_entries["request_timeout_seconds"]):
+        on_edit = self.dialog.register(self._on_field_edit)
+        for entry in (*self.entries.values(), *self.max_entries.values(), *self.general_entries.values()):
             entry.configure(validate="key", validatecommand=on_edit)
         for code, mode in self.api_types.items():
             mode.trace_add("write", lambda *_, code=code: self._on_api_mode_change(code))
@@ -291,7 +290,7 @@ class SettingsDialog:
             USER_DATA_DIR.mkdir(exist_ok=True)
             os.startfile(USER_DATA_DIR)
         except OSError as error:
-            self._invalidate_connection_test()
+            self._on_field_edit()
             self.settings_status.configure(text=f"无法打开配置目录: {error}", foreground="red")
 
     def _collect_values(self):
@@ -377,7 +376,7 @@ class SettingsDialog:
             return self._show_input_error(entry, f"{label}请输入{error}", tab)
 
     def _show_input_error(self, entry, message, tab):
-        self._invalidate_connection_test()
+        self._on_field_edit()
         if self.active_tab.get() != tab:
             self.active_tab.set(tab)
             self._switch_tab()
@@ -389,15 +388,16 @@ class SettingsDialog:
     # ---------- 测试连接 ----------
 
     def _on_api_mode_change(self, code):
-        if self._tested_config is not None and code in self._tested_config["engines"]:
-            tested_mode = self._tested_config["engines"][code]["current_api"]
-            if self.api_types[code].get() != tested_mode:
-                self._invalidate_connection_test()
+        if self._tested_config is not None:
+            tested = self._tested_config["engines"].get(code)
+            if tested is None or self.api_types[code].get() == tested["current_api"]:
+                return
+        self._on_field_edit()
 
-    def _invalidate_connection_test(self):
+    def _on_field_edit(self):
+        self.settings_status.configure(text="")
         if self._tested_config is not None:
             self._tested_config = None
-            self.settings_status.configure(text="")
             self.test_btn.configure(state=tk.NORMAL)
         return True  # ttk.Entry 的编辑校验需要返回 True 才会接受输入。
 
