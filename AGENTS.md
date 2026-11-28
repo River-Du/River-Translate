@@ -57,7 +57,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 
 - Bottom bar packed first with `side=tk.BOTTOM` to prevent being pushed off-screen when window shrinks.
 - `APP_VERSION` in `main.py` supplies the version for both the main window and Help.
-- Buttons, comboboxes and checkbuttons use the platform's default ttk styles. The translate button stays enabled during translation and changes its label to terminate mode.
+- The translate action uses a blue `tk.Button` and turns red in terminate mode. The pin uses a `ttk.Checkbutton` with its own button style to display the topmost state. Other controls use their usual ttk styles.
 - Auto-translate uses `auto_translate_delay_ms` from the general settings. Editing the text restarts the timer. History restore cancels pending auto-translate to avoid overwriting.
 - Clipboard polling runs only while enabled and outside settings. Enabling it or closing settings captures the current clipboard sequence before watching for new copies.
 

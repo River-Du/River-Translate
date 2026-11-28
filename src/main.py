@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Thread
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font, ttk
 
 # 直接运行 src/main.py 时，包的父目录才需要加入搜索路径。
 if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
@@ -41,6 +41,7 @@ from src.translator import (
 from src.views import (
     FONT,
     FONT_BOLD,
+    FONT_BTN,
     MAIN_WINDOW_HEIGHT,
     MAIN_WINDOW_WIDTH,
     HistoryDialog,
@@ -54,6 +55,8 @@ APP_VERSION = "V1.5.0"
 APP_USER_MODEL_ID = "River.Translate.App"
 FIELD_BORDER = "#B9C3CC"
 FIELD_FOCUS_BORDER = "#6487A6"
+TRANSLATE_BUTTON_OPTIONS = {"text": "翻译", "bg": "#0078D4", "activebackground": "#106EBE"}
+STOP_BUTTON_OPTIONS = {"text": "终止翻译", "bg": "#D83B01", "activebackground": "#A4262C"}
 
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 SOURCE_DISPLAY_TO_LANGUAGE = {display: code for code, display in LANGUAGES.items()}
@@ -73,7 +76,7 @@ HELP_TEXT = (
     "【可选功能】\n"
     "「复制即译」将新复制的文本填入原文框并翻译，打开设置期间暂停。\n"
     "「自动翻译」在停止输入后翻译，等待时间可在「设置 → 通用」调整。\n"
-    "「译后复制」在翻译成功后将译文放入剪贴板。勾选图钉旁的复选框可让窗口置顶。\n\n"
+    "「译后复制」在翻译成功后将译文放入剪贴板。点击图钉可切换窗口置顶，浅蓝底色表示已置顶。\n\n"
     "【历史与配置】\n"
     "双击记录可恢复原文、译文、语言和引擎。选中一条后点击「删除」或按 Delete 可删除该条记录。\n"
     "将历史记录上限设为 0 可暂停记录并保留已有历史。\n"
@@ -179,6 +182,20 @@ class TranslatorApp:
         style.configure("TLabel", font=FONT)
         style.configure("TEntry", font=FONT)
 
+        # 图钉沿用原来的 36 像素按钮外观，字体较大时为文字留足高度。
+        extra = max(0, 36 - font.Font(root=self.root, font=FONT).metrics("linespace") - 4)
+        style.element_create("Pin.field", "from", "clam", "field")
+        style.layout("Pin.TButton", [
+            ("Pin.field", {"sticky": "nswe", "children": [
+                ("padding", {"sticky": "nswe", "children": [("Button.label", {"sticky": "nswe"})]}),
+            ]}),
+        ])
+        style.configure("Pin.TButton", font=FONT, anchor=tk.CENTER, shiftrelief=0,
+                        foreground="#343A40", fieldbackground="white", lightcolor="white",
+                        bordercolor=FIELD_BORDER, padding=(4, extra // 2, 4, extra - extra // 2))
+        style.map("Pin.TButton", bordercolor=[("focus", FIELD_FOCUS_BORDER)],
+                  fieldbackground=[("pressed", "#B8D5EC"), ("selected", "#C7DEEF"), ("active", "#E9F3FB")])
+
     # ========== UI 搭建 ==========
 
     def _setup_ui(self):
@@ -189,7 +206,11 @@ class TranslatorApp:
         bottom = ttk.Frame(main)
         bottom.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
 
-        self.translate_btn = ttk.Button(bottom, text="翻译", width=8, command=self._on_translate_button)
+        self.translate_btn = tk.Button(
+            bottom, width=8, command=self._on_translate_button, font=FONT_BTN,
+            fg="white", activeforeground="white", relief=tk.FLAT, padx=8, pady=3,
+            **TRANSLATE_BUTTON_OPTIONS,
+        )
         self.translate_btn.pack(side=tk.LEFT, padx=2, pady=2)
 
         opt_frame = ttk.Frame(bottom)
@@ -227,7 +248,7 @@ class TranslatorApp:
 
         self.topmost_var = tk.BooleanVar(value=self.config["always_on_top"])
         self.topmost_btn = ttk.Checkbutton(
-            engine_frame, text="📌",
+            engine_frame, text="📌", width=3, style="Pin.TButton",
             variable=self.topmost_var, command=self._toggle_topmost,
         )
 
@@ -698,7 +719,7 @@ class TranslatorApp:
         translating = request is not None
         combo_state = tk.DISABLED if translating else "readonly"
         self.settings_btn.configure(state=tk.DISABLED if translating else tk.NORMAL)
-        self.translate_btn.configure(text="终止翻译" if translating else "翻译")
+        self.translate_btn.configure(**(STOP_BUTTON_OPTIONS if translating else TRANSLATE_BUTTON_OPTIONS))
         self.engine_combo.configure(state=combo_state)
         self.src_combo.configure(state=combo_state)
         self.tgt_combo.configure(state=combo_state)

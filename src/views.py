@@ -27,6 +27,7 @@ from src.translator import DEFAULT_ENGINE_NAMES, create_translator
 
 FONT = ("Microsoft YaHei UI", 11)
 FONT_BOLD = ("Microsoft YaHei UI", 11, "bold")
+FONT_BTN = ("Microsoft YaHei UI", 13, "bold")
 
 MAIN_WINDOW_WIDTH = 600
 MAIN_WINDOW_HEIGHT = 640
