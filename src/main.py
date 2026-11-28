@@ -195,22 +195,33 @@ class TranslatorApp:
             style.configure(control, font=FONT, foreground=CONTROL_FOREGROUND)
             style.map(control, foreground=[("disabled", DISABLED_FOREGROUND)])
         style.configure("TCheckbutton", padding=(2, 0))
-        # clam 的 field 上下各占 2 像素，大字号优先保证文字完整。
-        style.element_create("Compact.field", "from", "clam", "field")
         extra = max(0, CONTROL_HEIGHT - font.Font(root=self.root, font=FONT).metrics("linespace") - 4)
+        top, bottom = extra // 2, extra - extra // 2
+        if style.theme_use() == "vista":
+            # 由 Windows 绘制按钮；置顶的选中态使用系统按下态。
+            self.root.tk.call("ttk::style", "element", "create", "Compact.button", "vsapi", "BUTTON", 1,
+                              ("disabled", 4, "pressed", 3, "selected", 3, "active", 2, "", 1),
+                              "-padding", (3, 1, 3, 1))
+            _, contents = style.layout("TButton")[0]
+            style.layout("TButton", [("Compact.button", contents)])
+            compact_button = "Swap.TButton"
+        else:
+            compact_button = "TButton"
+        style.configure("TButton", padding=(1, top, 1, bottom))
+        style.element_create("Compact.field", "from", "clam", "field")
         for name, content, padx in (("Compact.TCombobox", "Combobox.textarea", 2),
-                                    ("TButton", "Button.label", 4)):
+                                    (compact_button, "Button.label", 4)):
             style.layout(name, [
                 ("Compact.field", {"sticky": "nswe", "children": [
                     ("padding", {"sticky": "nswe", "children": [(content, {"sticky": "nswe"})]}),
                 ]}),
             ])
             style.configure(name, bordercolor=FIELD_BORDER, lightcolor="white", fieldbackground="white",
-                            padding=(padx, extra // 2, padx, extra - extra // 2))
+                            padding=(padx, top, padx, bottom))
             style.map(name, bordercolor=[("focus", FIELD_FOCUS_BORDER)])
-        style.configure("TButton", anchor=tk.CENTER)
-        style.map("TButton", fieldbackground=[("!disabled", "pressed", "#CDE4F7"),
-                                              ("selected", "#CDE4F7"), ("!disabled", "active", "#E9F3FB")])
+        style.configure(compact_button, anchor=tk.CENTER, shiftrelief=0)
+        style.map(compact_button, fieldbackground=[("!disabled", "pressed", "#CDE4F7"),
+                                                   ("selected", "#CDE4F7"), ("!disabled", "active", "#E9F3FB")])
         style.map("Compact.TCombobox", fieldbackground=[("readonly", "white")])
         style.configure("TLabel", font=FONT)
         style.configure("TEntry", font=FONT)
@@ -311,7 +322,7 @@ class TranslatorApp:
         self.src_combo.pack(side=tk.LEFT)
         self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
 
-        self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
+        self.swap_btn = ttk.Button(in_header, text="⇄", width=0, style="Swap.TButton", command=self._do_swap)
         self.swap_btn.pack(side=tk.LEFT, padx=4)
 
         self.tgt_var = tk.StringVar(value=self._target_code_to_display(self.config["target_lang"]))
