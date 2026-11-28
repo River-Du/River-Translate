@@ -460,9 +460,13 @@ class HistoryDialog:
         self.callback = callback
 
         self.dialog = _create_dialog(parent, "翻译历史", topmost)
-        self.dialog.minsize(400, 280)
-
         self._build_ui()
+        self.dialog.update_idletasks()
+        required = self.dialog.winfo_reqwidth()
+        self.dialog.minsize(max(400, required), 280)
+        # 先给滚动条、时间列和按钮留足空间，再把初始窗口的余量分给原文。
+        extra = max(0, HISTORY_WINDOW_WIDTH - required)
+        self.tree.column("source", width=self.tree.column("source", "minwidth") + extra)
         center_on_parent(self.dialog, parent, HISTORY_WINDOW_WIDTH, HISTORY_WINDOW_HEIGHT)
         self.dialog.deiconify()
         self.dialog.grab_set()
@@ -499,13 +503,13 @@ class HistoryDialog:
         self.tree.heading("source", text="原文", anchor=tk.W)
         self.tree.heading("time", text="时间")
         time_width = table_font.measure("00-00 00:00") + 16
-        self.tree.column("source", width=HISTORY_WINDOW_WIDTH - time_width, minwidth=80)
+        self.tree.column("source", width=80, minwidth=80)
         self.tree.column("time", width=time_width, minwidth=time_width, anchor=tk.CENTER)
 
         sb = ttk.Scrollbar(lf, orient=tk.VERTICAL, command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
-        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
+        self.tree.pack(fill=tk.BOTH, expand=True)
 
         self.tree.bind("<ButtonPress-1>", self._start_column_resize)
         self.tree.bind("<B1-Motion>", self._resize_columns)
@@ -518,9 +522,11 @@ class HistoryDialog:
 
     def _start_column_resize(self, event):
         tree = self.tree
-        if tree.identify_region(event.x, event.y) == "separator" and tree.identify_column(event.x) == "#1":
+        if tree.identify_region(event.x, event.y) != "separator":
+            return
+        if tree.identify_column(event.x) == "#1":
             self._column_drag_offset = tree.column("source", "width") - event.x
-            return "break"
+        return "break"
 
     def _resize_columns(self, event):
         if self._column_drag_offset is None:
@@ -535,7 +541,10 @@ class HistoryDialog:
         return "break"
 
     def _end_column_resize(self, event):
-        self._column_drag_offset = None
+        if self._column_drag_offset is not None:
+            self._resize_columns(event)
+            self._column_drag_offset = None
+            return "break"
 
     def _loaded(self, future, error_message="无法读取 history.json"):
         if not self.dialog.winfo_exists():

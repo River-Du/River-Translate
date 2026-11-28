@@ -68,10 +68,14 @@ class HistoryWindowTests(TranslatorAppTestCase):
         y = tree.bbox(item)[1] // 2
         width = tree.column("source", "width")
         x = next(x for x in range(tree.winfo_width()) if tree.identify_region(x, y) == "separator")
-        for event, pos in (("<ButtonPress-1>", x), ("<B1-Motion>", x - 30), ("<ButtonRelease-1>", x - 30)):
-            tree.event_generate(event, x=pos, y=y)
+        tree.event_generate("<ButtonPress-1>", x=x, y=y)
+        for delta in (-1, -2, -20, -5):
+            tree.event_generate("<B1-Motion>", x=x + delta, y=y)
             self.app.root.update()
-        self.assertLess(tree.column("source", "width"), width)
+            self.assertEqual(tree.column("source", "width"), width + delta)
+        tree.event_generate("<ButtonRelease-1>", x=x - 30, y=y)
+        self.app.root.update()
+        self.assertEqual(tree.column("source", "width"), width - 30)
         boundary = tree.bbox(item, "time")[0]
         tree.event_generate("<ButtonPress-1>", x=boundary, y=y)
         for pos, limited in ((tree.winfo_width() + 100, "time"), (-100, "source"),
@@ -91,6 +95,28 @@ class HistoryWindowTests(TranslatorAppTestCase):
             tree.event_generate("<ButtonRelease-1>", x=20, y=y, time=timestamp + 10)
         self.assertTrue(dialog.dialog.winfo_exists())
         self.assertEqual(self.app.input_text.get("1.0", "end-1c"), "")
+
+    def test_resizing_history_window_keeps_columns_and_scrollbar_visible(self):
+        self.app.root.attributes("-alpha", 0)
+        self.app.root.deiconify()
+        dialog = self.open_history()
+        dialog.dialog.attributes("-alpha", 0)
+        dialog.dialog.deiconify()
+        tree = dialog.tree
+        scrollbar, = [w for w in tree.master.winfo_children() if w != tree]
+        for width in (600, 400, 850, 400):
+            dialog.dialog.geometry(f"{width}x320")
+            self.app.root.update()
+            self.assertTrue(scrollbar.winfo_ismapped())
+            self.assertEqual(tree.xview(), (0.0, 1.0))
+            right = tree.winfo_width() - 2
+            self.assertEqual(tree.identify_region(right, 8), "separator")
+            widths = [tree.column(col, "width") for col in ("source", "time")]
+            for event, x in (("<ButtonPress-1>", right), ("<B1-Motion>", right + 60),
+                             ("<ButtonRelease-1>", right + 60)):
+                tree.event_generate(event, x=x, y=8)
+                self.app.root.update()
+                self.assertEqual([tree.column(col, "width") for col in ("source", "time")], widths)
 
     def test_locked_history_keeps_ui_responsive_and_operations_in_order(self):
         store = self.app.history_mgr
