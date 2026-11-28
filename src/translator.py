@@ -346,7 +346,7 @@ class OpenAITranslator(BaseTranslator):
         self.api_key = str(config.get("api_key") or "")
         self.base_url = str(config.get("base_url") or "").strip().rstrip("/")
         self.model = str(config.get("model") or "").strip()
-        self.domain = str(config.get("domain") or "")
+        self.instructions = str(config.get("domain") or "").strip()
 
     def translate(self, text, source_lang, target_lang):
         if not self.base_url:
@@ -364,8 +364,8 @@ class OpenAITranslator(BaseTranslator):
             "只输出译文，不要添加任何解释或额外内容。"
         )
 
-        if self.domain:
-            system_prompt += f"翻译时请遵循{self.domain}领域的专业术语和表达风格。"
+        if self.instructions:
+            system_prompt += f"\n翻译要求：\n{self.instructions}"
 
         body = {
             "model": self.model,

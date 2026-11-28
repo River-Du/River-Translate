@@ -251,7 +251,7 @@ class SettingsDialog:
                 parent, label, cfg[field], show="*" if field == "api_key" else None
             )
         ttk.Separator(parent, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=6)
-        self.entries[(code, "domain")] = self._make_row(parent, "领域/风格:", cfg["domain"])
+        self.entries[(code, "domain")] = self._make_row(parent, "翻译要求:", cfg["domain"])
 
     def _make_radio(self, parent, text, variable, value):
         ttk.Radiobutton(parent, text=text, variable=variable, value=value).pack(anchor=tk.W, pady=(4, 2))

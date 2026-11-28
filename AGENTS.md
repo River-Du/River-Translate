@@ -44,7 +44,7 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 ## Engine layer (`translator.py`)
 
 - Add supported languages to `LANGUAGES` in `config.py`. Google uses these codes directly. Check the Baidu and DeepL mappings in `translator.py`. DeepL derives its target codes from its source map, with a regional override for English.
-- AI 1 and AI 2 use the same `OpenAITranslator` with independent settings. A non-empty domain is included in the system prompt.
+- AI 1 and AI 2 use the same `OpenAITranslator` with independent settings. The existing `domain` key stores optional translation instructions appended to the system prompt.
 - Google free: `translate.googleapis.com/translate_a/single` (GET, no auth). Cloud: `language/translate/v2` (POST, API key in header).
 - DeepL and Google use `current_api` to select an interface. Config loading, settings and the translators share `coerce_engine_api_mode()` and `ENGINE_API_MODES` in `config.py`.
 

@@ -58,9 +58,11 @@
 | 谷歌翻译 | 免费接口可直接使用；Cloud Translation API 需要 API Key。免费接口不可用时可切换引擎。 |
 | 百度翻译 | 通用翻译 API 的 AppID 和 SecretKey。 |
 | DeepL | 按账号选择 Free 或 Pro，填写对应的 API Key。 |
-| AI 1 / AI 2 | 可独立配置两个 OpenAI 兼容服务。填写 Base URL 和模型，按服务要求填写 API Key。“领域/风格”可指定术语或行文风格。 |
+| AI 1 / AI 2 | 可独立配置两个 OpenAI 兼容服务。填写 Base URL 和模型，按服务要求填写 API Key。 |
 
 AI 1 默认预填 DeepSeek 和模型 `deepseek-flash`，已有配置沿用原值。Base URL 可填写服务根地址、以 `/v1` 结尾的地址或完整的 `/chat/completions` 接口地址。
+
+“翻译要求”可留空，也可填写领域、语气、术语或格式要求，例如“使用医学术语”“语气自然，适合口播”或“保留 Markdown 格式，代码块原样保留”。
 
 ## 设置与本地数据
 
