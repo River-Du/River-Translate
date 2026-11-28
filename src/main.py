@@ -55,6 +55,7 @@ APP_VERSION = "V1.4"
 APP_USER_MODEL_ID = "River.Translate.App"
 FIELD_BORDER = "#B9C3CC"
 FIELD_FOCUS_BORDER = "#6487A6"
+CONTROL_FOREGROUND = "#40464D"
 
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 SOURCE_DISPLAY_TO_LANGUAGE = {display: code for code, display in LANGUAGES.items()}
@@ -115,15 +116,18 @@ def _configure_windows_process():
 
 
 def _add_text_box(pane, row, **options):
-    text = tk.Text(pane, font=FONT, width=1, height=2, wrap=tk.WORD,
-                   relief=tk.FLAT, borderwidth=0, highlightthickness=1,
-                   highlightbackground=FIELD_BORDER, highlightcolor=FIELD_FOCUS_BORDER, padx=4, **options)
-    scrollbar = ttk.Scrollbar(pane, command=text.yview)
-    text.configure(yscrollcommand=scrollbar.set)
+    field = tk.Frame(pane, background=FIELD_BORDER, borderwidth=1)
+    field.grid(row=row, column=0, sticky="nsew")
     pane.rowconfigure(row, weight=1)
-    # 文本框决定两行的最小高度，滚动条沿其右边缘伸缩。
-    text.grid(row=row, column=0, sticky="nsew", padx=(0, scrollbar.winfo_reqwidth()))
-    scrollbar.place(in_=text, relx=1, relheight=1, bordermode="outside")
+    # 正文与外框共用网格单元，拖动分隔条时一次布局即可同步移动和缩放正文。
+    text = tk.Text(pane, font=FONT, width=1, height=2, wrap=tk.WORD,
+                   borderwidth=0, highlightthickness=0, padx=4, **options)
+    scrollbar = ttk.Scrollbar(field, command=text.yview)
+    text.configure(yscrollcommand=scrollbar.set)
+    text.grid(row=row, column=0, sticky="nsew", padx=(1, 1 + scrollbar.winfo_reqwidth()), pady=1)
+    scrollbar.place(relx=1, anchor=tk.NE, relheight=1)
+    text.bind("<FocusIn>", lambda _: field.configure(background=FIELD_FOCUS_BORDER))
+    text.bind("<FocusOut>", lambda _: field.configure(background=FIELD_BORDER))
     return text
 
 
@@ -184,7 +188,8 @@ class TranslatorApp:
             if theme in style.theme_names():
                 style.theme_use(theme)
                 break
-        style.configure("TButton", font=FONT)
+        for control in ("TButton", "TCheckbutton", "TRadiobutton", "TCombobox"):
+            style.configure(control, font=FONT, foreground=CONTROL_FOREGROUND)
         if style.theme_use() == "vista":
             # 置顶时保持 Windows 原生按钮的按下配色。
             self.root.tk.call("ttk::style", "element", "create", "Pin.button", "vsapi",
@@ -194,8 +199,7 @@ class TranslatorApp:
             style.layout("Pin.TButton", [("Pin.button", button_layout)])
         else:
             style.map("Pin.TButton", background=[("selected", "#b9dcf5")])
-        style.configure("TCheckbutton", font=FONT)
-        style.configure("TCombobox", font=FONT)
+        style.configure("TCheckbutton", padding=(2, 0))
         # clam 的输入框边框支持配色，只在主窗口的无箭头下拉框使用。
         style.element_create("Compact.field", "from", "clam", "Combobox.field")
         style.layout("Compact.TCombobox", [
@@ -210,9 +214,9 @@ class TranslatorApp:
         style.map("Compact.TCombobox", bordercolor=[("focus", FIELD_FOCUS_BORDER)],
                   foreground=[("disabled", "gray")], fieldbackground=[("readonly", "white")])
         style.configure("TLabel", font=FONT)
-        style.configure("TRadiobutton", font=FONT)
         style.configure("TEntry", font=FONT)
         self.root.option_add("*TCombobox*Listbox.font", FONT)
+        self.root.option_add("*TCombobox*Listbox.foreground", CONTROL_FOREGROUND)
 
     # ========== UI 搭建 ==========
 
@@ -222,14 +226,14 @@ class TranslatorApp:
 
         # ---- 底部栏（先锚定到最底部，防止窗口缩小时被吞） ----
         bottom = ttk.Frame(main)
-        bottom.pack(side=tk.BOTTOM, fill=tk.X)
+        bottom.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
 
         self.translate_btn = tk.Button(bottom, text="翻译", width=8,
                                        command=self._on_translate_button,
                                        bg="#0078D4", fg="white", font=FONT_BTN,
                                        activebackground="#106EBE", activeforeground="white",
                                        relief=tk.FLAT, padx=8, pady=3)
-        self.translate_btn.pack(side=tk.LEFT, padx=2, pady=(8, 2))
+        self.translate_btn.pack(side=tk.LEFT, padx=2, pady=2)
 
         opt_frame = ttk.Frame(bottom)
         opt_frame.pack(side=tk.RIGHT, padx=(8, 0))
