@@ -126,7 +126,8 @@ def _without_combobox_arrow(layout):
 
 def _add_text_box(pane, row, **options):
     text = tk.Text(pane, font=FONT, width=1, height=2, wrap=tk.WORD,
-                   relief=tk.SOLID, borderwidth=1, **options)
+                   relief=tk.FLAT, borderwidth=0, highlightthickness=1,
+                   highlightbackground="#B9C3CC", highlightcolor="#6487A6", padx=4, **options)
     scrollbar = ttk.Scrollbar(pane, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)
     pane.rowconfigure(row, weight=1)
@@ -228,8 +229,8 @@ class TranslatorApp:
                                        command=self._on_translate_button,
                                        bg="#0078D4", fg="white", font=FONT_BTN,
                                        activebackground="#106EBE", activeforeground="white",
-                                       relief=tk.FLAT, padx=8, pady=6)
-        self.translate_btn.pack(side=tk.LEFT, padx=2, pady=2)
+                                       relief=tk.FLAT, padx=8, pady=3)
+        self.translate_btn.pack(side=tk.LEFT, padx=2, pady=(8, 2))
 
         opt_frame = ttk.Frame(bottom)
         opt_frame.pack(side=tk.RIGHT, padx=(8, 0))
