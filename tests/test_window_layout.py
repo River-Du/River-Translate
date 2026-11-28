@@ -15,6 +15,22 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.root.update()
         return self.app.input_text.winfo_height(), self.app.output_text.winfo_height()
 
+    def test_character_counter_keeps_narrow_window_width_across_engines(self):
+        app = self.app
+        minimum = self.root.minsize()
+        self.resize(minimum[1], minimum[0])
+        width = app.char_label.winfo_width()
+        for index, engine in enumerate(app.config["engines"]):
+            limit = (100, 99999)[index % 2]
+            app.config["engines"][engine]["max_chars"] = limit
+            app.engine_combo.current(index)
+            app.engine_combo.event_generate("<<ComboboxSelected>>")
+            self.root.update()
+            self.assertEqual(app.char_label.cget("text"), f"0/{limit}")
+            self.assertEqual(app.char_label.winfo_width(), width)
+            self.assertEqual(self.root.winfo_width(), minimum[0])
+            self.assertEqual(self.root.minsize(), minimum)
+
     def drag_sash(self, target):
         sash = self.app.text_sash
         start = sash.winfo_y()

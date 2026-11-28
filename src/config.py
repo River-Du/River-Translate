@@ -28,7 +28,7 @@ USER_DATA_DIR = BASE_DIR / "user_data"
 # ---- 默认配置 ----
 DEFAULT_MAX_CHARS = 5000
 MIN_ENGINE_MAX_CHARS = 100
-MAX_ENGINE_MAX_CHARS = 100000
+MAX_ENGINE_MAX_CHARS = 99999
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 30
 DEFAULT_AUTO_TRANSLATE_DELAY_MS = 1000
 DEFAULT_CLIPBOARD_POLL_MS = 500
@@ -368,7 +368,10 @@ class ConfigManager:
             config[field] = _coerce_choice(config[field], VALID_LANGUAGE_CODES, DEFAULT_CONFIG[field])
 
         for engine, fields in config["engines"].items():
-            fields["max_chars"] = coerce_config_int("max_chars", fields["max_chars"])
+            if fields["max_chars"] == 100000:  # 旧版允许的最大值
+                fields["max_chars"] = MAX_ENGINE_MAX_CHARS
+            else:
+                fields["max_chars"] = coerce_config_int("max_chars", fields["max_chars"])
             if engine in ENGINE_API_MODES:
                 fields["current_api"] = coerce_engine_api_mode(engine, fields["current_api"])
         return config

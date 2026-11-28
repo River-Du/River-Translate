@@ -25,6 +25,7 @@ from src.config import (
     BUILTIN_ENGINE_CODES,
     DEFAULT_CONFIG,
     LANGUAGES,
+    MAX_ENGINE_MAX_CHARS,
     ConfigManager,
     HistoryManager,
     snapshot_translation_config,
@@ -175,6 +176,7 @@ class TranslatorApp:
         self._setup_style()
         self._setup_ui()
         self._update_char_count()
+        self._update_minimum_size()
         self._bind_keys()
         self.root.deiconify()
 
@@ -313,7 +315,7 @@ class TranslatorApp:
             combo.configure(style="Compact.TCombobox")
             combo.bind("<<ComboboxSelected>>", lambda event: event.widget.selection_clear(), add="+")
 
-        self.char_label = ttk.Label(in_header, anchor=tk.E, font=FONT, foreground="gray")
+        self.char_label = ttk.Label(in_header, width=11, anchor=tk.E, font=FONT, foreground="gray")
         self.char_label.pack(side=tk.RIGHT)
 
         # ---- 输入框 ----
@@ -468,14 +470,9 @@ class TranslatorApp:
         n = len(text)
         limit = self._get_max_chars()
         self.char_label.configure(
-            text=f"{n}/{limit}",
+            text=f"{n}/{limit}" if n <= MAX_ENGINE_MAX_CHARS else f"超限/{limit}",
             foreground="red" if n >= limit * 0.85 else "gray",
         )
-        # 为当前引擎的计数预留宽度；切换上限或输入超长文本时才重算最小尺寸。
-        width = len(f"{max(n, limit)}/{limit}")
-        if self.char_label["width"] != width:
-            self.char_label.configure(width=width)
-            self._update_minimum_size()
 
     def _cancel_auto_translate(self):
         if self._auto_translate_job is not None:

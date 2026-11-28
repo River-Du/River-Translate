@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from src.config import ConfigManager
+from src.config import ConfigManager, parse_config_int
 
 
 def save_peer_model(path, ready):
@@ -23,6 +23,19 @@ class ConfigSaveTests(unittest.TestCase):
         self.path = Path(folder.name) / "user_data" / "config.json"
         self.first = ConfigManager(self.path)
         self.second = ConfigManager(self.path)
+
+    def test_previous_max_chars_ceiling_migrates_to_five_digits(self):
+        config = self.first.load()
+        for fields in config["engines"].values():
+            fields["max_chars"] = 100000
+        self.path.parent.mkdir(exist_ok=True)
+        self.path.write_text(json.dumps(config), encoding="utf-8")
+        self.assertTrue(self.first.save(self.first.load()))
+        saved = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual({fields["max_chars"] for fields in saved["engines"].values()}, {99999})
+        self.assertEqual(parse_config_int("max_chars", "99999"), 99999)
+        with self.assertRaises(ValueError):
+            parse_config_int("max_chars", "100000")
 
     def test_unchanged_window_preserves_settings_saved_by_another_window(self):
         old = self.first.load()
