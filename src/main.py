@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Thread
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font, ttk
 
 # 直接运行 src/main.py 时，包的父目录才需要加入搜索路径。
 if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
@@ -57,6 +57,7 @@ FIELD_BORDER = "#B9C3CC"
 FIELD_FOCUS_BORDER = "#6487A6"
 CONTROL_FOREGROUND = "#343A40"
 DISABLED_FOREGROUND = "#898E93"
+CONTROL_HEIGHT = 36
 
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 SOURCE_DISPLAY_TO_LANGUAGE = {display: code for code, display in LANGUAGES.items()}
@@ -193,30 +194,23 @@ class TranslatorApp:
         for control in ("TButton", "TCheckbutton", "TRadiobutton", "TCombobox"):
             style.configure(control, font=FONT, foreground=CONTROL_FOREGROUND)
             style.map(control, foreground=[("disabled", DISABLED_FOREGROUND)])
-        if style.theme_use() == "vista":
-            # 置顶时保持 Windows 原生按钮的按下配色。
-            self.root.tk.call("ttk::style", "element", "create", "Pin.button", "vsapi",
-                              "BUTTON", 1, ("pressed", 3, "selected", 3, "active", 2, "", 1),
-                              "-padding", (3, 3, 3, 3))
-            _, button_layout = style.layout("TButton")[0]
-            style.layout("Pin.TButton", [("Pin.button", button_layout)])
-        else:
-            style.map("Pin.TButton", background=[("selected", "#b9dcf5")])
         style.configure("TCheckbutton", padding=(2, 0))
-        # 无箭头下拉框与交换按钮共用完整边框，外沿随字号自然对齐。
+        # clam 的 field 上下各占 2 像素，大字号优先保证文字完整。
         style.element_create("Compact.field", "from", "clam", "field")
-        for name, content in (("Compact.TCombobox", "Combobox.textarea"), ("Swap.TButton", "Button.label")):
+        extra = max(0, CONTROL_HEIGHT - font.Font(root=self.root, font=FONT).metrics("linespace") - 4)
+        for name, content, padx in (("Compact.TCombobox", "Combobox.textarea", 2),
+                                    ("TButton", "Button.label", 4)):
             style.layout(name, [
                 ("Compact.field", {"sticky": "nswe", "children": [
                     ("padding", {"sticky": "nswe", "children": [(content, {"sticky": "nswe"})]}),
                 ]}),
             ])
-            style.configure(name, bordercolor=FIELD_BORDER, lightcolor="white", fieldbackground="white")
+            style.configure(name, bordercolor=FIELD_BORDER, lightcolor="white", fieldbackground="white",
+                            padding=(padx, extra // 2, padx, extra - extra // 2))
             style.map(name, bordercolor=[("focus", FIELD_FOCUS_BORDER)])
-        style.configure("Swap.TButton", padding=(4, 0), anchor=tk.CENTER)
-        style.map("Swap.TButton", fieldbackground=[("!disabled", "pressed", "#CDE4F7"),
-                                                   ("!disabled", "active", "#E9F3FB")])
-        style.configure("Compact.TCombobox", padding=(2, 0))
+        style.configure("TButton", anchor=tk.CENTER)
+        style.map("TButton", fieldbackground=[("!disabled", "pressed", "#CDE4F7"),
+                                              ("selected", "#CDE4F7"), ("!disabled", "active", "#E9F3FB")])
         style.map("Compact.TCombobox", fieldbackground=[("readonly", "white")])
         style.configure("TLabel", font=FONT)
         style.configure("TEntry", font=FONT)
@@ -275,7 +269,7 @@ class TranslatorApp:
 
         self.topmost_var = tk.BooleanVar(value=self.config["always_on_top"])
         self.topmost_btn = ttk.Checkbutton(
-            engine_frame, text="📌", width=3, style="Pin.TButton",
+            engine_frame, text="📌", width=3, style="TButton",
             variable=self.topmost_var, command=self._toggle_topmost,
         )
 
@@ -317,7 +311,7 @@ class TranslatorApp:
         self.src_combo.pack(side=tk.LEFT)
         self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
 
-        self.swap_btn = ttk.Button(in_header, text="⇄", width=0, style="Swap.TButton", command=self._do_swap)
+        self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
         self.swap_btn.pack(side=tk.LEFT, padx=4)
 
         self.tgt_var = tk.StringVar(value=self._target_code_to_display(self.config["target_lang"]))
