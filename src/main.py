@@ -111,6 +111,18 @@ def _configure_windows_process():
         pass
 
 
+def _without_combobox_arrow(layout):
+    """从当前主题的布局中移除箭头及其占位，保留边框、焦点和文本区域。"""
+    elements = []
+    for name, options in layout:
+        if name.endswith("downarrow"):
+            continue
+        if "children" in options:
+            options = {**options, "children": _without_combobox_arrow(options["children"])}
+        elements.append((name, options))
+    return elements
+
+
 def _add_text_box(pane, row, **options):
     text = tk.Text(pane, font=FONT, width=1, height=2, wrap=tk.WORD,
                    relief=tk.SOLID, borderwidth=1, **options)
@@ -182,6 +194,7 @@ class TranslatorApp:
         style.configure("TButton", font=FONT)
         style.configure("TCheckbutton", font=FONT)
         style.configure("TCombobox", font=FONT)
+        style.layout("Compact.TCombobox", _without_combobox_arrow(style.layout("TCombobox")))
         if style.theme_use() == "vista":
             # 保留焦点边框，去掉只读框的焦点填色和反白文字。
             style.map("TCombobox", focusfill=[], foreground=[("disabled", "SystemGrayText")])
@@ -297,6 +310,7 @@ class TranslatorApp:
         self.tgt_combo.pack(side=tk.LEFT)
         self.tgt_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
         for combo in (self.engine_combo, self.src_combo, self.tgt_combo):
+            combo.configure(style="Compact.TCombobox")
             combo.bind("<<ComboboxSelected>>", lambda event: event.widget.selection_clear(), add="+")
 
         self.char_label = ttk.Label(in_header, anchor=tk.E, font=FONT, foreground="gray")
