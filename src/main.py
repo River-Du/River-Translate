@@ -123,18 +123,15 @@ def _without_dropdown_arrow(layout):
     return elements
 
 
-def _add_text_box(area, **options):
-    body = ttk.Frame(area)
-    body.pack(fill=tk.BOTH, expand=True)
-    text = tk.Text(body, font=FONT, height=2, wrap=tk.WORD,
+def _add_text_box(pane, row, **options):
+    text = tk.Text(pane, font=FONT, width=1, height=2, wrap=tk.WORD,
                    relief=tk.SOLID, borderwidth=1, **options)
-    scrollbar = ttk.Scrollbar(body, command=text.yview)
+    scrollbar = ttk.Scrollbar(pane, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)
-    # 两行正文决定所需高度，滚动条跟随正文伸缩。
-    body.configure(height=text.winfo_reqheight())
-    body.pack_propagate(False)
-    scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-    text.pack(fill=tk.BOTH, expand=True)
+    pane.rowconfigure(row, weight=1)
+    # 文本框决定两行的最小高度，滚动条沿其右边缘伸缩。
+    text.grid(row=row, column=0, sticky="nsew", padx=(0, scrollbar.winfo_reqwidth()))
+    scrollbar.place(in_=text, relx=1, relheight=1, bordermode="outside")
     return text
 
 
@@ -277,24 +274,20 @@ class TranslatorApp:
         # ---- 输入/输出区域 ----
         pane = ttk.Frame(main)
         pane.pack(fill=tk.BOTH, expand=True)
-        pane.grid_propagate(False)
         pane.columnconfigure(0, weight=1)
-        self.text_areas = (ttk.Frame(pane), ttk.Frame(pane))
-        input_area, output_area = self.text_areas
-        input_area.grid(row=0, column=0, sticky="nsew")
-        output_area.grid(row=2, column=0, sticky="nsew")
         self.text_sash = ttk.Frame(pane, height=10, cursor="sb_v_double_arrow")
-        self.text_sash.grid(row=1, column=0, sticky="ew")
+        self.text_sash.grid(row=2, column=0, sticky="ew")
         self._split_difference = 0
-        pane.bind("<Configure>", self._resize_text_split)
+        self._pane_min_height = 0
+        pane.bind("<Configure>", self._on_pane_resize)
         for button in (1, 2):
             self.text_sash.bind(f"<ButtonPress-{button}>", self._start_sash_drag)
             self.text_sash.bind(f"<B{button}-Motion>", self._drag_text_sash)
             self.text_sash.bind(f"<ButtonRelease-{button}>", self._drag_text_sash)
 
         # ---- 输入区域头（标签、语言选择和字数） ----
-        in_header = ttk.Frame(input_area)
-        in_header.pack(fill=tk.X, pady=(0, 2))
+        in_header = ttk.Frame(pane)
+        in_header.grid(row=0, column=0, sticky="ew", pady=(0, 2))
         input_label = ttk.Label(in_header, text="输入文本", font=FONT_BOLD)
         label_gap = max(0, engine_label.winfo_reqwidth() - input_label.winfo_reqwidth())
         input_label.pack(side=tk.LEFT, padx=(0, label_gap))
@@ -323,15 +316,15 @@ class TranslatorApp:
         self.char_label.pack(side=tk.RIGHT)
 
         # ---- 输入框 ----
-        self.input_text = _add_text_box(input_area, undo=True, background="#FFFDF7")
+        self.input_text = _add_text_box(pane, 1, undo=True, background="#FFFDF7")
         self.input_text.bind("<<Modified>>", self._on_text_modified)
         self.input_text.bind("<Shift-Return>", self._on_input_newline)
         self.input_text.bind("<Control-Return>", self._on_input_newline)
         self.input_text.bind("<Return>", self._on_input_enter)
 
         # ---- 输出区域头（标签 + 操作按钮） ----
-        out_header = ttk.Frame(output_area)
-        out_header.pack(fill=tk.X, pady=(0, 2))
+        out_header = ttk.Frame(pane)
+        out_header.grid(row=3, column=0, sticky="ew", pady=(0, 2))
         ttk.Label(out_header, text="翻译结果", font=FONT_BOLD).pack(side=tk.LEFT)
 
         self.copy_btn = ttk.Button(
@@ -348,47 +341,40 @@ class TranslatorApp:
         self.history_btn.pack(side=tk.RIGHT, padx=2)
 
         self.history_warning = ttk.Label(
-            output_area, text="历史未保存，请检查 history.json 和目录权限。", foreground="#9A4300",
+            pane, text="历史未保存，请检查 history.json 和目录权限。", foreground="#9A4300",
         )
 
         # ---- 输出框 ----
-        self.output_text = _add_text_box(output_area, state=tk.DISABLED, background="#F3F7FB")
+        self.output_text = _add_text_box(pane, 5, state=tk.DISABLED, background="#F3F7FB")
         self.output_text.tag_configure("error", foreground="#CC0000")
         self.output_text.tag_configure("loading", foreground="#888888")
 
     def _update_minimum_size(self):
         self.root.update_idletasks()
-        pane = self.text_sash.master
-        pane_height = self.text_sash.winfo_reqheight()
-        for row, area in zip((0, 2), self.text_areas):
-            minimum = area.winfo_reqheight()
-            pane.rowconfigure(row, weight=1, minsize=minimum)
-            pane_height += minimum
-        pane.configure(width=max(area.winfo_reqwidth() for area in self.text_areas), height=pane_height)
-        self.root.update_idletasks()
-        self.root.minsize(self.root.winfo_reqwidth(), self.root.winfo_reqheight())
-        self._resize_text_split()
+        # 拖动产生的行间距属于可分配空间，不计入两行正文所需的最小高度。
+        padding = abs(self._split_difference)
+        self._pane_min_height = self.text_sash.master.winfo_reqheight() - padding
+        self.root.minsize(self.root.winfo_reqwidth(), self.root.winfo_reqheight() - padding)
+        self._set_text_split(self._split_difference)
 
     def _start_sash_drag(self, event):
-        self._sash_grip = event.y
+        self._drag_origin = event.y_root, self._split_difference
 
     def _drag_text_sash(self, event):
-        pane = self.text_sash.master
-        self._resize_text_split(sash_y=event.y_root - pane.winfo_rooty() - self._sash_grip)
+        start_y, difference = self._drag_origin
+        self._set_text_split(difference + 2 * (event.y_root - start_y))
 
-    def _resize_text_split(self, event=None, *, sash_y=None):
+    def _on_pane_resize(self, event):
+        self._set_text_split(self._split_difference)
+
+    def _set_text_split(self, difference):
         pane = self.text_sash.master
-        extra = max(0, pane.winfo_height() - pane.winfo_reqheight())
-        difference = self._split_difference
-        if sash_y is not None:
-            upper_extra = sash_y - self.text_areas[0].winfo_reqheight()
-            difference = 2 * upper_extra - extra
-        # grid 会在空闲时合并布局。将高度差限制在可用空间内，反向拉伸时即可恢复均分。
+        extra = max(0, pane.winfo_height() - self._pane_min_height)
         difference = max(-extra, min(extra, difference))
         if difference != self._split_difference:
             self._split_difference = difference
-            pane.rowconfigure(0, pad=max(0, difference))
-            pane.rowconfigure(2, pad=max(0, -difference))
+            pane.rowconfigure(1, pad=max(0, difference))
+            pane.rowconfigure(5, pad=max(0, -difference))
 
     # ========== 快捷键 ==========
 
@@ -709,7 +695,7 @@ class TranslatorApp:
         if future is self._history_save:
             self._history_save = None
             if not future.result():
-                self.history_warning.pack(before=self.output_text.master, anchor=tk.W, pady=(0, 2))
+                self.history_warning.grid(row=4, column=0, sticky="w", pady=(0, 2))
                 self._update_minimum_size()
 
     def _on_translate_fail(self, request: TranslationRequest, message: str):
@@ -770,7 +756,7 @@ class TranslatorApp:
     def _replace_output(self, text, tag=None):
         self._history_save = None
         if self.history_warning.winfo_manager():
-            self.history_warning.pack_forget()
+            self.history_warning.grid_remove()
             self._update_minimum_size()
         self.copy_btn.configure(state=tk.NORMAL if self._result_text is not None else tk.DISABLED)
         self.output_text.configure(state=tk.NORMAL)

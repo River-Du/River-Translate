@@ -82,7 +82,7 @@ class OutputActionTests(TranslatorAppTestCase):
         self.app.root.update_idletasks()
         self.assertEqual(toolbar.winfo_reqwidth(), normal_width)
         self.assertGreater(self.app.root.minsize()[1], normal_height)
-        self.assertEqual(self.app.history_warning.winfo_manager(), "pack")
+        self.assertTrue(self.app.history_warning.winfo_manager())
         self.assertIn("历史未保存", self.app.history_warning.cget("text"))
         self.app.copy_btn.invoke()
         self.copy.assert_called_once_with("translation")

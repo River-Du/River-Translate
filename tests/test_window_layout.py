@@ -42,6 +42,28 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.root.update()
         self.assertEqual(sash.winfo_y(), start - 20)
 
+    def test_result_bottom_edge_stays_fixed_during_each_drag_layout(self):
+        self.resize(self.root.minsize()[1] + 360)
+        result = self.app.output_text
+        self.app._set_result("line\n" * 300)
+        result.yview_moveto(0.35)
+        self.root.update()
+        bottom = result.winfo_rooty() + result.winfo_height()
+        edges = []
+        # 观察每个控件的布局事件，捕捉一帧内先移动外框、再调整正文的瞬态。
+        def record_edge(event):
+            edges.append(result.winfo_rooty() + result.winfo_height())
+
+        self.root.bind("<Configure>", record_edge, add="+")
+        sash = self.app.text_sash
+        sash.event_generate("<ButtonPress-1>", x=30, y=2)
+        for delta in (4, 8, -6, -4):
+            sash.event_generate("<B1-Motion>", x=30, y=2 + delta)
+            self.root.update()
+        sash.event_generate("<ButtonRelease-1>", x=30, y=2)
+        self.root.update()
+        self.assertEqual(set(edges), {bottom})
+
     def test_resizing_changes_both_text_heights_by_equal_amounts_after_drag(self):
         top, bottom = self.app.input_text, self.app.output_text
         minimum = self.root.minsize()[1]
