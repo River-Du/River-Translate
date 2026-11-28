@@ -15,6 +15,18 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.root.update()
         return self.app.input_text.winfo_height(), self.app.output_text.winfo_height()
 
+    def test_language_controls_align_and_fit_at_minimum_width(self):
+        app = self.app
+        width, height = self.root.minsize()
+        self.resize(height, width)
+        self.assertEqual(app.engine_combo.winfo_rootx(), app.src_combo.winfo_rootx())
+        for control in (app.swap_btn, app.tgt_combo):
+            self.assertEqual(control.winfo_rooty(), app.src_combo.winfo_rooty())
+            self.assertEqual(control.winfo_height(), app.src_combo.winfo_height())
+        self.assertLessEqual(
+            app.tgt_combo.winfo_rootx() + app.tgt_combo.winfo_width(), app.char_label.winfo_rootx()
+        )
+
     def test_character_counter_keeps_narrow_window_width_across_engines(self):
         app = self.app
         minimum = self.root.minsize()

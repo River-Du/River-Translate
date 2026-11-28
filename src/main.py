@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Thread
 import tkinter as tk
-from tkinter import font, ttk
+from tkinter import ttk
 
 # 直接运行 src/main.py 时，包的父目录才需要加入搜索路径。
 if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
@@ -39,9 +39,11 @@ from src.translator import (
     resolve_target_language,
 )
 from src.views import (
+    BUTTON_GAP,
     FONT,
     FONT_BOLD,
     FONT_BTN,
+    FONT_CONTROL,
     MAIN_WINDOW_HEIGHT,
     MAIN_WINDOW_WIDTH,
     HistoryDialog,
@@ -181,18 +183,20 @@ class TranslatorApp:
         style = ttk.Style(self.root)
         style.configure("TLabel", font=FONT)
         style.configure("TEntry", font=FONT)
+        style.configure("TButton", font=FONT_CONTROL)
+        style.configure("TCombobox", padding=("2p", "1p"))
+        self.root.option_add("*TCombobox.font", FONT_CONTROL)
+        self.root.option_add("*TCombobox*Listbox.font", FONT_CONTROL)
 
-        # 图钉沿用原来的 36 像素按钮外观，字体较大时为文字留足高度。
-        extra = max(0, 36 - font.Font(root=self.root, font=FONT).metrics("linespace") - 4)
         style.element_create("Pin.field", "from", "clam", "field")
         style.layout("Pin.TButton", [
             ("Pin.field", {"sticky": "nswe", "children": [
                 ("padding", {"sticky": "nswe", "children": [("Button.label", {"sticky": "nswe"})]}),
             ]}),
         ])
-        style.configure("Pin.TButton", font=FONT, anchor=tk.CENTER, shiftrelief=0,
+        style.configure("Pin.TButton", anchor=tk.CENTER, shiftrelief=0,
                         foreground="#343A40", fieldbackground="white", lightcolor="white",
-                        bordercolor=FIELD_BORDER, padding=(4, extra // 2, 4, extra - extra // 2))
+                        bordercolor=FIELD_BORDER, padding=(3, 1))
         style.map("Pin.TButton", bordercolor=[("focus", FIELD_FOCUS_BORDER)],
                   fieldbackground=[("pressed", "#B8D5EC"), ("selected", "#C7DEEF"), ("active", "#E9F3FB")])
 
@@ -243,7 +247,7 @@ class TranslatorApp:
         self.engine_combo = ttk.Combobox(engine_frame, textvariable=self.engine_var,
                                          values=list(ENGINE_NAMES.values()),
                                          state="readonly", width=9)
-        self.engine_combo.pack(side=tk.LEFT)
+        self.engine_combo.pack(side=tk.LEFT, fill=tk.Y)
         self.engine_combo.bind("<<ComboboxSelected>>", self._on_engine_select)
 
         self.topmost_var = tk.BooleanVar(value=self.config["always_on_top"])
@@ -254,10 +258,10 @@ class TranslatorApp:
 
         self.help_window = None
         self.help_btn = ttk.Button(engine_frame, text="❔", width=3, command=self._open_help)
-        self.help_btn.pack(side=tk.RIGHT)
+        self.help_btn.pack(side=tk.RIGHT, fill=tk.Y)
         self.settings_btn = ttk.Button(engine_frame, text="⚙", width=3, command=self._open_settings)
-        self.settings_btn.pack(side=tk.RIGHT, padx=(0, 4))
-        self.topmost_btn.pack(side=tk.RIGHT, padx=(0, 6))
+        self.settings_btn.pack(side=tk.RIGHT, fill=tk.Y, padx=(0, BUTTON_GAP))
+        self.topmost_btn.pack(side=tk.RIGHT, fill=tk.Y, padx=(0, BUTTON_GAP))
 
         # ---- 分隔 ----
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))
@@ -287,18 +291,18 @@ class TranslatorApp:
             in_header, textvariable=self.src_var, values=list(LANGUAGES.values()),
             state="readonly", width=7,
         )
-        self.src_combo.pack(side=tk.LEFT)
+        self.src_combo.pack(side=tk.LEFT, fill=tk.Y)
         self.src_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
 
-        self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
-        self.swap_btn.pack(side=tk.LEFT, padx=4)
+        self.swap_btn = ttk.Button(in_header, text="⇄", width=2, command=self._do_swap)
+        self.swap_btn.pack(side=tk.LEFT, fill=tk.Y, padx=BUTTON_GAP)
 
         self.tgt_var = tk.StringVar(value=self._target_code_to_display(self.config["target_lang"]))
         self.tgt_combo = ttk.Combobox(
             in_header, textvariable=self.tgt_var, values=list(TARGET_LANGUAGE_DISPLAY.values()),
             state="readonly", width=7,
         )
-        self.tgt_combo.pack(side=tk.LEFT)
+        self.tgt_combo.pack(side=tk.LEFT, fill=tk.Y)
         self.tgt_combo.bind("<<ComboboxSelected>>", self._on_lang_select)
         for combo in (self.engine_combo, self.src_combo, self.tgt_combo):
             combo.bind("<<ComboboxSelected>>", lambda event: event.widget.selection_clear(), add="+")
@@ -321,15 +325,15 @@ class TranslatorApp:
         self.copy_btn = ttk.Button(
             out_header, text="复制", width=5, command=self._do_copy, state=tk.DISABLED
         )
-        self.copy_btn.pack(side=tk.RIGHT, padx=2)
+        self.copy_btn.pack(side=tk.RIGHT)
 
         self.clear_btn = ttk.Button(out_header, text="清空", width=5, command=self._do_clear)
-        self.clear_btn.pack(side=tk.RIGHT, padx=2)
+        self.clear_btn.pack(side=tk.RIGHT, padx=(0, BUTTON_GAP))
 
         self.history_btn = ttk.Button(
             out_header, text="历史", width=5, command=self._open_history
         )
-        self.history_btn.pack(side=tk.RIGHT, padx=2)
+        self.history_btn.pack(side=tk.RIGHT, padx=(0, BUTTON_GAP))
 
         self.history_warning = ttk.Label(
             pane, text="历史未保存，请检查 history.json 和目录权限。", foreground="#9A4300",

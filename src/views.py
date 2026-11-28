@@ -28,6 +28,8 @@ from src.translator import DEFAULT_ENGINE_NAMES, create_translator
 FONT = ("Microsoft YaHei UI", 11)
 FONT_BOLD = ("Microsoft YaHei UI", 11, "bold")
 FONT_BTN = ("Microsoft YaHei UI", 13, "bold")
+FONT_CONTROL = (FONT[0], 10)
+BUTTON_GAP = "3p"
 
 MAIN_WINDOW_WIDTH = 600
 MAIN_WINDOW_HEIGHT = 640
@@ -166,8 +168,10 @@ class SettingsDialog:
         self.test_btn = ttk.Button(bottom, text="测试连接", command=self._test_connection)
         self.test_btn.pack(side=tk.LEFT)
 
-        ttk.Button(bottom, text="保存", command=self._save).pack(side=tk.RIGHT, padx=2)
-        ttk.Button(bottom, text="配置文件", command=self._open_config_folder).pack(side=tk.RIGHT, padx=2)
+        ttk.Button(bottom, text="保存", command=self._save).pack(side=tk.RIGHT)
+        ttk.Button(bottom, text="配置文件", command=self._open_config_folder).pack(
+            side=tk.RIGHT, padx=(0, BUTTON_GAP)
+        )
 
         # 内容区：提前创建所有 tab frame，用 pack_forget 隐藏
         self.content_area = ttk.Frame(main)
@@ -474,8 +478,8 @@ class HistoryDialog:
         self.restore_btn = ttk.Button(bf, text="回填", width=6, command=self._on_select)
         self.restore_btn.pack(side=tk.RIGHT)
         self.delete_btn = ttk.Button(bf, text="删除", width=6, command=self._delete_selected)
-        self.delete_btn.pack(side=tk.RIGHT, padx=4)
-        self.clear_history_btn = ttk.Button(bf, text="清空历史", command=self._clear)
+        self.delete_btn.pack(side=tk.RIGHT, padx=(0, BUTTON_GAP))
+        self.clear_history_btn = ttk.Button(bf, text="清空历史", width=-8, command=self._clear)
         self.clear_history_btn.pack(side=tk.LEFT)
 
         # Treeview 样式：增高行 + 字体
