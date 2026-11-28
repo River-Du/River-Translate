@@ -182,7 +182,7 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         path.write_bytes(original)
         dialog._save()
         self.wait_for(lambda: not dialog._saving)
-        self.assertEqual(dialog.settings_status.cget("text"), "上次保存成功")
+        self.assertEqual(dialog.settings_status.cget("text"), "保存成功")
         self.assertEqual(ConfigManager(path).load()["request_timeout_seconds"], 45)
 
     def test_close_preserves_settings_already_in_the_queue(self):

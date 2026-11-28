@@ -349,7 +349,7 @@ class SettingsDialog:
         self._switch_tab()
         if future.result():
             self.callback(copy.deepcopy(self.config))
-            self.settings_status.configure(text="上次保存成功", foreground="green")
+            self.settings_status.configure(text="保存成功", foreground="green")
             return
         self.settings_status.configure(
             text="配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。",
