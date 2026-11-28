@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from http.client import HTTPException
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 import tkinter as tk
 from tkinter import font, ttk
 
@@ -52,6 +52,7 @@ from src.views import (
     open_help,
 )
 from src.updates import RELEASE_PAGE, available_update
+from src.windows_update import launch_update, onedir_install, prepare_update
 
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.5.1"
@@ -854,7 +855,12 @@ class TranslatorApp:
             status.configure(text=message)
             button.configure(state=tk.NORMAL)
             if tag:
-                button.configure(text="打开下载页", command=open_release)
+                install = onedir_install()
+                if install is None:
+                    button.configure(text="打开下载页", command=open_release)
+                else:
+                    button.configure(text="下载并重启", command=lambda: self._download_update(
+                        tag, install, button, status))
 
         def open_release():
             try:
@@ -865,6 +871,43 @@ class TranslatorApp:
             status.configure(text="无法打开浏览器，请稍后重试。")
 
         Thread(target=worker, daemon=True).start()
+
+    def _download_update(self, tag, install, button, status):
+        button.configure(state=tk.DISABLED)
+        status.configure(text=f"正在下载并校验 {tag}…")
+        window = button.winfo_toplevel()
+        cancelled = Event()
+        button.bind("<Destroy>", lambda _: cancelled.set())
+        window.grab_set()
+
+        def worker():
+            try:
+                stage = prepare_update(tag, install, cancelled)
+            except Exception as error:
+                self._schedule_on_main(finish, None, str(error))
+            else:
+                self._schedule_on_main(finish, stage, "")
+
+        def finish(stage, error):
+            try:
+                if not button.winfo_exists():
+                    return
+                if stage is not None:
+                    try:
+                        launch_update(stage, install)
+                    except (OSError, ValueError) as exc:
+                        error = str(exc)
+                    else:
+                        self._on_close()
+                        return
+                window.grab_release()
+                status.configure(text=f"更新失败：{error}", wraplength=max(150, status.winfo_width()))
+                button.configure(state=tk.NORMAL)
+            finally:
+                if stage is not None:
+                    stage.cleanup()
+
+        Thread(target=worker, daemon=False).start()
 
     def _on_settings_saved(self, fields):
         self.config.update(fields)

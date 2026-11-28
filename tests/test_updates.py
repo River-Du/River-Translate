@@ -24,6 +24,33 @@ class UpdateTests(unittest.TestCase):
 
 
 class UpdateFeedbackTests(TranslatorAppTestCase):
+    def test_directory_build_retries_download_and_closes_after_handoff(self):
+        self.app._open_help()
+        main = self.app.help_window.winfo_children()[0]
+        footer = next(w for w in main.winfo_children() if w.winfo_class() == "TFrame")
+        status, button = footer.winfo_children()
+        with patch("src.main.available_update", return_value="v2.0"), \
+             patch("src.main.onedir_install", return_value="install"), \
+             patch("src.main.prepare_update") as prepare, patch("src.main.launch_update") as launch, \
+             patch.object(self.app, "_on_close") as close:
+            button.invoke()
+            self.workers.call_args.kwargs["target"]()
+            self.app.root.update()
+            self.assertEqual(button.cget("text"), "下载并重启")
+            prepare.side_effect = OSError("offline")
+            button.invoke()
+            self.workers.call_args.kwargs["target"]()
+            self.app.root.update()
+            self.assertIn("更新失败", status.cget("text"))
+            close.assert_not_called()
+            launch.assert_not_called()
+            prepare.side_effect = None
+            button.invoke()
+            self.workers.call_args.kwargs["target"]()
+            self.app.root.update()
+            launch.assert_called_once_with(prepare.return_value, "install")
+            close.assert_called_once()
+
     def test_update_feedback_and_download_action_stay_in_help_footer(self):
         self.app._open_help()
         main = self.app.help_window.winfo_children()[0]

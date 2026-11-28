@@ -17,6 +17,7 @@ set "STAGE_DIR=%BUILD_DIR%\package"
 set "STAGE_APP=%STAGE_DIR%\%APP_NAME%"
 set "PY_CMD="
 set "BUILD_MODE=%~1"
+set "UPDATE_DATA="
 
 if "%BUILD_MODE%"=="" set "BUILD_MODE=%DEFAULT_MODE%"
 
@@ -28,6 +29,7 @@ if /I "%BUILD_MODE%"=="onefile" (
     set "BUILD_MODE=onedir"
     set "PYINSTALLER_MODE=--onedir"
     set "DIST_PATH=%STAGE_DIR%"
+    set UPDATE_DATA=--add-data "%PROJECT_DIR%\assets\apply-update.ps1;assets"
 ) else (
     echo [ERROR] Unknown build mode: %BUILD_MODE%
     echo Usage: build.bat [onefile^|onedir]
@@ -113,6 +115,7 @@ echo [INFO] Building %BUILD_MODE% executable...
     --name "%APP_NAME%" ^
     --icon "%ICON_PATH%" ^
     --add-data "%ICON_PATH%;assets" ^
+    %UPDATE_DATA% ^
     --distpath "%DIST_PATH%" ^
     --workpath "%BUILD_DIR%" ^
     --specpath "%BUILD_DIR%" ^

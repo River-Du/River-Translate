@@ -26,6 +26,7 @@ src/
 ├── file_tasks.py  — ordered background file operations and Tk completion callbacks
 ├── translator.py  — language helpers + BaseTranslator + 5 engines + create_translator()
 ├── updates.py     — compare versions and check the latest GitHub release on demand
+├── windows_update.py — stage verified Windows x64 onedir packages; assets/apply-update.ps1 swaps them after exit
 ├── views.py       — settings, history and help windows, shared Tk geometry and fonts
 └── main.py        — TranslatorApp, translation lifecycle and application entry
 user_data/         — config.json and history.json (auto-generated at runtime, gitignored)
@@ -76,4 +77,5 @@ user_data/         — config.json and history.json (auto-generated at runtime, 
 - History additions and single-record deletions hold the file lock from read through replacement. The main window and history dialog submit all history operations to the same single-worker queue. Tk polls completed futures while there are pending callbacks. Closing the app drains accepted writes. Use `get_all(raise_on_error=True)` to distinguish an unreadable file from an empty history.
 - `_unique_engine_name` deduplicates AI display names against built-in engine names, appending a numeric suffix if needed.
 - `build.bat` stages builds under `build/` and publishes the executable and runtime into `dist/River Translate/`. Packaged user data stays in place across rebuilds and mode switches.
+- For built-in updates, publish the Windows x64 onedir ZIP as `River.Translate.<tag>.windows-x64.zip` (legacy `River.Translate.<tag>.zip` also accepted), with `River Translate/River Translate.exe` and `River Translate/_internal/` inside. Reserve these names for this platform and layout. GitHub's asset SHA-256 is required.
 - PyInstaller does not support Python 3.10.0. Source execution still supports it, but `build.bat` rejects it and accepts other Python 3.8+ versions.
