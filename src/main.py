@@ -194,6 +194,15 @@ class TranslatorApp:
                 style.theme_use(theme)
                 break
         style.configure("TButton", font=FONT)
+        if style.theme_use() == "vista":
+            # 置顶时保持 Windows 原生按钮的按下配色。
+            self.root.tk.call("ttk::style", "element", "create", "Pin.button", "vsapi",
+                              "BUTTON", 1, ("pressed", 3, "selected", 3, "active", 2, "", 1),
+                              "-margins", (3, 3, 3, 3))
+            _, button_layout = style.layout("TButton")[0]
+            style.layout("Pin.TButton", [("Pin.button", button_layout)])
+        else:
+            style.map("Pin.TButton", background=[("selected", "#b9dcf5")])
         style.configure("TCheckbutton", font=FONT)
         style.configure("TCombobox", font=FONT)
         style.layout("Compact.TCombobox", _without_combobox_arrow(style.layout("TCombobox")))
@@ -260,9 +269,8 @@ class TranslatorApp:
         self.engine_combo.bind("<<ComboboxSelected>>", self._on_engine_select)
 
         self.topmost_var = tk.BooleanVar(value=self.config["always_on_top"])
-        self.topmost_btn = tk.Checkbutton(
-            engine_frame, text="📌", font=FONT, width=3, indicatoron=False,
-            anchor=tk.CENTER, offrelief=tk.RAISED, borderwidth=1,
+        self.topmost_btn = ttk.Checkbutton(
+            engine_frame, text="📌", width=3, style="Pin.TButton",
             variable=self.topmost_var, command=self._toggle_topmost,
         )
 
