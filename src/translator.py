@@ -29,7 +29,7 @@ from src.config import (
 # ============================================================
 LANG_DEEPL = {
     "auto": None, "zh": "ZH", "en": "EN", "ja": "JA", "ko": "KO",
-    "fr": "FR", "de": "DE", "ru": "RU", "es": "ES",
+    "fr": "FR", "de": "DE", "ru": "RU", "es": "ES", "ar": "AR",
 }
 
 LANG_DEEPL_TARGET = {code: value for code, value in LANG_DEEPL.items() if value is not None}
@@ -37,7 +37,7 @@ LANG_DEEPL_TARGET["en"] = "EN-US"
 
 LANG_BAIDU = {
     "auto": "auto", "zh": "zh", "en": "en", "ja": "jp", "ko": "kor",
-    "fr": "fra", "de": "de", "ru": "ru", "es": "spa",
+    "fr": "fra", "de": "de", "ru": "ru", "es": "spa", "ar": "ara",
 }
 
 CJK_CHARACTER_NAME_PREFIXES = (

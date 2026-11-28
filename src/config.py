@@ -48,6 +48,7 @@ LANGUAGES = {
     "de": "德语",
     "ru": "俄语",
     "es": "西班牙语",
+    "ar": "阿拉伯语",
 }
 VALID_LANGUAGE_CODES = tuple(LANGUAGES)
 

@@ -14,7 +14,7 @@ class OutputActionTests(TranslatorAppTestCase):
         self.addCleanup(clipboard.stop)
 
     def test_swap_maps_languages_to_their_new_side(self):
-        for src, tgt in (("auto", "auto"), ("auto", "ja"), ("ja", "auto"), ("en", "ja")):
+        for src, tgt in (("auto", "auto"), ("auto", "ja"), ("ja", "auto"), ("en", "ja"), ("es", "ar")):
             with self.subTest(src=src, tgt=tgt):
                 self.app._on_history_select({
                     "source_lang": src, "target_lang": tgt,
