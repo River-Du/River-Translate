@@ -20,7 +20,6 @@ class WindowLayoutTests(TranslatorAppTestCase):
         start = sash.winfo_y()
         sash.event_generate("<ButtonPress-1>", x=30, y=2)
         sash.event_generate("<B1-Motion>", x=30, y=target - start + 2)
-        self.wait_for(lambda: self.app._sash_job is None)
         self.root.update()
         dragged = sash.winfo_y()
         sash.event_generate("<ButtonRelease-1>", x=30, y=target - dragged + 2)
@@ -31,15 +30,17 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.resize(self.root.minsize()[1] + 300)
         sash = self.app.text_sash
         start = sash.winfo_y()
+        heights = []
+        self.app.input_text.bind("<Configure>", lambda event: heights.append(event.height), add="+")
         sash.event_generate("<ButtonPress-2>", x=30, y=2)
         for offset in (40, 25, -30):
             sash.event_generate("<B2-Motion>", x=30, y=2 + offset)
         self.wait_for(lambda: sash.winfo_y() == start - 30)
+        self.assertEqual(heights, [self.app.input_text.winfo_height()])
         sash.event_generate("<B2-Motion>", x=30, y=22)
         sash.event_generate("<ButtonRelease-2>", x=30, y=12)
         self.root.update()
         self.assertEqual(sash.winfo_y(), start - 20)
-        self.assertIsNone(self.app._sash_job)
 
     def test_resizing_changes_both_text_heights_by_equal_amounts_after_drag(self):
         top, bottom = self.app.input_text, self.app.output_text
@@ -53,7 +54,7 @@ class WindowLayoutTests(TranslatorAppTestCase):
                 self.drag_sash(middle + offset)
                 self.assertEqual(self.app.text_sash.winfo_y(), middle + offset)
                 initial = (top.winfo_height(), bottom.winfo_height())
-                for delta in (100, 101, -80):
+                for delta in (1, 2, 3, 4, 100, 101, -80):
                     current = self.resize(original + delta)
                     changes = (current[0] - initial[0], current[1] - initial[1])
                     self.assertEqual(sum(changes), delta)

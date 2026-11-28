@@ -285,8 +285,8 @@ class TranslatorApp:
         output_area.grid(row=2, column=0, sticky="nsew")
         self.text_sash = ttk.Frame(pane, height=10, cursor="sb_v_double_arrow")
         self.text_sash.grid(row=1, column=0, sticky="ew")
-        self._sash_job = None
-        pane.bind("<Configure>", self._limit_text_split)
+        self._split_difference = 0
+        pane.bind("<Configure>", self._resize_text_split)
         for button in (1, 2):
             self.text_sash.bind(f"<ButtonPress-{button}>", self._start_sash_drag)
             self.text_sash.bind(f"<B{button}-Motion>", self._drag_text_sash)
@@ -367,38 +367,28 @@ class TranslatorApp:
         pane.configure(width=max(area.winfo_reqwidth() for area in self.text_areas), height=pane_height)
         self.root.update_idletasks()
         self.root.minsize(self.root.winfo_reqwidth(), self.root.winfo_reqheight())
-        self._limit_text_split()
-
-    def _limit_text_split(self, event=None):
-        pane = self.text_sash.master
-        extra = max(0, pane.winfo_height() - pane.winfo_reqheight())
-        # 碰到两行下限就缩小高度差，反向拉大时两框能立即平分新增空间。
-        for row in (0, 2):
-            if pane.rowconfigure(row, "pad") > extra:
-                pane.rowconfigure(row, pad=extra)
+        self._resize_text_split()
 
     def _start_sash_drag(self, event):
         self._sash_grip = event.y
 
     def _drag_text_sash(self, event):
-        self._sash_root_y = event.y_root - self._sash_grip
-        if event.type == tk.EventType.ButtonRelease:
-            if self._sash_job is not None:
-                self.root.after_cancel(self._sash_job)
-            self._apply_text_split()
-        elif self._sash_job is None:
-            # 合并密集的鼠标事件，每次布局只使用最新位置。
-            self._sash_job = self.root.after(16, self._apply_text_split)
+        pane = self.text_sash.master
+        self._resize_text_split(sash_y=event.y_root - pane.winfo_rooty() - self._sash_grip)
 
-    def _apply_text_split(self):
-        self._sash_job = None
+    def _resize_text_split(self, event=None, *, sash_y=None):
         pane = self.text_sash.master
         extra = max(0, pane.winfo_height() - pane.winfo_reqheight())
-        upper_extra = self._sash_root_y - pane.winfo_rooty() - self.text_areas[0].winfo_reqheight()
-        # grid 平分剩余空间，只需给较高的一行补上两侧的高度差。
-        difference = max(-extra, min(extra, 2 * upper_extra - extra))
-        pane.rowconfigure(0, pad=max(0, difference))
-        pane.rowconfigure(2, pad=max(0, -difference))
+        difference = self._split_difference
+        if sash_y is not None:
+            upper_extra = sash_y - self.text_areas[0].winfo_reqheight()
+            difference = 2 * upper_extra - extra
+        # grid 会在空闲时合并布局。将高度差限制在可用空间内，反向拉伸时即可恢复均分。
+        difference = max(-extra, min(extra, difference))
+        if difference != self._split_difference:
+            self._split_difference = difference
+            pane.rowconfigure(0, pad=max(0, difference))
+            pane.rowconfigure(2, pad=max(0, -difference))
 
     # ========== 快捷键 ==========
 
@@ -426,8 +416,6 @@ class TranslatorApp:
             return
         self._closed = True
         self._update_clipboard_polling()
-        if self._sash_job is not None:
-            self.root.after_cancel(self._sash_job)
         self._cancel_auto_translate()
         self._cancel_translation_state()
         self._save_config()
