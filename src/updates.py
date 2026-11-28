@@ -6,7 +6,7 @@ from urllib.request import Request, urlopen
 
 
 REPOSITORY = "River-Du/River-Translate"
-RELEASE_PAGE = f"https://github.com/{REPOSITORY}/releases/latest"
+RELEASES_URL = f"https://github.com/{REPOSITORY}/releases"
 
 
 def parse_version(tag):
@@ -16,18 +16,17 @@ def parse_version(tag):
     return tuple(map(int, match.groups(default="0")))
 
 
-def get_release(endpoint):
+def latest_update(current_version):
+    """返回同一次查询中的版本和附件信息，供显示和下载共同使用。"""
     request = Request(
-        f"https://api.github.com/repos/{REPOSITORY}/releases/{endpoint}",
+        f"https://api.github.com/repos/{REPOSITORY}/releases/latest",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "River-Translate"},
     )
     with urlopen(request, timeout=10) as response:
-        return json.load(response)
-
-
-def available_update(current_version):
-    release = get_release("latest")
+        release = json.load(response)
     tag = release.get("tag_name") if isinstance(release, dict) else None
     if not isinstance(tag, str):
         raise ValueError("发行信息缺少版本号")
-    return tag if parse_version(tag) > parse_version(current_version) else None
+    if release.get("draft") or release.get("prerelease"):
+        raise ValueError("发行信息不是正式版")
+    return release if parse_version(tag) > parse_version(current_version) else None

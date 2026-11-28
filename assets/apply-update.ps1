@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][int]$ParentProcessId)
+﻿param([Parameter(Mandatory)][int]$ParentProcessId)
 
 $ErrorActionPreference = 'Stop'
 $stage = [IO.Path]::GetFullPath($PSScriptRoot)
@@ -12,22 +12,37 @@ $oldRuntime = Join-Path $stage 'previous-runtime'
 $newExe = Join-Path $stage $exeName
 $newRuntime = Join-Path $stage '_internal'
 $cleanup = $false
+$child = $null
+[IO.File]::WriteAllText((Join-Path $stage 'helper-ready'), '')
 try {
+    if ([Console]::ReadLine() -ne 'INSTALL') {
+        $cleanup = $true
+        return
+    }
     $parent = Get-Process -Id $ParentProcessId -ErrorAction SilentlyContinue
-    if ($parent -and !$parent.WaitForExit(60000)) { throw 'The running application did not close.' }
+    if ($parent -and !$parent.WaitForExit(60000)) { throw '当前程序仍在运行，请关闭后重试。' }
     if (Get-Process -Name 'River Translate' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) {
-        throw 'Close the other River Translate windows before updating.'
+        throw '请先关闭同一安装目录下的其他 River Translate 窗口。'
     }
     [IO.File]::Move($exe, $oldExe)
     [IO.Directory]::Move($runtime, $oldRuntime)
     [IO.Directory]::Move($newRuntime, $runtime)
     [IO.File]::Move($newExe, $exe)
     $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
-    Start-Process -FilePath $exe -WorkingDirectory $install
+    $env:RIVER_TRANSLATE_UPDATE_STARTUP = '1'
+    $child = Start-Process -FilePath $exe -WorkingDirectory $install -PassThru
+    $started = Join-Path $stage "started-$($child.Id)"
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while (![IO.File]::Exists($started)) {
+        if ($child.HasExited) { throw '新版在主窗口初始化完成前退出。' }
+        if ($timer.Elapsed.TotalSeconds -ge 60) { throw '等待新版确认启动已超时。' }
+        Start-Sleep -Milliseconds 200
+    }
     $cleanup = $true
 } catch {
     $message = $_.Exception.Message
     try {
+        if ($child -and !$child.HasExited) { throw '新版进程仍在运行，已保留备份。' }
         if ([IO.File]::Exists($oldExe)) {
             if ([IO.File]::Exists($exe)) { [IO.File]::Move($exe, $newExe) }
             if ([IO.Directory]::Exists($oldRuntime)) {
@@ -35,13 +50,14 @@ try {
                 [IO.Directory]::Move($oldRuntime, $runtime)
             }
             [IO.File]::Move($oldExe, $exe)
+            $message += "`n已恢复旧版，可重新打开 River Translate。"
         }
         $cleanup = $true
     } catch {
-        $message += "`nRecovery files: $stage`n" + $_.Exception.Message
+        $message += "`n备份目录：$stage`n" + $_.Exception.Message
     }
     Add-Type -AssemblyName System.Windows.Forms
-    [void][Windows.Forms.MessageBox]::Show($message, 'River Translate - Update failed')
+    [void][Windows.Forms.MessageBox]::Show($message, 'River Translate 更新失败')
 } finally {
     if ($cleanup) { Remove-Item -LiteralPath $stage -Recurse -Force }
 }

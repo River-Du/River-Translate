@@ -51,8 +51,10 @@ from src.views import (
     apply_window_icon,
     open_help,
 )
-from src.updates import RELEASE_PAGE, available_update
-from src.windows_update import launch_update, onedir_install, prepare_update
+from src.updates import RELEASES_URL, latest_update
+from src.windows_update import (
+    confirm_update_startup, launch_update, onedir_install, prepare_update, select_package,
+)
 
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.5.1"
@@ -179,6 +181,7 @@ class TranslatorApp:
         self.root.after(80, self._apply_topmost_on_start)
         self.root.after(120, self.input_text.focus_set)
         self._poll_clipboard()
+        confirm_update_startup()
 
     # ========== 样式 ==========
 
@@ -842,29 +845,35 @@ class TranslatorApp:
 
         def worker():
             try:
-                tag = available_update(APP_VERSION)
+                release = latest_update(APP_VERSION)
             except (OSError, ValueError, HTTPException, RecursionError):
                 self._schedule_on_main(finish, "检查失败，请稍后重试。")
             else:
-                message = f"发现新版本 {tag}" if tag else f"当前版本 {APP_VERSION}，暂无更新。"
-                self._schedule_on_main(finish, message, tag)
+                message = f"发现新版本 {release['tag_name']}" if release else f"当前版本 {APP_VERSION}，暂无更新。"
+                self._schedule_on_main(finish, message, release)
 
-        def finish(message, tag=None):
+        def finish(message, release=None):
             if not button.winfo_exists():
                 return
             status.configure(text=message)
             button.configure(state=tk.NORMAL)
-            if tag:
+            if release:
+                tag = release["tag_name"]
                 install = onedir_install()
-                if install is None:
-                    button.configure(text="打开下载页", command=open_release)
-                else:
+                package = select_package(release) if install else None
+                if package:
+                    cancelled = Event()
+                    button.bind("<Destroy>", lambda _: cancelled.set())
                     button.configure(text="下载并重启", command=lambda: self._download_update(
-                        tag, install, button, status))
+                        package, install, button, status, cancelled))
+                else:
+                    if install:
+                        status.configure(text=f"{tag} 暂无可校验的目录版")
+                    button.configure(text="打开下载页", command=lambda: open_release(tag))
 
-        def open_release():
+        def open_release(tag):
             try:
-                if webbrowser.open(RELEASE_PAGE):
+                if webbrowser.open(f"{RELEASES_URL}/tag/{tag}"):
                     return
             except (OSError, webbrowser.Error):
                 pass
@@ -872,40 +881,41 @@ class TranslatorApp:
 
         Thread(target=worker, daemon=True).start()
 
-    def _download_update(self, tag, install, button, status):
+    def _download_update(self, package, install, button, status, cancelled):
         button.configure(state=tk.DISABLED)
-        status.configure(text=f"正在下载并校验 {tag}…")
+        status.configure(text="正在下载并校验更新包…")
         window = button.winfo_toplevel()
-        cancelled = Event()
-        button.bind("<Destroy>", lambda _: cancelled.set())
         window.grab_set()
 
         def worker():
             try:
-                stage = prepare_update(tag, install, cancelled)
+                with prepare_update(package, install, cancelled) as stage:
+                    approval = launch_update(stage, install, cancelled)
             except Exception as error:
-                self._schedule_on_main(finish, None, str(error))
+                if not cancelled.is_set():
+                    self._schedule_on_main(finish, None, str(error))
             else:
-                self._schedule_on_main(finish, stage, "")
+                if cancelled.is_set():
+                    approval.close()
+                else:
+                    self._schedule_on_main(finish, approval, "")
 
-        def finish(stage, error):
-            try:
-                if not button.winfo_exists():
+        def finish(approval, error):
+            if approval is not None:
+                try:
+                    with approval:
+                        if cancelled.is_set():
+                            return
+                        approval.write(b"INSTALL\n")
+                except OSError as exc:
+                    error = str(exc)
+                else:
+                    self._on_close()
                     return
-                if stage is not None:
-                    try:
-                        launch_update(stage, install)
-                    except (OSError, ValueError) as exc:
-                        error = str(exc)
-                    else:
-                        self._on_close()
-                        return
+            if button.winfo_exists():
                 window.grab_release()
                 status.configure(text=f"更新失败：{error}", wraplength=max(150, status.winfo_width()))
                 button.configure(state=tk.NORMAL)
-            finally:
-                if stage is not None:
-                    stage.cleanup()
 
         Thread(target=worker, daemon=False).start()
 
