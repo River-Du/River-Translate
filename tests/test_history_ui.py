@@ -66,29 +66,13 @@ class HistoryWindowTests(TranslatorAppTestCase):
         item, = tree.get_children()
         tree.selection_set(item)
         y = tree.bbox(item)[1] // 2
-        width = tree.column("source", "width")
-        x = next(x for x in range(tree.winfo_width()) if tree.identify_region(x, y) == "separator")
-        tree.event_generate("<ButtonPress-1>", x=x, y=y)
-        for delta in (-1, -2, -20, -5):
-            tree.event_generate("<B1-Motion>", x=x + delta, y=y)
-            self.app.root.update()
-            self.assertEqual(tree.column("source", "width"), width + delta)
-        tree.event_generate("<ButtonRelease-1>", x=x - 30, y=y)
-        self.app.root.update()
-        self.assertEqual(tree.column("source", "width"), width - 30)
-        boundary = tree.bbox(item, "time")[0]
-        tree.event_generate("<ButtonPress-1>", x=boundary, y=y)
-        for pos, limited in ((tree.winfo_width() + 100, "time"), (-100, "source"),
-                             (tree.winfo_width() + 100, "time")):
+        for pos, limited in ((-100, "source"), (tree.winfo_width() + 100, "time")):
+            tree.event_generate("<ButtonPress-1>", x=tree.bbox(item, "time")[0], y=y)
             tree.event_generate("<B1-Motion>", x=pos, y=y)
+            tree.event_generate("<ButtonRelease-1>", x=pos, y=y)
             self.app.root.update()
             self.assertEqual(tree.column(limited, "width"), tree.column(limited, "minwidth"))
-            left, _, time_width, _ = tree.bbox(item, "time")
-            self.assertLessEqual(left + time_width, tree.winfo_width())
-        before_release = tree.bbox(item, "time")
-        tree.event_generate("<ButtonRelease-1>", x=pos, y=y)
-        self.app.root.update()
-        self.assertEqual(tree.bbox(item, "time"), before_release)
+            self.assertEqual(tree.xview(), (0.0, 1.0))
         self.assertEqual(tree.selection(), (item,))
         for timestamp in (1000, 1100):
             tree.event_generate("<ButtonPress-1>", x=20, y=y, time=timestamp)
@@ -109,14 +93,6 @@ class HistoryWindowTests(TranslatorAppTestCase):
             self.app.root.update()
             self.assertTrue(scrollbar.winfo_ismapped())
             self.assertEqual(tree.xview(), (0.0, 1.0))
-            right = tree.winfo_width() - 2
-            self.assertEqual(tree.identify_region(right, 8), "separator")
-            widths = [tree.column(col, "width") for col in ("source", "time")]
-            for event, x in (("<ButtonPress-1>", right), ("<B1-Motion>", right + 60),
-                             ("<ButtonRelease-1>", right + 60)):
-                tree.event_generate(event, x=x, y=8)
-                self.app.root.update()
-                self.assertEqual([tree.column(col, "width") for col in ("source", "time")], widths)
 
     def test_locked_history_keeps_ui_responsive_and_operations_in_order(self):
         store = self.app.history_mgr

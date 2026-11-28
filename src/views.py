@@ -454,7 +454,6 @@ class HistoryDialog:
     def __init__(self, parent, history_mgr, tasks, callback, topmost=False):
         self.history = []
         self._busy = True
-        self._column_drag_offset = None
         self.history_mgr = history_mgr
         self._tasks = tasks
         self.callback = callback
@@ -511,40 +510,11 @@ class HistoryDialog:
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.pack(fill=tk.BOTH, expand=True)
 
-        self.tree.bind("<ButtonPress-1>", self._start_column_resize)
-        self.tree.bind("<B1-Motion>", self._resize_columns)
-        self.tree.bind("<ButtonRelease-1>", self._end_column_resize)
         self.tree.bind("<Double-Button-1>", self._on_double_click)
         self.tree.bind("<Return>", self._on_select)
         self.tree.bind("<Delete>", self._delete_selected)
         self.tree.bind("<<TreeviewSelect>>", self._refresh_buttons)
         self._refresh_buttons()
-
-    def _start_column_resize(self, event):
-        tree = self.tree
-        if tree.identify_region(event.x, event.y) != "separator":
-            return
-        if tree.identify_column(event.x) == "#1":
-            self._column_drag_offset = tree.column("source", "width") - event.x
-        return "break"
-
-    def _resize_columns(self, event):
-        if self._column_drag_offset is None:
-            return
-        tree = self.tree
-        total = tree.column("source", "width") + tree.column("time", "width")
-        maximum = total - tree.column("time", "minwidth")
-        requested = event.x + self._column_drag_offset
-        width = max(tree.column("source", "minwidth"), min(requested, maximum))
-        tree.column("source", width=width)
-        tree.column("time", width=total - width)
-        return "break"
-
-    def _end_column_resize(self, event):
-        if self._column_drag_offset is not None:
-            self._resize_columns(event)
-            self._column_drag_offset = None
-            return "break"
 
     def _loaded(self, future, error_message="无法读取 history.json"):
         if not self.dialog.winfo_exists():
@@ -574,7 +544,6 @@ class HistoryDialog:
         if self.tree.identify_region(event.x, event.y) == "cell":
             self._on_select()
             return "break"
-        return self._start_column_resize(event)
 
     def _preview(self, text, limit=120):
         text = " ".join(str(text).split())
