@@ -53,6 +53,8 @@ from src.views import (
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.4"
 APP_USER_MODEL_ID = "River.Translate.App"
+FIELD_BORDER = "#B9C3CC"
+FIELD_FOCUS_BORDER = "#6487A6"
 
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 SOURCE_DISPLAY_TO_LANGUAGE = {display: code for code, display in LANGUAGES.items()}
@@ -112,22 +114,10 @@ def _configure_windows_process():
         pass
 
 
-def _without_combobox_arrow(layout):
-    """从当前主题的布局中移除箭头及其占位，保留边框、焦点和文本区域。"""
-    elements = []
-    for name, options in layout:
-        if name.endswith("downarrow"):
-            continue
-        if "children" in options:
-            options = {**options, "children": _without_combobox_arrow(options["children"])}
-        elements.append((name, options))
-    return elements
-
-
 def _add_text_box(pane, row, **options):
     text = tk.Text(pane, font=FONT, width=1, height=2, wrap=tk.WORD,
                    relief=tk.FLAT, borderwidth=0, highlightthickness=1,
-                   highlightbackground="#B9C3CC", highlightcolor="#6487A6", padx=4, **options)
+                   highlightbackground=FIELD_BORDER, highlightcolor=FIELD_FOCUS_BORDER, padx=4, **options)
     scrollbar = ttk.Scrollbar(pane, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)
     pane.rowconfigure(row, weight=1)
@@ -206,10 +196,19 @@ class TranslatorApp:
             style.map("Pin.TButton", background=[("selected", "#b9dcf5")])
         style.configure("TCheckbutton", font=FONT)
         style.configure("TCombobox", font=FONT)
-        style.layout("Compact.TCombobox", _without_combobox_arrow(style.layout("TCombobox")))
-        if style.theme_use() == "vista":
-            # 保留焦点边框，去掉只读框的焦点填色和反白文字。
-            style.map("TCombobox", focusfill=[], foreground=[("disabled", "SystemGrayText")])
+        # clam 的输入框边框支持配色，只在主窗口的无箭头下拉框使用。
+        style.element_create("Compact.field", "from", "clam", "Combobox.field")
+        style.layout("Compact.TCombobox", [
+            ("Compact.field", {"sticky": "nswe", "children": [
+                ("Combobox.padding", {"sticky": "nswe", "children": [
+                    ("Combobox.textarea", {"sticky": "nswe"}),
+                ]}),
+            ]}),
+        ])
+        style.configure("Compact.TCombobox", bordercolor=FIELD_BORDER, lightcolor="white",
+                        fieldbackground="white")
+        style.map("Compact.TCombobox", bordercolor=[("focus", FIELD_FOCUS_BORDER)],
+                  foreground=[("disabled", "gray")], fieldbackground=[("readonly", "white")])
         style.configure("TLabel", font=FONT)
         style.configure("TRadiobutton", font=FONT)
         style.configure("TEntry", font=FONT)
