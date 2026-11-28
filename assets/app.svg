@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>River Translate</title>
+  <defs>
+    <linearGradient id="paper" x2=".8" y2="1">
+      <stop stop-color="#fbfcff"/>
+      <stop offset="1" stop-color="#e3e7ed"/>
+    </linearGradient>
+    <linearGradient id="blue" x2=".75" y2="1">
+      <stop stop-color="#4788ff"/>
+      <stop offset="1" stop-color="#326ff1"/>
+    </linearGradient>
+    <linearGradient id="fold" x2=".55" y2="1">
+      <stop stop-color="#223fa6"/>
+      <stop offset="1" stop-color="#355dd6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Back sheet and the shadow cast by the front sheet. -->
+  <path fill="url(#paper)" stroke="#cbd2dc" stroke-width="1"
+        d="M132 40h96a18 18 0 0 1 18 18v168a20 20 0 0 1-20 20h-78Z"/>
+  <path fill="#193058" opacity=".08" d="m133 40 30 84 83 83v-54Z"/>
+  <path fill="#365f72"
+        d="M182 82h14v14h33v15h-15c-4 14-11 26-20 37l29 28-8 9-29-30c-8 8-17 15-27 21l-6-10c9-5 18-12 26-20-7-8-13-17-17-26h12c3 6 7 12 13 18 7-9 12-18 16-27h-53V96h32Z"/>
+
+  <!-- Folded corner and front sheet. -->
+  <path fill="url(#fold)" d="M129 203h57l5 3-42 40q-2 2-3-1Z"/>
+  <path fill="url(#blue)"
+        d="M31 9h91q1.5 0 2 1.5L191 206H31a19 19 0 0 1-19-19V28A19 19 0 0 1 31 9Z"/>
+  <path fill="#fff" fill-rule="evenodd"
+        d="M48 64h36c19 0 32 12 32 31 0 13-7 23-18 28l24 37h-22l-20-32H66v32H48Zm18 16v32h16c11 0 16-6 16-16s-6-16-16-16Z"/>
+</svg>

@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/app.png" alt="River Translate" width="20%">
+  <img src="assets/app.svg" alt="River Translate" width="20%">
 </p>
 
 ## 简介
@@ -182,7 +182,8 @@ dist\River Translate\
 ```text
 River Translate\
 ├── assets\
-│   └── app.ico              # 应用和 EXE 图标
+│   ├── app.svg              # 矢量图标原稿
+│   └── app.ico              # 应用和 EXE 使用的多尺寸图标
 ├── docs\
 │   └── images\              # README 演示图片
 ├── src\
