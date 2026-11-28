@@ -198,7 +198,7 @@ class TranslatorApp:
             # 置顶时保持 Windows 原生按钮的按下配色。
             self.root.tk.call("ttk::style", "element", "create", "Pin.button", "vsapi",
                               "BUTTON", 1, ("pressed", 3, "selected", 3, "active", 2, "", 1),
-                              "-margins", (3, 3, 3, 3))
+                              "-padding", (3, 3, 3, 3))
             _, button_layout = style.layout("TButton")[0]
             style.layout("Pin.TButton", [("Pin.button", button_layout)])
         else:
