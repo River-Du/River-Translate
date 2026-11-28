@@ -213,7 +213,7 @@ class TranslatorApp:
             ]}),
         ])
         style.configure("Compact.TCombobox", bordercolor=FIELD_BORDER, lightcolor="white",
-                        fieldbackground="white")
+                        fieldbackground="white", padding=(2, 1))
         style.map("Compact.TCombobox", bordercolor=[("focus", FIELD_FOCUS_BORDER)],
                   fieldbackground=[("readonly", "white")])
         style.configure("TLabel", font=FONT)
