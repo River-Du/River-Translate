@@ -65,10 +65,13 @@ class WindowLayoutTests(TranslatorAppTestCase):
         result.yview_moveto(0.35)
         self.root.update()
         bottom = result.winfo_rooty() + result.winfo_height()
+        field, = [w for w in result.master.grid_slaves(row=result.grid_info()["row"]) if w != result]
+        scrollbar, = field.place_slaves()
         edges = []
-        # 观察每个控件的布局事件，捕捉一帧内先移动外框、再调整正文的瞬态。
+        # 观察每个布局事件，捕捉正文或滚动条在同一帧内的短暂跳动。
         def record_edge(event):
             edges.append(result.winfo_rooty() + result.winfo_height())
+            edges.append(scrollbar.winfo_rooty() + scrollbar.winfo_height())
 
         self.root.bind("<Configure>", record_edge, add="+")
         sash = self.app.text_sash

@@ -122,10 +122,11 @@ def _add_text_box(pane, row, **options):
     # 正文与外框共用网格单元，拖动分隔条时一次布局即可同步移动和缩放正文。
     text = tk.Text(pane, font=FONT, width=1, height=2, wrap=tk.WORD,
                    borderwidth=0, highlightthickness=0, padx=4, **options)
-    scrollbar = ttk.Scrollbar(field, command=text.yview)
+    scrollbar = ttk.Scrollbar(pane, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)
     text.grid(row=row, column=0, sticky="nsew", padx=(1, 1 + scrollbar.winfo_reqwidth()), pady=1)
-    scrollbar.place(relx=1, anchor=tk.NE, relheight=1)
+    # 滚动条相对外框定位，与正文同属 pane，避免拖动时先随外框位移再改变高度。
+    scrollbar.place(in_=field, relx=1, anchor=tk.NE, relheight=1)
     text.bind("<FocusIn>", lambda _: field.configure(background=FIELD_FOCUS_BORDER))
     text.bind("<FocusOut>", lambda _: field.configure(background=FIELD_BORDER))
     return text
