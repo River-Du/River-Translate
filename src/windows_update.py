@@ -13,6 +13,7 @@ import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
+from threading import Thread
 from urllib.request import urlopen
 
 from src.updates import RELEASES_URL
@@ -63,35 +64,45 @@ def select_package(release):
 
 
 def _check_cancelled(cancelled):
-    if cancelled is not None and cancelled.is_set():
+    if cancelled.is_set():
         raise ValueError("下载已取消")
 
 
-def prepare_update(package, install, cancelled=None):
-    """在安装目录的同一卷暂存已校验的新版本。返回对象负责清理临时目录。"""
+def start_update(package, install, cancelled, report):
+    """助手就绪后返回确认函数。传入 True 开始安装，False 放弃安装。"""
     _check_cancelled(cancelled)
-    stage = tempfile.TemporaryDirectory(prefix=".river-download-", dir=install)
-    folder = Path(stage.name) / "package"
-    try:
+    with tempfile.TemporaryDirectory(prefix=".river-download-", dir=install) as stage:
+        folder = Path(stage) / "package"
         folder.mkdir()
-        checksum = hashlib.sha256()
         with tempfile.TemporaryFile(dir=folder) as archive:
-            with urlopen(package.url, timeout=30) as response:
-                for chunk in iter(lambda: response.read1(256 * 1024), b""):
-                    _check_cancelled(cancelled)
-                    if archive.tell() + len(chunk) > package.size:
-                        raise ValueError("更新包大小异常")
-                    archive.write(chunk)
-                    checksum.update(chunk)
-            if archive.tell() != package.size or checksum.hexdigest() != package.sha256:
-                raise ValueError("更新包校验失败")
+            _download(package, archive, cancelled, report)
+            report("校验通过，正在解压…")
             with zipfile.ZipFile(archive) as contents:
                 _extract_package(contents, folder, cancelled)
         shutil.copyfile(install / "_internal/assets/apply-update.ps1", folder / "apply-update.ps1")
-    except BaseException:
-        stage.cleanup()
-        raise
-    return stage
+        _check_cancelled(cancelled)
+        report("正在启动更新助手…")
+        return _launch_update(folder, install, cancelled)
+
+
+def _download(package, archive, cancelled, report):
+    checksum = hashlib.sha256()
+    last_percent = 0
+    with urlopen(package.url, timeout=30) as response:
+        for chunk in iter(lambda: response.read1(256 * 1024), b""):
+            _check_cancelled(cancelled)
+            size = archive.tell() + len(chunk)
+            if size > package.size:
+                raise ValueError("更新包大小异常")
+            archive.write(chunk)
+            checksum.update(chunk)
+            percent = size * 100 // package.size
+            if percent >= last_percent + 5 or percent == 100:
+                report(f"已下载 {percent}%")
+                last_percent = percent
+    _check_cancelled(cancelled)
+    if archive.tell() != package.size or checksum.hexdigest() != package.sha256:
+        raise ValueError("更新包校验失败")
 
 
 def _extract_package(package, folder, cancelled):
@@ -118,10 +129,9 @@ def _extract_package(package, folder, cancelled):
         raise ValueError("更新包不完整，请前往发布页手动升级")
 
 
-def launch_update(stage, install, cancelled):
-    """等待助手就绪，返回确认管道。关闭管道而未确认时，助手会放弃安装。"""
+def _launch_update(folder, install, cancelled):
+    """等待助手就绪，返回一次性确认函数。"""
     # Windows 的 rename 不覆盖已有目录，同时阻止两个实例同时安装。
-    folder = Path(stage) / "package"
     ready = install / ".river-update"
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     try:
@@ -137,9 +147,12 @@ def launch_update(stage, install, cancelled):
         while process.poll() is None and time.monotonic() < deadline:
             _check_cancelled(cancelled)
             if (ready / "helper-ready").is_file():
-                return process.stdin
+                break
             time.sleep(0.1)
-        raise OSError("更新助手未就绪，请检查 PowerShell 是否允许运行更新脚本")
+        else:
+            raise OSError("更新助手未就绪，请检查 PowerShell 是否允许运行更新脚本")
+        # 取消后回收助手进程，确认安装时允许主程序先于助手退出。
+        Thread(target=process.wait, daemon=True).start()
     except BaseException:
         if process is not None:
             # 尚未发出安装许可；此时助手不能改动安装目录。
@@ -148,3 +161,10 @@ def launch_update(stage, install, cancelled):
             process.stdin.close()
         ready.rename(folder)
         raise
+
+    def confirm(accepted):
+        with process.stdin:
+            if accepted:
+                process.stdin.write(b"INSTALL\n")
+
+    return confirm

@@ -9,12 +9,10 @@ River Translate - 主界面 (tkinter)
 import copy
 import ctypes
 import sys
-import webbrowser
 from dataclasses import dataclass
 from datetime import datetime
-from http.client import HTTPException
 from pathlib import Path
-from threading import Event, Thread
+from threading import Thread
 import tkinter as tk
 from tkinter import font, ttk
 
@@ -51,10 +49,7 @@ from src.views import (
     apply_window_icon,
     open_help,
 )
-from src.updates import RELEASES_URL, latest_update
-from src.windows_update import (
-    confirm_update_startup, launch_update, onedir_install, prepare_update, select_package,
-)
+from src.windows_update import confirm_update_startup
 
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.5.1"
@@ -837,87 +832,8 @@ class TranslatorApp:
             self.help_window.focus_force()
             return
 
-        self.help_window = open_help(self.root, HELP_TEXT, self._check_updates, topmost=self.topmost_var.get())
-
-    def _check_updates(self, button, status):
-        status.configure(text="正在检查…")
-        button.configure(state=tk.DISABLED)
-
-        def worker():
-            try:
-                release = latest_update(APP_VERSION)
-            except (OSError, ValueError, HTTPException, RecursionError):
-                self._schedule_on_main(finish, "检查失败，请稍后重试。")
-            else:
-                message = f"发现新版本 {release['tag_name']}" if release else f"当前版本 {APP_VERSION}，暂无更新。"
-                self._schedule_on_main(finish, message, release)
-
-        def finish(message, release=None):
-            if not button.winfo_exists():
-                return
-            status.configure(text=message)
-            button.configure(state=tk.NORMAL)
-            if release:
-                tag = release["tag_name"]
-                install = onedir_install()
-                package = select_package(release) if install else None
-                if package:
-                    cancelled = Event()
-                    button.bind("<Destroy>", lambda _: cancelled.set())
-                    button.configure(text="下载并重启", command=lambda: self._download_update(
-                        package, install, button, status, cancelled))
-                else:
-                    if install:
-                        status.configure(text=f"{tag} 暂无可校验的目录版")
-                    button.configure(text="打开下载页", command=lambda: open_release(tag))
-
-        def open_release(tag):
-            try:
-                if webbrowser.open(f"{RELEASES_URL}/tag/{tag}"):
-                    return
-            except (OSError, webbrowser.Error):
-                pass
-            status.configure(text="无法打开浏览器，请稍后重试。")
-
-        Thread(target=worker, daemon=True).start()
-
-    def _download_update(self, package, install, button, status, cancelled):
-        button.configure(state=tk.DISABLED)
-        status.configure(text="正在下载并校验更新包…")
-        window = button.winfo_toplevel()
-        window.grab_set()
-
-        def worker():
-            try:
-                with prepare_update(package, install, cancelled) as stage:
-                    approval = launch_update(stage, install, cancelled)
-            except Exception as error:
-                if not cancelled.is_set():
-                    self._schedule_on_main(finish, None, str(error))
-            else:
-                if cancelled.is_set():
-                    approval.close()
-                else:
-                    self._schedule_on_main(finish, approval, "")
-
-        def finish(approval, error):
-            if approval is not None:
-                try:
-                    with approval:
-                        if cancelled.is_set():
-                            return
-                        approval.write(b"INSTALL\n")
-                except OSError as exc:
-                    error = str(exc)
-                else:
-                    self._on_close()
-                    return
-            if button.winfo_exists():
-                window.grab_release()
-                status.configure(text=f"更新失败：{error}", wraplength=max(150, status.winfo_width()))
-                button.configure(state=tk.NORMAL)
-
-        Thread(target=worker, daemon=False).start()
+        self.help_window = open_help(self.root, HELP_TEXT, APP_VERSION, self._schedule_on_main,
+                                     self._on_close, topmost=self.topmost_var.get())
 
     def _on_settings_saved(self, fields):
         self.config.update(fields)

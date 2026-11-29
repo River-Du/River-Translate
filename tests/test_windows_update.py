@@ -3,6 +3,7 @@ import io
 import os
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from contextlib import contextmanager
@@ -37,7 +38,7 @@ class WindowsUpdateTests(unittest.TestCase):
                  patch.object(updater.sysconfig, "get_platform", return_value=platform):
                 self.assertEqual(updater.onedir_install(), expected)
 
-    def prepare(self, extra=None, corrupt=False, cancel_after_download=None):
+    def start(self, extra=None, corrupt=False, cancel_after_download=None, report=None):
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w") as package:
             for path in ["River Translate.exe", "_internal/assets/app.ico",
@@ -57,23 +58,42 @@ class WindowsUpdateTests(unittest.TestCase):
                 cancel_after_download.set()
 
         with patch.object(updater, "urlopen", return_value=response()):
-            return updater.prepare_update(updater.select_package(release), self.install, cancel_after_download)
+            return updater.start_update(updater.select_package(release), self.install,
+                                        cancel_after_download or Event(), report or (lambda _: None))
 
     def test_preparation_leaves_installation_untouched(self):
-        with self.prepare() as stage:
-            package = Path(stage) / "package"
+        def handoff(package, install, cancelled):
             self.assertEqual((package / "River Translate.exe").read_bytes(), b"new")
             self.assertEqual((package / "apply-update.ps1").read_bytes(), b"installed helper")
-            self.assertFalse((self.install / "River Translate.exe").exists())
+            self.assertFalse((install / "River Translate.exe").exists())
+
+        messages = []
+        with patch.object(updater, "_launch_update", side_effect=handoff) as launch:
+            self.start(report=messages.append)
+        launch.assert_called_once()
+        self.assertEqual(messages, ["已下载 100%", "校验通过，正在解压…", "正在启动更新助手…"])
+        self.assertEqual(list(self.install.iterdir()), [self.runtime])
 
     @unittest.skipUnless(sys.platform == "win32", "requires Windows PowerShell")
     def test_helper_exiting_before_handoff_leaves_installation_untouched(self):
-        with self.prepare() as stage:
-            (Path(stage) / "package/apply-update.ps1").write_text("exit 1", encoding="ascii")
-            with self.assertRaisesRegex(OSError, "未就绪"):
-                updater.launch_update(stage, self.install, Event())
+        self.helper.write_bytes(b"exit 1")
+        with self.assertRaisesRegex(OSError, "未就绪"):
+            self.start()
         self.assertEqual(list(self.install.iterdir()), [self.runtime])
-        self.assertEqual(self.helper.read_bytes(), b"installed helper")
+        self.assertEqual(self.helper.read_bytes(), b"exit 1")
+
+    @unittest.skipUnless(sys.platform == "win32", "requires Windows PowerShell")
+    def test_cancelling_ready_helper_discards_staged_update(self):
+        helper = Path(__file__).resolve().parents[1] / "assets/apply-update.ps1"
+        self.helper.write_bytes(helper.read_bytes())
+        confirm = self.start()
+        stage = self.install / ".river-update"
+        self.assertTrue((stage / "helper-ready").is_file())
+        confirm(False)
+        deadline = time.monotonic() + 10
+        while stage.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(list(self.install.iterdir()), [self.runtime])
 
     def test_prefers_verified_platform_asset_and_accepts_legacy_name(self):
         legacy = {"name": "River.Translate.v2.0.zip", "state": "uploaded", "size": 128,
@@ -90,14 +110,14 @@ class WindowsUpdateTests(unittest.TestCase):
         stop = Event()
         stop.set()
         with patch.object(updater, "urlopen") as download, self.assertRaisesRegex(ValueError, "取消"):
-            updater.prepare_update(None, self.install, stop)
+            updater.start_update(None, self.install, stop, self.fail)
         download.assert_not_called()
         self.assertEqual(list(self.install.iterdir()), [self.runtime])
 
         # 归档校验完成之后关闭帮助页，也应在解压过程中退出。
         stop.clear()
         with self.assertRaisesRegex(ValueError, "取消"):
-            self.prepare(cancel_after_download=stop)
+            self.start(cancel_after_download=stop)
         self.assertEqual(list(self.install.iterdir()), [self.runtime])
 
     def test_startup_acknowledgement_is_only_for_the_process_launched_by_updater(self):
@@ -116,5 +136,5 @@ class WindowsUpdateTests(unittest.TestCase):
         for extra, corrupt in ((None, True), ("user_data/config.json", False),
                                ("_internal/../../outside", False)):
             with self.subTest(extra=extra, corrupt=corrupt), self.assertRaises(ValueError):
-                self.prepare(extra, corrupt)
+                self.start(extra, corrupt)
             self.assertEqual(list(self.install.iterdir()), [self.runtime])

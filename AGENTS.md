@@ -26,6 +26,7 @@ src/
 ├── file_tasks.py  — ordered background file operations and Tk completion callbacks
 ├── translator.py  — language helpers + BaseTranslator + 5 engines + create_translator()
 ├── updates.py     — compare versions and check the latest GitHub release on demand
+├── update_ui.py   — Help footer for checking, downloading, cancelling and confirming updates
 ├── windows_update.py — stage verified Windows x64 onedir packages; assets/apply-update.ps1 swaps them after exit
 ├── views.py       — settings, history and help windows, shared Tk geometry and fonts
 └── main.py        — TranslatorApp, translation lifecycle and application entry

@@ -23,6 +23,7 @@ from src.config import (
     snapshot_translation_config,
 )
 from src.translator import DEFAULT_ENGINE_NAMES, create_translator
+from src.update_ui import UpdateFooter
 
 
 FONT = ("Microsoft YaHei UI", 11)
@@ -65,16 +66,12 @@ def center_on_parent(window, parent, width, height):
     window.geometry(f"{width}x{height}+{x}+{y}")
 
 
-def open_help(parent, content, check_updates, *, topmost=False):
+def open_help(parent, content, version, schedule, close_app, *, topmost=False):
     window = _create_dialog(parent, "帮助", topmost)
     main = ttk.Frame(window, padding=14)
     main.pack(fill=tk.BOTH, expand=True)
-    footer = ttk.Frame(main)
+    footer = UpdateFooter(main, version, schedule, close_app)
     footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
-    status = ttk.Label(footer)
-    update_btn = ttk.Button(footer, text="检查更新", command=lambda: check_updates(update_btn, status))
-    update_btn.pack(side=tk.RIGHT)
-    status.pack(side=tk.LEFT, fill=tk.X, expand=True)
     text = tk.Text(main, wrap=tk.WORD, font=FONT, relief=tk.SOLID, borderwidth=1, padx=8, pady=8)
     scrollbar = ttk.Scrollbar(main, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)
