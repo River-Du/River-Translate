@@ -18,64 +18,41 @@ Run regression tests from the repo root with `python -m unittest discover`.
 
 ## Architecture
 
-The `src` package uses the Python standard library:
+The application uses Python's standard library. Windows is the desktop target. Keep package imports absolute under `src`.
 
-```
-src/
-├── config.py      — configuration defaults and validation, ConfigManager and HistoryManager
-├── file_tasks.py  — ordered background file operations and Tk completion callbacks
-├── translator.py  — language helpers + BaseTranslator + 5 engines + create_translator()
-├── updates.py     — release checks, verified downloads and Windows onedir installation handoff
-├── views.py       — settings, history and help windows, shared Tk geometry and fonts
-└── main.py        — TranslatorApp, translation lifecycle and application entry
-user_data/         — config.json and history.json (auto-generated at runtime, gitignored)
-```
+| Module | Responsibility |
+| --- | --- |
+| `main.py` | Application entry, main-window controls and translation lifecycle. `APP_VERSION` supplies the main title and Help. |
+| `config.py` | Paths, supported languages, engine settings, defaults, validation and display names. |
+| `storage.py` | `ConfigManager` and `HistoryManager`, shared JSON file locking and atomic writes. |
+| `translator.py` | Language detection, translation requests, service clients and API response handling. |
+| `tasks.py` | `WindowTasks` runs background work and delivers results on the Tk thread. |
+| `widgets.py` | Tk styles, shared dialog geometry, ID-based choices and resizable text panes. |
+| `settings.py` | Settings form, connection tests and saving changes. |
+| `views.py` | History and Help windows, including the update controls. |
+| `desktop.py` | Windows DPI and taskbar integration, clipboard monitoring and opening a local directory. |
+| `updates.py` | GitHub release checks, package verification and handoff to the Windows update helper. |
 
-`config.py` `BASE_DIR` points to project root when run from source, and to the exe directory when frozen by PyInstaller. `RESOURCE_DIR` points to bundled resources in frozen mode. User data lives in `user_data/` relative to `BASE_DIR`. `save()` auto-creates the directory.
+## Configuration and storage
 
-## Key conventions
+- `DEFAULT_CONFIG` defines supported fields and types. `normalize_config()` restores missing or invalid values and drops obsolete keys, including nested engine settings. Migrate renamed fields when their existing values should carry over.
+- Persist engine and language IDs. `engine_names(config)` derives each window's labels from its configuration. Provider names must be distinct from other engine names. Old history records fall back to the first choice for an unknown ID.
+- `BASE_DIR` is the project root in source mode and the EXE directory in packaged builds. `RESOURCE_DIR` locates bundled assets. The ignored `user_data/` directory can contain API keys and translated text.
+- Load configuration before creating widgets. After startup, queue writes through the window's ordered configuration worker. Main-window preferences and settings submit separate field snapshots. Under the file lock each manager merges its local changes into the most recent file, preserving other windows' edits.
+- Submit all history reads and writes for a window to the same ordered worker. Additions and deletions hold the lock from read through replacement. Use `get_all(raise_on_error=True)` where the UI distinguishes a read failure from an empty history. A zero limit pauses recording and keeps existing history accessible.
 
-- **No pip dependencies.** Keep the app on Python stdlib modules only.
-- **Windows target.** DPI awareness via `ctypes.windll`, font is `Microsoft YaHei UI`.
-- **Threading model.** Translation runs in `daemon=True` threads. UI updates via `root.after(0, callback)`. Never touch tkinter widgets from worker threads.
-- **Configuration schema.** `DEFAULT_CONFIG` defines the supported keys, field types and defaults. Startup fills missing fields and drops obsolete ones, including inside each engine. Add a migration when renaming a field whose existing value should carry over.
-- **ENGINE_NAMES is mutable at runtime.** AI1/AI2 display names come from config's `name` field and are synced to the global `ENGINE_NAMES` dict via `_sync_ai_names()`. The engine combo reads `ENGINE_NAMES.values()`.
+## Translation, settings and UI
 
-## Engine layer (`translator.py`)
+- Construct the client before dispatch so settings and timeout belong to that request. A worker never calls Tk, including `after`. `WindowTasks` delivers futures on the main thread, runs independent network requests concurrently and lets accepted file writes finish on shutdown.
+- Only the active `TranslationRequest` may update the result. Before starting queued work, recheck the pending text against the editor. Opening settings or restoring history cancels pending automatic translation.
+- Add languages to `LANGUAGES` and check the Baidu and DeepL mappings. Google uses the configured codes directly. DeepL overrides the English target with `EN-US`.
+- To add an engine, update its default fields, display name, translator factory and settings tab. Google and DeepL share the API mode definitions with the settings form. Both AI slots use `OpenAITranslator` and store optional translation instructions in the existing `domain` field.
+- Settings keeps all tab widgets alive. Save validates every tab and applies the submitted snapshot on success. A later edit or tab switch invalidates a pending connection result.
+- The main window packs the bottom bar first. `TextPanes` owns sash dragging, equal height changes and the two-line minimum. The blue translate button turns red during a request. The pin uses a checkbutton with the button style. All three choices share the arrowless combobox style.
+- Clipboard monitoring runs only while enabled and outside settings. Starting it records the current copy, and the application's own copies advance that baseline.
 
-- Add supported languages to `LANGUAGES` in `config.py`. Google uses these codes directly. Check the Baidu and DeepL mappings in `translator.py`. DeepL derives its target codes from its source map, with a regional override for English.
-- AI 1 and AI 2 use the same `OpenAITranslator` with independent settings. The existing `domain` key stores optional translation instructions appended to the system prompt.
-- Google free: `translate.googleapis.com/translate_a/single` (GET, no auth). Cloud: `language/translate/v2` (POST, API key in header).
-- DeepL and Google use `current_api` to select an interface. Config loading, settings and the translators share `coerce_engine_api_mode()` and `ENGINE_API_MODES` in `config.py`.
+## Packaging and updates
 
-## Settings dialog (`SettingsDialog`)
-
-- All tab frames created at init, shown/hidden via `pack_forget`. Widget references persist across tab switches.
-- `_collect_values()` reads ALL tabs unconditionally (not just active) — prevents data loss on tab switch.
-- Uses `_make_row` for AI tabs (label+entry same row) vs `_make_stacked_entry` for built-in engine tabs (label above entry). Match the pattern when adding fields.
-
-## UI layout (`TranslatorApp._setup_ui`)
-
-- Bottom bar packed first with `side=tk.BOTTOM` to prevent being pushed off-screen when window shrinks.
-- `APP_VERSION` in `main.py` supplies the version for both the main window and Help.
-- The translate action uses a blue `tk.Button` and turns red in terminate mode. The pin uses a `ttk.Checkbutton` with the shared `TButton` style to show its selected state. The three main-window comboboxes use the arrowless `Compact.TCombobox` style.
-- Auto-translate uses `auto_translate_delay_ms` from the general settings. Editing the text restarts the timer. History restore cancels pending auto-translate to avoid overwriting.
-- Clipboard polling runs only while enabled and outside settings. Enabling it or closing settings captures the current clipboard sequence before watching for new copies.
-
-## Gotchas
-
-- `user_data/` may contain API keys and translation text — `.gitignore` excludes the whole directory.
-- `run.bat` uses `pythonw` (no console). If Python is not in PATH, user must adjust.
-- Baidu API requires MD5 signature: `hashlib.md5(appid + text + salt + secret_key)`.
-- When adding an engine, update `ENGINES`, `DEFAULT_ENGINE_NAMES`, `DEFAULT_CONFIG` and `SettingsDialog.TAB_LABELS`, then wire its settings fields into `_make_tab_frame` and collection. Include editable names in `_sync_ai_names()`. Tab order follows the engine defaults. The main window stores the selected engine ID in `config["current_engine"]`.
-- The active `TranslationRequest` is shared by the worker and its completion callbacks. Only that request can finish the translation. Queued follow-ups also check the request ID and current input before starting.
-- Translation and connection tests share `snapshot_translation_config()`, which copies the active engine settings and request timeout before starting a worker.
-- `ConfigManager.load()` normalizes `current_engine`, `source_lang`, and `target_lang` to valid values; history restore still uses local UI fallbacks for old records.
-- Each `ConfigManager` tracks its own last local snapshot. Saves merge changed fields into the latest file under a process lock, so closing one window preserves edits from another.
-- Load the initial config before building the UI. Queue subsequent config writes on the window's configuration worker. The main window submits its preferences and the settings dialog submits its engine and numeric fields via `save_fields()`.
-- History additions and single-record deletions hold the file lock from read through replacement. The main window and history dialog submit all history operations to the same single-worker queue. Tk polls completed futures while there are pending callbacks. Closing the app drains accepted writes. Use `get_all(raise_on_error=True)` to distinguish an unreadable file from an empty history.
-- `_unique_engine_name` deduplicates AI display names against built-in engine names, appending a numeric suffix if needed.
-- `build.bat` stages builds under `build/` and publishes the executable and runtime into `dist/River Translate/`. Packaged user data stays in place across rebuilds and mode switches.
-- For built-in updates, publish the Windows x64 onedir ZIP as `River.Translate.<tag>.windows-x64.zip` (legacy `River.Translate.<tag>.zip` also accepted), with `River Translate/River Translate.exe` and `River Translate/_internal/` inside. Reserve these names for this platform and layout. GitHub's asset SHA-256 is required.
-- Preserve the packaged update helper and startup acknowledgement across onedir releases. The old helper waits for approval before replacing files and keeps the backup until the new app confirms startup.
-- PyInstaller does not support Python 3.10.0. Source execution still supports it, but `build.bat` rejects it and accepts other Python 3.8+ versions.
+- `build.bat` stages builds in `build/` and publishes to `dist/River Translate/`. Preserve packaged `user_data/` across rebuilds and mode switches. Python 3.10.0 supports running from source only because PyInstaller excludes this interpreter version.
+- Publish Windows x64 onedir ZIPs as `River.Translate.<tag>.windows-x64.zip` (legacy `River.Translate.<tag>.zip` also works). Include `River Translate/River Translate.exe` and `River Translate/_internal/`. Built-in updates require the SHA-256 supplied by GitHub. Source and onefile builds only check releases.
+- Preserve `assets/apply-update.ps1` and the startup acknowledgement across onedir releases. The running version's helper replaces files only after approval and keeps the backup until the new app confirms startup.

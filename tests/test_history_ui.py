@@ -2,7 +2,7 @@ import tkinter as tk
 from threading import Event
 from unittest.mock import patch
 
-from src.config import _json_lock
+from src.storage import _json_lock
 from src.views import HistoryDialog
 from tests.app_case import TranslatorAppTestCase
 
@@ -131,7 +131,7 @@ class HistoryWindowTests(TranslatorAppTestCase):
         dialog = self.open_history()
         self.wait_for(lambda: not dialog._busy)
         self.assertIn("无法读取", dialog.status_label.cget("text"))
-        self.assertEqual(self.app.history_warning.winfo_manager(), "")
+        self.assertEqual(self.app.editor.notice.winfo_manager(), "")
         self.assertTrue(dialog.clear_history_btn.instate(["disabled"]))
 
     def test_closing_window_drains_accepted_writes(self):

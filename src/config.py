@@ -1,18 +1,10 @@
 # Copyright (c) 2026 RiverDu
 # SPDX-License-Identifier: MIT
 
-"""
-配置管理与翻译历史管理
-"""
+"""配置字段、语言和引擎选项，以及它们的校验规则。"""
 
 import copy
-import json
-import os
 import sys
-import tempfile
-import time
-from contextlib import contextmanager
-from itertools import islice
 from pathlib import Path
 
 if getattr(sys, "frozen", False):
@@ -27,16 +19,9 @@ USER_DATA_DIR = BASE_DIR / "user_data"
 
 # ---- 默认配置 ----
 DEFAULT_MAX_CHARS = 5000
-MIN_ENGINE_MAX_CHARS = 100
 MAX_ENGINE_MAX_CHARS = 99999
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 30
-DEFAULT_AUTO_TRANSLATE_DELAY_MS = 1000
-DEFAULT_CLIPBOARD_POLL_MS = 500
-MIN_CLIPBOARD_POLL_MS = 100
-MAX_CLIPBOARD_POLL_MS = 5000
 DEFAULT_HISTORY_MAX_ITEMS = 50
-MIN_HISTORY_MAX_ITEMS = 0
-MAX_HISTORY_MAX_ITEMS = 200
 
 LANGUAGES = {
     "auto": "自动检测",
@@ -53,152 +38,20 @@ LANGUAGES = {
 
 CONFIG_INT_FIELDS = {
     "request_timeout_seconds": (DEFAULT_REQUEST_TIMEOUT_SECONDS, 1, None),
-    "auto_translate_delay_ms": (DEFAULT_AUTO_TRANSLATE_DELAY_MS, 0, 60000),
-    "clipboard_poll_ms": (
-        DEFAULT_CLIPBOARD_POLL_MS,
-        MIN_CLIPBOARD_POLL_MS,
-        MAX_CLIPBOARD_POLL_MS,
-    ),
-    "history_max_items": (
-        DEFAULT_HISTORY_MAX_ITEMS,
-        MIN_HISTORY_MAX_ITEMS,
-        MAX_HISTORY_MAX_ITEMS,
-    ),
+    "auto_translate_delay_ms": (1000, 0, 60000),
+    "clipboard_poll_ms": (500, 100, 5000),
+    "history_max_items": (DEFAULT_HISTORY_MAX_ITEMS, 0, 200),
 }
 
 INT_FIELD_SPECS = {
     **CONFIG_INT_FIELDS,
-    "max_chars": (DEFAULT_MAX_CHARS, MIN_ENGINE_MAX_CHARS, MAX_ENGINE_MAX_CHARS),
+    "max_chars": (DEFAULT_MAX_CHARS, 100, MAX_ENGINE_MAX_CHARS),
 }
 
 ENGINE_API_MODES = {
     "google": ("free", "cloud"),
     "deepl": ("free", "pro"),
 }
-
-HISTORY_STRING_FIELDS = (
-    "source_text",
-    "source_lang",
-    "target_text",
-    "target_lang",
-    "engine",
-    "time",
-)
-
-HISTORY_DEDUPE_FIELDS = (
-    "source_text",
-    "source_lang",
-    "target_lang",
-    "engine",
-)
-
-
-def _int_in_range(value, min_value, max_value):
-    return type(value) is int and value >= min_value and (max_value is None or value <= max_value)
-
-
-def _coerce_choice(value, choices, default):
-    return value if isinstance(value, str) and value in choices else default
-
-
-def coerce_config_int(field, value):
-    default, min_value, max_value = INT_FIELD_SPECS[field]
-    if _int_in_range(value, min_value, max_value):
-        return value
-    return default
-
-
-def parse_config_int(field, value):
-    _default, min_value, max_value = INT_FIELD_SPECS[field]
-    try:
-        parsed = int(str(value).strip())
-    except (ValueError, TypeError):
-        raise ValueError(config_int_requirement(field))
-    if _int_in_range(parsed, min_value, max_value):
-        return parsed
-    raise ValueError(config_int_requirement(field))
-
-
-def config_int_requirement(field):
-    _default, min_value, max_value = INT_FIELD_SPECS[field]
-    if max_value is None and min_value == 1:
-        return "大于 0 的整数"
-    if max_value is None:
-        return f"大于等于 {min_value} 的整数"
-    return f"{min_value} ~ {max_value} 的整数"
-
-
-@contextmanager
-def _json_lock(path, *, reading=False):
-    # JSON 会被原子替换，各进程锁定同一个独立文件，关闭句柄即释放锁。
-    lock_path = path.with_name(path.name + ".lock")
-    if reading:
-        try:
-            lock_file = lock_path.open("rb")
-        except FileNotFoundError:
-            try:
-                lock_file = lock_path.open("a+b")
-            except PermissionError:
-                # 只读目录中的旧数据可能没有锁文件，仍允许查看。
-                yield
-                return
-    else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        lock_file = lock_path.open("a+b")
-    with lock_file:
-        if os.name == "nt":
-            import msvcrt
-            lock_file.seek(0)
-            # CRT 的阻塞锁按秒重试，保留十秒上限，缩短短时占用后的等待。
-            deadline = time.monotonic() + 10
-            while True:
-                try:
-                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
-                    break
-                except PermissionError:
-                    if time.monotonic() >= deadline:
-                        raise
-                    time.sleep(0.01)
-        else:
-            import fcntl
-            fcntl.flock(lock_file, fcntl.LOCK_SH if reading else fcntl.LOCK_EX)
-        yield
-
-
-def _read_json(path):
-    with path.open("r", encoding="utf-8-sig") as file:
-        try:
-            return json.load(file)
-        except RecursionError as error:
-            raise ValueError("JSON 嵌套层数过多") from error
-
-
-def _write_json(path, data):
-    """先写同目录临时文件再原子替换，避免写入中断破坏原文件。"""
-    temporary_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=str(path.parent),
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            temporary_path = Path(temporary_file.name)
-            json.dump(data, temporary_file, ensure_ascii=False, indent=2)
-        os.replace(temporary_path, path)
-        temporary_path = None
-        return True
-    except (OSError, TypeError, ValueError, RecursionError):
-        return False
-    finally:
-        if temporary_path is not None:
-            try:
-                temporary_path.unlink()
-            except OSError:
-                pass
-
 
 DEFAULT_CONFIG = {
     "current_engine": "google",
@@ -208,10 +61,7 @@ DEFAULT_CONFIG = {
     "auto_translate": True,
     "auto_copy": False,
     "clipboard_translate": False,
-    "request_timeout_seconds": DEFAULT_REQUEST_TIMEOUT_SECONDS,
-    "auto_translate_delay_ms": DEFAULT_AUTO_TRANSLATE_DELAY_MS,
-    "clipboard_poll_ms": DEFAULT_CLIPBOARD_POLL_MS,
-    "history_max_items": DEFAULT_HISTORY_MAX_ITEMS,
+    **{name: spec[0] for name, spec in CONFIG_INT_FIELDS.items()},
     "engines": {
         "google": {"api_key": "", "current_api": "free", "max_chars": DEFAULT_MAX_CHARS},
         "baidu": {"app_id": "", "secret_key": "", "max_chars": DEFAULT_MAX_CHARS},
@@ -240,38 +90,47 @@ DEFAULT_CONFIG = {
     },
 }
 
-
-AI_ENGINE_CODES = ("ai1", "ai2")
-BUILTIN_ENGINE_CODES = tuple(
-    code for code in DEFAULT_CONFIG["engines"] if code not in AI_ENGINE_CODES
-)
+BUILTIN_ENGINE_NAMES = {"google": "谷歌翻译", "baidu": "百度翻译", "deepl": "DeepL"}
+AI_ENGINE_CODES = tuple(code for code, fields in DEFAULT_CONFIG["engines"].items() if "name" in fields)
 
 
-# ============================================================
-#  配置管理
-# ============================================================
+def _int_in_range(value, min_value, max_value):
+    return type(value) is int and value >= min_value and (max_value is None or value <= max_value)
+
+
+def _coerce_choice(value, choices, default):
+    return value if isinstance(value, str) and value in choices else default
+
+
+def coerce_config_int(field, value):
+    default, min_value, max_value = INT_FIELD_SPECS[field]
+    if _int_in_range(value, min_value, max_value):
+        return value
+    return default
+
+
+def parse_config_int(field, value):
+    _, lower, upper = INT_FIELD_SPECS[field]
+    try:
+        parsed = int(str(value).strip())
+    except ValueError:
+        pass
+    else:
+        if _int_in_range(parsed, lower, upper):
+            return parsed
+    requirement = f"{lower} ~ {upper} 的整数" if upper is not None else f"大于 {lower - 1} 的整数"
+    raise ValueError(requirement)
+
+
+def engine_names(config):
+    """返回当前配置的显示名称，键的顺序与引擎选择框一致。"""
+    return {code: fields["name"] if "name" in fields else BUILTIN_ENGINE_NAMES[code]
+            for code, fields in config["engines"].items()}
+
+
 def coerce_engine_api_mode(engine, value):
     default = DEFAULT_CONFIG["engines"][engine]["current_api"]
     return _coerce_choice(value, ENGINE_API_MODES[engine], default)
-
-
-def snapshot_translation_config(config, engine):
-    """工作线程只持有本次请求的超时和引擎配置。"""
-    return {
-        "request_timeout_seconds": config["request_timeout_seconds"],
-        "engines": {engine: copy.deepcopy(config["engines"][engine])},
-    }
-
-
-def _same_config(stored, expected):
-    # JSON 的 true、1、1.0 在 Python 中相等，配置字段的类型却不同。
-    if type(stored) is not type(expected):
-        return False
-    if isinstance(expected, dict):
-        return stored.keys() == expected.keys() and all(
-            _same_config(stored[key], value) for key, value in expected.items()
-        )
-    return stored == expected
 
 
 def _with_defaults(values, defaults):
@@ -288,180 +147,32 @@ def _with_defaults(values, defaults):
     return result
 
 
-class ConfigManager:
-    """负责 config.json 的读写，缺失时自动补默认值"""
+def normalize_config(loaded):
+    """按默认结构和类型读取配置，再校验数值范围和可选项。"""
+    config = _with_defaults(loaded, DEFAULT_CONFIG)
+    for field in CONFIG_INT_FIELDS:
+        config[field] = coerce_config_int(field, config[field])
+    config["current_engine"] = _coerce_choice(
+        config["current_engine"], DEFAULT_CONFIG["engines"], DEFAULT_CONFIG["current_engine"]
+    )
+    for field in ("source_lang", "target_lang"):
+        config[field] = _coerce_choice(config[field], LANGUAGES, DEFAULT_CONFIG[field])
 
-    def __init__(self, path=None):
-        self.path = Path(path) if path else USER_DATA_DIR / "config.json"
-        self._last_local = None
-
-    def load(self):
-        try:
-            with _json_lock(self.path, reading=True):
-                config = self._merge_defaults(self._read_file())
-        except (OSError, ValueError):
-            config = copy.deepcopy(DEFAULT_CONFIG)
-        self._last_local = copy.deepcopy(config)
-        return config
-
-    def save(self, config):
-        if not isinstance(config, dict):
-            return False
-        try:
-            if config == self._last_local and self.path.is_file():
-                with _json_lock(self.path, reading=True):
-                    stored = self._read_file()
-                    if _same_config(stored, self._merge_defaults(stored)):
-                        return True
-            with _json_lock(self.path):
-                stored = self._read_file()
-                if stored is None or self._last_local is None:
-                    latest = config
-                else:
-                    latest = self._merge_defaults(stored)
-                    self._apply_changes(latest, self._last_local, config)
-                if not _write_json(self.path, latest):
-                    return False
-        except (OSError, ValueError):
-            return False
-        # 窗口仍显示自己的设置。用本地快照判断下次改动，避免回写其他窗口的字段。
-        self._last_local = copy.deepcopy(config)
-        return True
-
-    def save_fields(self, fields):
-        """将一个界面的顶层字段合并到本窗口最近保存的配置中。"""
-        if not isinstance(fields, dict):
-            return False
-        base = self._last_local if self._last_local is not None else self.load()
-        return self.save({**base, **fields})
-
-    # ------- private -------
-
-    def _read_file(self):
-        try:
-            data = _read_json(self.path)
-        except FileNotFoundError:
-            return None
-        if not isinstance(data, dict):
-            raise ValueError("配置文件的根节点应为 JSON 对象")
-        return data
-
-    @staticmethod
-    def _apply_changes(latest, previous, local):
-        for key in previous.keys() - local.keys():
-            latest.pop(key, None)
-        for key, value in local.items():
-            if key in previous and value == previous[key]:
-                continue
-            if (
-                isinstance(value, dict)
-                and isinstance(previous.get(key), dict)
-                and isinstance(latest.get(key), dict)
-            ):
-                ConfigManager._apply_changes(latest[key], previous[key], value)
-            else:
-                latest[key] = value
-
-    @staticmethod
-    def _merge_defaults(loaded):
-        """按默认结构和类型读取配置，再校验数值范围和可选项。"""
-        config = _with_defaults(loaded, DEFAULT_CONFIG)
-        for field in CONFIG_INT_FIELDS:
-            config[field] = coerce_config_int(field, config[field])
-        config["current_engine"] = _coerce_choice(
-            config["current_engine"], DEFAULT_CONFIG["engines"], DEFAULT_CONFIG["current_engine"]
-        )
-        for field in ("source_lang", "target_lang"):
-            config[field] = _coerce_choice(config[field], LANGUAGES, DEFAULT_CONFIG[field])
-
-        for engine, fields in config["engines"].items():
-            limit = min(fields["max_chars"], MAX_ENGINE_MAX_CHARS)
-            fields["max_chars"] = coerce_config_int("max_chars", limit)
-            if engine in ENGINE_API_MODES:
-                fields["current_api"] = coerce_engine_api_mode(engine, fields["current_api"])
-        return config
-
-
-# ============================================================
-#  翻译历史管理
-# ============================================================
-class HistoryManager:
-    """记录最近 N 条翻译历史，存 history.json"""
-
-    def __init__(self, path=None, max_items=DEFAULT_HISTORY_MAX_ITEMS):
-        self.path = Path(path) if path else USER_DATA_DIR / "history.json"
-        self.max_items = coerce_config_int("history_max_items", max_items)
-
-    def get_all(self, *, raise_on_error=False):
-        try:
-            with _json_lock(self.path, reading=True):
-                return self._visible_entries(self._read())
-        except FileNotFoundError:
-            return []
-        except (OSError, ValueError):
-            if raise_on_error:
-                raise
-            return []
-
-    def add(self, entry):
-        if not isinstance(entry, dict):
-            return False
-        if self.max_items == 0:
-            return True  # 暂停记录，保留已有历史。
-        normalized = self._normalize_entry(entry)
-        dedupe_key = self._dedupe_key(normalized)
-        try:
-            with _json_lock(self.path):
-                history = self._visible_entries(self._read())
-                history = [item for item in history if self._dedupe_key(item) != dedupe_key]
-                history.insert(0, normalized)
-                return _write_json(self.path, history[: self.max_items])
-        except (OSError, ValueError):
-            return False
-
-    def delete(self, entry):
-        """删除选中的那一条，并返回最新的可见记录。其他窗口已替换的记录予以保留。"""
-        selected = self._normalize_entry(entry)
-        with _json_lock(self.path):
-            records = self._read()
-            for index, record in enumerate(records):
-                if isinstance(record, dict) and self._normalize_entry(record) == selected:
-                    del records[index]
-                    if not _write_json(self.path, records):
-                        raise OSError("无法写入翻译历史")
-                    break
-            return self._visible_entries(records)
-
-    def clear(self):
-        try:
-            with _json_lock(self.path):
-                return _write_json(self.path, [])
-        except OSError:
-            return False
-
-    # ------- private -------
-
-    def _read(self):
-        try:
-            data = _read_json(self.path)
-        except FileNotFoundError:
-            return []
-        if not isinstance(data, list):
-            raise ValueError("翻译历史应为 JSON 数组")
-        return data
-
-    def _visible_entries(self, records):
-        entries = (entry for entry in records if isinstance(entry, dict))
-        return [self._normalize_entry(entry) for entry in islice(entries, self.max_items or None)]
-
-    @staticmethod
-    def _normalize_entry(entry):
-        normalized = dict(entry)
-        for field in HISTORY_STRING_FIELDS:
-            value = normalized.get(field, "")
-            normalized[field] = "" if value is None else str(value)
-        return normalized
-
-    @staticmethod
-    def _dedupe_key(entry):
-        return tuple(entry.get(field, "") for field in HISTORY_DEDUPE_FIELDS)
+    used_names = set(BUILTIN_ENGINE_NAMES.values())
+    for engine, fields in config["engines"].items():
+        limit = min(fields["max_chars"], MAX_ENGINE_MAX_CHARS)
+        fields["max_chars"] = coerce_config_int("max_chars", limit)
+        if engine in ENGINE_API_MODES:
+            fields["current_api"] = coerce_engine_api_mode(engine, fields["current_api"])
+        if engine in AI_ENGINE_CODES:
+            default = DEFAULT_CONFIG["engines"][engine]["name"]
+            name = fields["name"].strip() or default
+            if name in used_names:
+                name = default
+                suffix = 2
+                while name in used_names:
+                    name = f"{default} {suffix}"
+                    suffix += 1
+            fields["name"] = name
+            used_names.add(name)
+    return config

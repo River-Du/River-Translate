@@ -2,6 +2,7 @@ import gc
 import time
 import tkinter as tk
 import unittest
+from concurrent.futures import Future
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -27,7 +28,8 @@ class TranslatorAppTestCase(unittest.TestCase):
             self.app = main.TranslatorApp()
         self.addCleanup(self.close_app)
         self.app.auto_translate_var.set(False)
-        worker = patch.object(main, "Thread")
+        self.submit = self.app._network.submit
+        worker = patch.object(self.app._network, "submit")
         self.workers = worker.start()
         self.addCleanup(worker.stop)
 
@@ -47,7 +49,22 @@ class TranslatorAppTestCase(unittest.TestCase):
         self.app.input_text.delete("1.0", tk.END)
         self.app.input_text.insert("1.0", text)
         self.app._do_translate()
-        return self.workers.call_args.kwargs["args"][0]
+        return self.app._active_request
 
     def finish_translation(self, request, result):
-        self.app._on_translate_ok(request, result)
+        future = Future()
+        if isinstance(result, Exception):
+            future.set_exception(result)
+        else:
+            future.set_result(result)
+        self.app._on_translated(request, future)
+
+    def run_job(self, call=None):
+        call = call or self.workers.call_args
+        operation, *args = call.args
+        future = Future()
+        try:
+            future.set_result(operation(*args))
+        except Exception as error:
+            future.set_exception(error)
+        self.app.root.after(0, lambda: call.kwargs["on_done"](future))

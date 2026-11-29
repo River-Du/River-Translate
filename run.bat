@@ -1,4 +1,3 @@
 @echo off
-cd /d "%~dp0"
-start "" pythonw -m src.main
+start "" /D "%~dp0" pythonw -m src.main
 

@@ -32,7 +32,7 @@ class TranslationQueueTests(TranslatorAppTestCase):
         self.app._terminate_translation()
         second = self.start_translation("same")
         self.finish_translation(first, "old result")
-        self.app._on_translate_fail(first, "old error")
+        self.finish_translation(first, OSError("old error"))
         self.assertIs(self.app._active_request, second)
         self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "翻译中...")
         self.finish_translation(second, "new result")
@@ -59,7 +59,7 @@ class TranslationQueueTests(TranslatorAppTestCase):
         self.finish_translation(request, "first result")
         self.app.root.update()
 
-        texts = [call.kwargs["args"][0].text for call in self.workers.call_args_list]
+        texts = [call.args[0].__self__.text for call in self.workers.call_args_list]
         self.assertEqual(texts, ["first", "third"])
 
     def test_editing_pending_text_does_not_submit_the_edit(self):

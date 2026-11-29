@@ -2,8 +2,9 @@ import tkinter as tk
 from threading import Event
 from unittest.mock import patch
 
-from src.config import DEFAULT_CONFIG, ConfigManager, _json_lock
-from src.views import SettingsDialog
+from src.config import DEFAULT_CONFIG
+from src.storage import ConfigManager, _json_lock
+from src.settings import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
 
 
@@ -11,7 +12,7 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
     def open_settings(self, timeout=30, tab="general"):
         with patch.object(tk.Toplevel, "deiconify"), patch.object(tk.Toplevel, "grab_set"):
             dialog = SettingsDialog(
-                self.app.root, self.app.config, self.app._save_config_fields,
+                self.app.root, self.app.config, self.app._network, self.app._save_config_fields,
                 self.app._on_settings_saved, tab,
             )
         entry = dialog.general_entries["request_timeout_seconds"]
@@ -19,20 +20,18 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         entry.insert(0, str(timeout))
         return dialog
 
-    @patch("src.views.Thread")
-    @patch("src.views.create_translator")
-    def test_editing_model_clears_completed_connection_test(self, create_translator, thread):
+    @patch("src.translator.OpenAITranslator.translate", return_value="你好")
+    def test_editing_model_clears_completed_connection_test(self, translate):
         dialog = self.open_settings(tab="ai1")
-        create_translator.return_value.translate.return_value = "你好"
         dialog.test_btn.invoke()
-        thread.call_args.kwargs["target"]()
+        self.run_job()
         self.app.root.update()
         self.assertEqual(dialog.settings_status.cget("text"), "连接成功: 你好")
 
         dialog.entries[("ai1", "model")].insert(tk.END, "-new")
         self.assertEqual(dialog.settings_status.cget("text"), "")
         self.assertTrue(dialog.test_btn.instate(["!disabled"]))
-        thread.assert_called_once()
+        translate.assert_called_once_with("hello", "auto", "zh")
 
     def test_save_keeps_current_tab_and_later_edits_private(self):
         dialog = self.open_settings(tab="ai2")
@@ -44,39 +43,36 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
             self.wait_for(lambda: not dialog._saving)
             self.assertTrue(dialog.dialog.winfo_exists())
             self.assertEqual(dialog.active_tab.get(), "ai2")
-            self.assertEqual(dialog.form.winfo_manager(), "pack")
+            self.assertTrue(dialog.save_btn.instate(["!disabled"]))
             self.assertEqual(self.app.config["engines"]["ai2"]["model"], value)
 
         model.insert(tk.END, "-unsaved")
-        with patch("src.views.Thread"):
-            dialog.test_btn.invoke()
+        dialog.test_btn.invoke()
         dialog.dialog.tk.call(dialog.dialog.protocol("WM_DELETE_WINDOW"))
         self.assertEqual(self.app.config["engines"]["ai2"]["model"], "second")
         saved = ConfigManager(self.app.config_mgr.path).load()
         self.assertEqual(saved["engines"]["ai2"]["model"], "second")
 
-    @patch("src.views.Thread")
-    @patch("src.views.create_translator")
-    def test_changed_api_discards_late_results_during_retry(self, create_translator, thread):
+    @patch("src.translator.GoogleTranslator.translate")
+    def test_changed_api_discards_late_results_during_retry(self, translate):
         dialog = self.open_settings(tab="google")
         dialog.test_btn.invoke()
-        old_worker = thread.call_args.kwargs["target"]
+        old_worker = self.workers.call_args
         dialog.api_types["google"].set("free")
         self.assertTrue(dialog.test_btn.instate(["disabled"]))
         dialog.api_types["google"].set("cloud")
         self.assertTrue(dialog.test_btn.instate(["!disabled"]))
         dialog.test_btn.invoke()
-        new_worker = thread.call_args.kwargs["target"]
+        new_worker = self.workers.call_args
 
-        translate = create_translator.return_value.translate
         translate.side_effect = OSError("旧请求失败")
-        old_worker()
+        self.run_job(old_worker)
         self.app.root.update()
         self.assertTrue(dialog.test_btn.instate(["disabled"]))
         self.assertEqual(dialog.settings_status.cget("text"), "测试中...")
         translate.side_effect = None
         translate.return_value = "新结果"
-        new_worker()
+        self.run_job(new_worker)
         self.app.root.update()
         self.assertEqual(dialog.settings_status.cget("text"), "连接成功: 新结果")
 
@@ -104,50 +100,95 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
             self.app._on_input_change()
             after.assert_called_once_with(350, self.app._run_auto_translate)
 
-    def test_clipboard_skips_text_copied_while_settings_are_open(self):
+    @patch("src.translator.OpenAITranslator.translate", side_effect=OSError("服务端返回了较长的说明。" * 25))
+    def test_connection_error_wraps_inside_the_settings_window(self, translate):
+        self.app.root.attributes("-alpha", 0)
+        self.app.root.deiconify()
+        dialog = self.open_settings(tab="ai1")
+        dialog.dialog.attributes("-alpha", 0)
+        dialog.dialog.deiconify()
+        dialog.dialog.geometry("%dx%d" % dialog.dialog.minsize())
+        self.app.root.update()
+        width = dialog.dialog.winfo_width()
+        label = dialog.settings_status
+        one_line = label.winfo_height()
+        dialog.test_btn.invoke()
+        self.run_job()
+        self.app.root.update()
+        self.assertIn("连接失败", label.cget("text"))
+        self.assertGreater(label.winfo_height(), one_line)
+        self.assertEqual(dialog.dialog.winfo_width(), width)
+        self.assertTrue(dialog.save_btn.winfo_viewable())
+        frame = dialog.tab_frames["ai1"]
+        self.assertGreaterEqual(frame.winfo_height(), frame.winfo_reqheight())
+
+    def test_opening_settings_discards_pending_auto_translation(self):
         app = self.app
-        app.clipboard_translate_var.set(True)
-        with patch.object(app, "_get_clipboard_sequence", return_value=1) as sequence, \
-             patch.object(app.root, "clipboard_get", return_value="next copy") as read, \
-             patch.object(app.root, "after"):
-            app._reset_clipboard_baseline()
-            app.settings_btn.invoke()
-            window = app._settings_window
-            sequence.return_value = 2
-            app._poll_clipboard()
-            read.assert_not_called()
+        app.config["auto_translate_delay_ms"] = 0
+        app.auto_translate_var.set(True)
+        app.input_text.insert("1.0", "pending")
+        app._on_input_change()
+        self.assertIsNotNone(app._auto_translate_job)
+        app.settings_btn.invoke()
+        app.root.update()
+        window = app._settings_window
+        window.tk.call(window.protocol("WM_DELETE_WINDOW"))
+        app.root.update()
+        self.workers.assert_not_called()
+        app.input_text.insert(tk.END, " again")
+        app.root.update()
+        self.assertEqual(app._active_request.text, "pending again")
 
-            sequence.return_value = 3  # 关闭前又复制了一次，还没轮询到。
-            window.tk.call(window.protocol("WM_DELETE_WINDOW"))
-            app._poll_clipboard()
-            read.assert_not_called()
-            sequence.return_value = 4
-            app._poll_clipboard()
-            read.assert_called_once_with()
-            self.assertEqual(app._active_request.text, "next copy")
-
-    def test_clipboard_timer_only_runs_while_enabled_and_outside_settings(self):
+    def test_clipboard_pauses_in_settings_and_resumes_from_current_copy(self):
         app = self.app
-
-        def timers():
-            return set(app.root.tk.splitlist(app.root.tk.call("after", "info")))
-
-        with patch.object(app, "_get_clipboard_sequence", return_value=1):
+        monitor = app._clipboard
+        with patch.object(monitor, "supported", True), \
+             patch.object(monitor, "_current_sequence", return_value=1) as sequence, \
+             patch.object(monitor, "_read_text", return_value="next copy") as read:
             app.clipboard_translate_var.set(True)
             app._on_clipboard_translate_toggle()
-            timer = app._clipboard_job
-            self.assertIn(timer, timers())
+            timer = monitor._timer
             app.settings_btn.invoke()
-            self.assertNotIn(timer, timers())
-            self.assertIsNone(app._clipboard_job)
+            self.assertIsNone(monitor._timer)
+            self.assertNotIn(timer, app.root.tk.splitlist(app.root.tk.call("after", "info")))
+            sequence.return_value = 2
             window = app._settings_window
             window.tk.call(window.protocol("WM_DELETE_WINDOW"))
-            timer = app._clipboard_job
-            self.assertIn(timer, timers())
+            self.assertIsNotNone(monitor._timer)
+
+            def tick():
+                app.root.after_cancel(monitor._timer)
+                monitor._poll()
+
+            tick()
+            read.assert_not_called()
+            sequence.return_value = 3
+            tick()
+            read.assert_called_once_with()
+            self.assertEqual(app._active_request.text, "next copy")
             app.clipboard_translate_var.set(False)
             app._on_clipboard_translate_toggle()
-            self.assertNotIn(timer, timers())
-            self.assertIsNone(app._clipboard_job)
+            self.assertIsNone(monitor._timer)
+
+    def test_save_keeps_new_edits_while_writing_an_earlier_draft(self):
+        dialog = self.open_settings(tab="ai2")
+        model = dialog.entries[("ai2", "model")]
+        model.insert(0, "saved-model")
+        path = self.app.config_mgr.path
+        with _json_lock(path):
+            dialog.save_btn.invoke()
+            self.assertTrue(dialog.save_btn.instate(["disabled"]))
+            self.assertEqual(dialog.content_area.winfo_manager(), "pack")
+            model.insert(tk.END, "-next")
+        self.wait_for(lambda: not dialog._saving)
+        self.assertIn("未保存", dialog.settings_status.cget("text"))
+        self.assertEqual(self.app.config["engines"]["ai2"]["model"], "saved-model")
+        self.assertEqual(ConfigManager(path).load()["engines"]["ai2"]["model"], "saved-model")
+        self.assertEqual(model.get(), "saved-model-next")
+        dialog.save_btn.invoke()
+        self.wait_for(lambda: not dialog._saving)
+        self.assertEqual(dialog.settings_status.cget("text"), "保存成功")
+        self.assertEqual(ConfigManager(path).load()["engines"]["ai2"]["model"], "saved-model-next")
 
     def test_interleaved_saves_keep_settings_and_preferences(self):
         path = self.app.config_mgr.path
@@ -198,7 +239,7 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         dialog._save()
         self.wait_for(lambda: not dialog._saving)
         self.assertIn("配置保存失败", dialog.settings_status.cget("text"))
-        self.assertEqual(dialog.form.winfo_manager(), "pack")
+        self.assertTrue(dialog.save_btn.instate(["!disabled"]))
         self.assertEqual(path.read_bytes(), b"[")
         path.write_bytes(original)
         dialog._save()

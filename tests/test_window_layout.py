@@ -1,4 +1,4 @@
-from src.views import SettingsDialog
+from src.settings import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
 
 
@@ -44,7 +44,7 @@ class WindowLayoutTests(TranslatorAppTestCase):
             self.assertEqual(self.root.minsize(), minimum)
 
     def drag_sash(self, target):
-        sash = self.app.text_sash
+        sash = self.app.editor.sash
         start = sash.winfo_y()
         sash.event_generate("<ButtonPress-1>", x=30, y=2)
         sash.event_generate("<B1-Motion>", x=30, y=target - start + 2)
@@ -56,7 +56,7 @@ class WindowLayoutTests(TranslatorAppTestCase):
 
     def test_drag_uses_latest_motion_and_applies_release_immediately(self):
         self.resize(self.root.minsize()[1] + 300)
-        sash = self.app.text_sash
+        sash = self.app.editor.sash
         start = sash.winfo_y()
         heights = []
         self.app.input_text.bind("<Configure>", lambda event: heights.append(event.height), add="+")
@@ -86,7 +86,7 @@ class WindowLayoutTests(TranslatorAppTestCase):
             edges.append(scrollbar.winfo_rooty() + scrollbar.winfo_height())
 
         self.root.bind("<Configure>", record_edge, add="+")
-        sash = self.app.text_sash
+        sash = self.app.editor.sash
         sash.event_generate("<ButtonPress-1>", x=30, y=2)
         for delta in (4, 8, -6, -4):
             sash.event_generate("<B1-Motion>", x=30, y=2 + delta)
@@ -101,11 +101,11 @@ class WindowLayoutTests(TranslatorAppTestCase):
         original = minimum + 300
         input_height, output_height = self.resize(original)
         self.assertLessEqual(abs(input_height - output_height), 1)
-        middle = self.app.text_sash.winfo_y()
+        middle = self.app.editor.sash.winfo_y()
         for offset in (0, 85, -85):
             with self.subTest(offset=offset):
                 self.drag_sash(middle + offset)
-                self.assertEqual(self.app.text_sash.winfo_y(), middle + offset)
+                self.assertEqual(self.app.editor.sash.winfo_y(), middle + offset)
                 initial = (top.winfo_height(), bottom.winfo_height())
                 for delta in (1, 2, 3, 4, 100, 101, -80):
                     current = self.resize(original + delta)
@@ -154,7 +154,7 @@ class WindowLayoutTests(TranslatorAppTestCase):
         old_scale = self.root.tk.call("tk", "scaling")
         self.addCleanup(self.root.tk.call, "tk", "scaling", old_scale)
         self.root.tk.call("tk", "scaling", 2.667)
-        dialog = SettingsDialog(self.root, self.app.config, self.app._save_config_fields,
+        dialog = SettingsDialog(self.root, self.app.config, self.app._network, self.app._save_config_fields,
                                 self.app._on_settings_saved, "general")
         for tab in ("general", "deepl", "ai1"):
             dialog.active_tab.set(tab)

@@ -10,10 +10,9 @@ class PackageImportTests(unittest.TestCase):
         check = dedent("""
             import sys
             path = sys.path.copy()
-            from src import config, translator, main
-            assert main.AuthError is translator.AuthError
-            assert main.ENGINE_NAMES is translator.ENGINE_NAMES
-            assert main.ConfigManager is config.ConfigManager
+            from src import storage, translator, main
+            assert main.TranslationRequest is translator.TranslationRequest
+            assert main.ConfigManager is storage.ConfigManager
             assert sys.path == path
         """)
         result = subprocess.run(

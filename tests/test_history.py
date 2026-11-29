@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from unittest.mock import patch
 
-from src.config import HistoryManager
+from src.storage import HistoryManager
 
 
 def add_peer_entries(path, ready):

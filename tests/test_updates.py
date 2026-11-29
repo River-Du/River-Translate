@@ -26,12 +26,6 @@ class UpdateTests(unittest.TestCase):
 
 
 class UpdateFeedbackTests(TranslatorAppTestCase):
-    def setUp(self):
-        super().setUp()
-        worker = patch("src.views.Thread")
-        self.workers = worker.start()
-        self.addCleanup(worker.stop)
-
     def open_help_footer(self):
         self.app._open_help()
         main = self.app.help_window.winfo_children()[0]
@@ -47,7 +41,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
              patch.object(self.app, "_on_close") as close:
             status, button = self.open_help_footer()
             button.invoke()
-            self.workers.call_args.kwargs["target"]()
+            self.run_job()
             self.app.root.update()
             self.assertEqual(button.cget("text"), "下载并重启")
             secondary = button.master.secondary
@@ -55,7 +49,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             browser.assert_called_once_with(RELEASES_URL + "/tag/v2.0")
             start.side_effect = OSError("offline")
             button.invoke()
-            self.workers.call_args.kwargs["target"]()
+            self.run_job()
             self.app.root.update()
             self.assertIn("更新失败", status.cget("text"))
             self.assertIs(start.call_args.args[0], select.return_value)
@@ -63,7 +57,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             self.assertEqual(button.cget("text"), "重新下载")
             start.side_effect = None
             button.invoke()
-            self.workers.call_args.kwargs["target"]()
+            self.run_job()
             secondary.invoke()  # 助手已经就绪，主线程尚未确认安装。
             self.app.root.update()
             self.assertIn("已取消", status.cget("text"))
@@ -71,7 +65,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             start.return_value.reset_mock()
             close.assert_not_called()
             button.invoke()
-            self.workers.call_args.kwargs["target"]()
+            self.run_job()
             self.app.root.update()
             start.return_value.assert_called_once_with(True)
             close.assert_called_once()
@@ -83,10 +77,10 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
              patch.object(self.app, "_on_close") as close:
             status, button = self.open_help_footer()
             button.invoke()
-            self.workers.call_args.kwargs["target"]()
+            self.run_job()
             self.app.root.update()
             button.invoke()
-            self.workers.call_args.kwargs["target"]()
+            self.run_job()
             self.app.help_window.destroy()
             self.app.root.update()
             start.return_value.assert_called_once_with(False)
@@ -100,7 +94,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             for expected in ("检查失败", "检查失败", "暂无更新", "v2.0"):
                 button.invoke()
                 self.assertTrue(button.instate(["disabled"]))
-                self.workers.call_args.kwargs["target"]()
+                self.run_job()
                 self.app.root.update()
                 self.assertIn(expected, status.cget("text"))
                 self.assertTrue(button.instate(["!disabled"]))
@@ -116,7 +110,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
              patch("src.updates.select_package") as select, patch("src.views.webbrowser.open") as browser:
             status, button = self.open_help_footer()
             button.invoke()
-            self.workers.call_args.kwargs["target"]()
+            self.run_job()
             self.app.root.update()
             select.assert_not_called()
             self.assertFalse(button.master.secondary.winfo_manager())

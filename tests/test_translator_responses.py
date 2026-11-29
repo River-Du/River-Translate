@@ -96,3 +96,22 @@ class TranslatorResponseTests(unittest.TestCase):
                     [None, {}, {"choices": []}, {"choices": [{"message": {"content": 42}}]},
                      {"choices": [{"message": {"content": " "}}]}],
                 )
+
+    def test_chat_endpoint_keeps_proxy_prefix_and_query(self):
+        base = "http://localhost:8000/proxy"
+        query = "?api-version=2026&language=zh"
+        for suffix in ("", "/", "/v1/", "/v1/chat/completions", "/v1/chat/completions/"):
+            url = base + suffix + query + "#ignored"
+            client = create_translator("ai1", {"engines": {"ai1": {"base_url": url, "model": "m"}}})
+            with self.subTest(suffix=suffix), patch.object(client, "_request") as send:
+                send.return_value = {"choices": [{"message": {"content": "译文"}}]}
+                client.translate("text", "auto", "zh")
+                self.assertEqual(send.call_args.args[0], base + "/v1/chat/completions" + query)
+
+    def test_invalid_chat_endpoint_is_reported_before_sending(self):
+        for url in ("localhost:8000", "file:///service", "https://", "https://[::1"):
+            client = create_translator("ai2", {"engines": {"ai2": {"base_url": url, "model": "m"}}})
+            with self.subTest(url=url), patch.object(client, "_request") as send:
+                with self.assertRaisesRegex(AuthError, "Base URL"):
+                    client.translate("text", "auto", "zh")
+                send.assert_not_called()

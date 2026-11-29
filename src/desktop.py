@@ -1,0 +1,81 @@
+# Copyright (c) 2026 RiverDu
+# SPDX-License-Identifier: MIT
+
+"""桌面系统集成：进程外观、配置目录和 Windows 剪贴板。"""
+
+import ctypes
+import os
+import subprocess
+import sys
+import tkinter as tk
+
+
+def configure_windows_process():
+    if sys.platform != "win32":
+        return
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("River.Translate.App")
+    except (AttributeError, OSError):
+        pass
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        pass
+
+
+def open_directory(path):
+    if sys.platform == "win32":
+        os.startfile(path)
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
+
+
+class ClipboardMonitor:
+    """按 Windows 剪贴板序号读取新文本，跳过程序自己的复制操作。"""
+
+    supported = sys.platform == "win32"
+
+    def __init__(self, root, on_text):
+        self.root = root
+        self.on_text = on_text
+        self._timer = None
+        self._interval = None
+        self._sequence = None
+
+    def configure(self, interval=None):
+        if self._timer is not None:
+            self.root.after_cancel(self._timer)
+            self._timer = None
+        self._interval = interval if self.supported else None
+        if self._interval:
+            self.mark_current()
+            self._timer = self.root.after(self._interval, self._poll)
+
+    def mark_current(self):
+        if self._interval:
+            self._sequence = self._current_sequence()
+
+    @staticmethod
+    def _current_sequence():
+        return ctypes.windll.user32.GetClipboardSequenceNumber() or None
+
+    def _read_text(self):
+        if ctypes.windll.user32.IsClipboardFormatAvailable(13):  # CF_UNICODETEXT
+            return self.root.clipboard_get()
+        return None
+
+    def _poll(self):
+        self._timer = self.root.after(self._interval, self._poll)
+        sequence = self._current_sequence()
+        if sequence is None or sequence == self._sequence:
+            return
+        if self._sequence is not None:
+            try:
+                text = self._read_text()
+            except tk.TclError:
+                return  # 文本暂被占用，下次轮询重试同一序号。
+        else:
+            text = None
+        self._sequence = sequence
+        if text is not None:
+            self.on_text(text)

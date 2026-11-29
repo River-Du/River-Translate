@@ -6,9 +6,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from src.config import DEFAULT_CONFIG, ENGINE_API_MODES, ConfigManager
-from src.translator import ENGINES, ENGINE_NAMES, create_translator, resolve_target_language
-from src.views import SettingsDialog
+from src.config import DEFAULT_CONFIG, ENGINE_API_MODES, engine_names
+from src.storage import ConfigManager
+from src.translator import ENGINES, create_translator, resolve_target_language
+from src.settings import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
 
 
@@ -31,7 +32,7 @@ class EngineDefinitionTests(unittest.TestCase):
     def test_settings_and_factories_cover_the_configured_engines(self):
         engines = DEFAULT_CONFIG["engines"]
         self.assertCountEqual(ENGINES, engines)
-        self.assertCountEqual(ENGINE_NAMES, engines)
+        self.assertEqual(tuple(engine_names(DEFAULT_CONFIG)), tuple(engines))
         self.assertEqual(SettingsDialog.TABS, ("general", *engines))
         self.assertCountEqual(SettingsDialog.TAB_LABELS, SettingsDialog.TABS)
         mode_engines = {code for code, fields in engines.items() if "current_api" in fields}
@@ -62,15 +63,14 @@ class EngineSelectionTests(TranslatorAppTestCase):
 
     def test_selected_engine_survives_renaming_and_history_restore(self):
         with ExitStack() as ui:
-            ui.enter_context(patch.dict(ENGINE_NAMES))
             ui.enter_context(patch.object(tk.Toplevel, "deiconify"))
             ui.enter_context(patch.object(tk.Toplevel, "grab_set"))
             combo = self.app.engine_combo
-            combo.current(tuple(ENGINE_NAMES).index("ai2"))
+            combo.current(tuple(DEFAULT_CONFIG["engines"]).index("ai2"))
             combo.event_generate("<<ComboboxSelected>>")
             self.assertEqual(self.app.config["current_engine"], "ai2")
             dialog = SettingsDialog(
-                self.app.root, self.app.config, self.app._save_config_fields,
+                self.app.root, self.app.config, self.app._network, self.app._save_config_fields,
                 self.app._on_settings_saved, "ai2",
             )
             name = dialog.entries[("ai2", "name")]
@@ -82,12 +82,12 @@ class EngineSelectionTests(TranslatorAppTestCase):
             self.wait_for(lambda: not dialog._saving)
             dialog._close()
             saved = ConfigManager(self.app.config_mgr.path).load()
-            self.assertEqual((saved["current_engine"], self.app.engine_var.get()), ("ai2", "校对引擎"))
+            self.assertEqual((saved["current_engine"], self.app.engine_combo.get()), ("ai2", "校对引擎"))
             self.assertEqual(saved["engines"]["google"]["current_api"], "cloud")
             self.assertEqual(saved["engines"]["deepl"]["current_api"], "pro")
 
-            combo.current(tuple(ENGINE_NAMES).index("google"))
+            combo.current(tuple(DEFAULT_CONFIG["engines"]).index("google"))
             combo.event_generate("<<ComboboxSelected>>")
             self.app._on_history_select({"engine": "ai2", "source_text": "saved"})
-            self.assertEqual(self.app.engine_var.get(), "校对引擎")
+            self.assertEqual(self.app.engine_combo.get(), "校对引擎")
             self.assertEqual(self.start_translation("updated").engine, "ai2")

@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from src.config import ConfigManager, parse_config_int
+from src.config import engine_names, parse_config_int
+from src.storage import ConfigManager
 
 
 def save_peer_model(path, ready):
@@ -47,6 +48,24 @@ class ConfigSaveTests(unittest.TestCase):
         self.assertTrue(self.first.save(old))
         saved = ConfigManager(self.path).load()
         self.assertEqual(saved["engines"]["ai2"]["model"], "new-model")
+
+    def test_provider_names_remain_unique_after_independent_edits(self):
+        local, peer = self.first.load(), self.second.load()
+        local["engines"]["ai1"]["name"] = "自定义AI2"
+        peer["engines"]["ai2"]["name"] = "自定义AI2 2"
+        self.assertTrue(self.second.save(peer))
+        self.assertTrue(self.first.save(local))
+        saved = engine_names(ConfigManager(self.path).load())
+        self.assertEqual(saved["ai1"], "自定义AI2")
+        self.assertEqual(saved["ai2"], "自定义AI2 2")
+
+        local, peer = self.first.load(), self.second.load()
+        local["engines"]["ai1"]["name"] = peer["engines"]["ai2"]["name"] = "校对"
+        self.assertTrue(self.first.save(local))
+        self.assertTrue(self.second.save(peer))
+        saved = engine_names(json.loads(self.path.read_text(encoding="utf-8")))
+        self.assertEqual(saved["ai1"], "校对")
+        self.assertEqual(saved["ai2"], "自定义AI2")
 
     def test_malformed_engine_fields_are_normalized_before_reaching_the_ui(self):
         defaults = self.first.load()

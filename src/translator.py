@@ -17,10 +17,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
 
 from src.config import (
-    AI_ENGINE_CODES,
-    DEFAULT_CONFIG,
     DEFAULT_REQUEST_TIMEOUT_SECONDS,
     LANGUAGES,
     coerce_config_int,
@@ -59,14 +58,6 @@ CJK_CODEPOINT_RANGES = (
     (0x2CEB0, 0x2EBEF),
     (0x30000, 0x3134F),
 )
-
-DEFAULT_ENGINE_NAMES = {
-    "google": "谷歌翻译",
-    "baidu": "百度翻译",
-    "deepl": "DeepL",
-    **{code: DEFAULT_CONFIG["engines"][code]["name"] for code in AI_ENGINE_CODES},
-}
-ENGINE_NAMES = dict(DEFAULT_ENGINE_NAMES)
 
 BAIDU_AUTH_ERROR_CODES = ("52003", "58000", "58002", "90107")
 BAIDU_NETWORK_ERROR_CODES = ("52001", "52002")
@@ -229,6 +220,7 @@ class BaseTranslator(ABC):
             msg = err.get("message") or err.get("error_msg")
         return str(msg).strip() if msg is not None else ""
 
+
 # ============================================================
 #  DeepL 翻译器（免费/付费接口各自独立 API Key）
 # ============================================================
@@ -344,7 +336,7 @@ class BaiduTranslator(BaseTranslator):
 class OpenAITranslator(BaseTranslator):
     def __init__(self, config):
         self.api_key = str(config.get("api_key") or "")
-        self.base_url = str(config.get("base_url") or "").strip().rstrip("/")
+        self.base_url = str(config.get("base_url") or "").strip()
         self.model = str(config.get("model") or "").strip()
         self.instructions = str(config.get("domain") or "").strip()
 
@@ -394,11 +386,16 @@ class OpenAITranslator(BaseTranslator):
         return content
 
     def _chat_completions_url(self):
-        if self.base_url.endswith("/chat/completions"):
-            return self.base_url
-        if self.base_url.endswith("/v1"):
-            return f"{self.base_url}/chat/completions"
-        return f"{self.base_url}/v1/chat/completions"
+        try:
+            url = urllib.parse.urlsplit(self.base_url)
+            if url.scheme not in ("http", "https") or not url.hostname:
+                raise ValueError
+        except ValueError:
+            raise AuthError("Base URL 需要填写完整的 http:// 或 https:// 地址") from None
+        path = url.path.rstrip("/")
+        if not path.endswith("/chat/completions"):
+            path += "/chat/completions" if path.endswith("/v1") else "/v1/chat/completions"
+        return url._replace(path=path, fragment="").geturl()
 
 
 # ============================================================
@@ -490,3 +487,23 @@ def create_translator(engine_name, config):
         "request_timeout_seconds", config.get("request_timeout_seconds")
     )
     return translator
+
+
+@dataclass(frozen=True)
+class TranslationRequest:
+    """一次翻译的原文、用户选择和已配置的客户端，与后续的界面修改独立。"""
+
+    text: str
+    engine: str
+    source_language: str
+    target_language: str
+    client: BaseTranslator = field(repr=False)
+
+    @classmethod
+    def from_config(cls, text, config):
+        engine = config["current_engine"]
+        return cls(text, engine, config["source_lang"], config["target_lang"], create_translator(engine, config))
+
+    def translate(self):
+        target = resolve_target_language(self.target_language, self.text)
+        return self.client.translate(self.text, self.source_language, target)
