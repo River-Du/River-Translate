@@ -92,14 +92,8 @@ if errorlevel 1 (
     if errorlevel 1 exit /b 1
 )
 
-"%VENV_PY%" -m PyInstaller --version >nul 2>nul
-if errorlevel 1 (
-    echo [INFO] Installing PyInstaller...
-    "%VENV_PY%" -m pip install -U pip pyinstaller
-    if errorlevel 1 exit /b 1
-) else (
-    echo [INFO] PyInstaller already installed in .venv.
-)
+rem PyInstaller 6 introduced the _internal layout used by directory builds.
+"%VENV_PY%" -m pip --disable-pip-version-check install "PyInstaller>=6" || exit /b 1
 
 echo [INFO] Cleaning temporary build files...
 if exist "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"

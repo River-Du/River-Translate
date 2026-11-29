@@ -13,6 +13,25 @@ from tests.app_case import TranslatorAppTestCase
 
 
 class TranslationQueueTests(TranslatorAppTestCase):
+    def test_requests_and_history_keep_source_indentation_and_line_breaks(self):
+        source = "    first line\n    second line\n"
+        request = self.start_translation(source)
+        self.assertEqual(request.text, source)
+        self.finish_translation(request, "译文")
+        self.wait_for(lambda: self.app._history_save is None)
+        record, = self.app.history_mgr.get_all()
+        self.assertEqual(record["source_text"], source)
+
+    def test_whitespace_counts_toward_limit_and_blank_input_does_not_submit(self):
+        self.app.config["engines"]["google"]["max_chars"] = 100
+        for text, message in ((" " * 5 + "x" * 96 + "\n", "102/100"), (" \t\n", "请输入")):
+            with self.subTest(message=message):
+                self.assertIsNone(self.start_translation(text))
+                self.app.root.update()
+                self.assertEqual(self.app.char_label.cget("text"), f"{len(text)}/100")
+                self.assertIn(message, self.app.output_text.get("1.0", "end-1c"))
+                self.workers.assert_not_called()
+
     def test_text_edits_trigger_auto_translate_but_cursor_keys_do_not(self):
         self.app.auto_translate_var.set(True)
         self.app.config["auto_translate_delay_ms"] = 0
@@ -73,7 +92,7 @@ class TranslationQueueTests(TranslatorAppTestCase):
 
     def test_editing_pending_text_does_not_submit_the_edit(self):
         request = self.start_with_pending_input()
-        self.app.input_text.insert(tk.END, " (unsent edit)")
+        self.app.input_text.insert(tk.END, "\n")
         self.app._on_input_change()
         self.finish_translation(request, "first result")
         self.app.root.update()

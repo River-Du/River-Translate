@@ -183,7 +183,7 @@ class HistoryDialog:
         self.tree.column("time", width=time_width, minwidth=time_width, anchor=tk.CENTER)
 
         sb = ttk.Scrollbar(lf, orient=tk.VERTICAL, command=self.tree.yview)
-        self.tree.configure(yscrollcommand=sb.set)
+        self.tree.configure(yscrollcommand=sb.set, xscrollcommand=self._fit_columns)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.pack(fill=tk.BOTH, expand=True)
 
@@ -192,6 +192,18 @@ class HistoryDialog:
         self.tree.bind("<Delete>", self._delete_selected)
         self.tree.bind("<<TreeviewSelect>>", self._refresh_buttons)
         self._refresh_buttons()
+
+    def _fit_columns(self, first, last):
+        visible = float(last) - float(first)
+        if visible >= 1:
+            return
+        # 旧版 Tk 拖动表头时可把时间列挤出视口。用可见比例换算实际宽度，兼容主题边框。
+        source, timestamp = self.tree.column("source"), self.tree.column("time")
+        available = round((source["width"] + timestamp["width"]) * visible)
+        if available >= source["minwidth"] + timestamp["minwidth"]:
+            source_width = min(source["width"], available - timestamp["minwidth"])
+            self.tree.column("source", width=source_width)
+            self.tree.column("time", width=available - source_width)
 
     def _loaded(self, future, error_message="无法读取 history.json"):
         if not self.dialog.winfo_exists():

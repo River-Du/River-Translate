@@ -185,9 +185,12 @@ def _launch_update(folder, install, cancelled):
         raise ValueError(UPDATE_BUSY) from None
     process = None
     try:
-        process = subprocess.Popen([str(powershell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                                    "-File", str(ready / UPDATE_HELPER.name), str(os.getpid())],
-                                   stdin=subprocess.PIPE, cwd=install, creationflags=subprocess.CREATE_NO_WINDOW)
+        # 取消更新后，退出中的助手也应释放安装目录。
+        process = subprocess.Popen(
+            [str(powershell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+             "-File", str(ready / UPDATE_HELPER.name), str(os.getpid())],
+            stdin=subprocess.PIPE, cwd=powershell.parent, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
         deadline = time.monotonic() + 30
         while process.poll() is None and time.monotonic() < deadline:
             _check_cancelled(cancelled)

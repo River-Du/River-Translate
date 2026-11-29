@@ -11,13 +11,15 @@ from tests.app_case import TranslatorAppTestCase
 
 class UpdateTests(unittest.TestCase):
     def test_compares_release_numbers_and_accepts_older_tag_format(self):
-        for tag, newer in (("v1.4", False), ("v1.5", False), ("V1.5.0", False),
-                           ("v1.5.1", True), ("v1.10", True)):
-            with self.subTest(tag=tag):
+        for current, tag, newer in (
+            ("V1.5.1", "v1.6", True), ("V1.6", "v1.5.1", False), ("V1.6", "v1.6", False),
+            ("V1.6", "v1.6.0", False), ("V1.6", "v1.6.1", True), ("V1.6", "v1.10", True),
+        ):
+            with self.subTest(current=current, tag=tag):
                 release = {"tag_name": tag, "assets": []}
                 response = io.BytesIO(json.dumps(release).encode())
                 with patch("src.updates.urlopen", return_value=response):
-                    self.assertEqual(latest_update("V1.5.0"), release if newer else None)
+                    self.assertEqual(latest_update(current), release if newer else None)
 
     def test_invalid_release_cannot_be_reported_as_up_to_date(self):
         for body in (b"[]", b"{}", b"bad json", b'{"tag_name":"vNext"}',

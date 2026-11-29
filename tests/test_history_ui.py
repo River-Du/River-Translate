@@ -74,6 +74,8 @@ class HistoryWindowTests(TranslatorAppTestCase):
         for pos, limited in ((-100, "source"), (tree.winfo_width() + 100, "time")):
             tree.event_generate("<ButtonPress-1>", x=tree.bbox(item, "time")[0], y=y)
             tree.event_generate("<B1-Motion>", x=pos, y=y)
+            self.app.root.update()
+            self.assertEqual(tree.xview(), (0.0, 1.0))
             tree.event_generate("<ButtonRelease-1>", x=pos, y=y)
             self.app.root.update()
             self.assertEqual(tree.column(limited, "width"), tree.column(limited, "minwidth"))

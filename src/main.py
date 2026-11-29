@@ -29,7 +29,7 @@ from src.views import HistoryDialog, open_help
 from src.widgets import FONT_BOLD, FONT_BTN, WINDOW_WIDTH, ChoiceBox, TextPanes, apply_window_icon, setup_style
 
 APP_DISPLAY_NAME = "River Translate"
-APP_VERSION = "V1.5.1"
+APP_VERSION = "V1.6"
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 HELP_TEXT = (
     f"{APP_DISPLAY_NAME}  {APP_VERSION}\n\n"
@@ -258,14 +258,13 @@ class TranslatorApp:
         self.input_text.edit_modified(False)
         text = self.input_text.get("1.0", "end-1c")
         self._update_char_count(text)
-        normalized_text = text.strip()
-        if self._pending_text != normalized_text:
+        if self._pending_text != text:
             self._pending_text = None
 
         self._cancel_auto_translate()
-        if not normalized_text:
+        if not text.strip():
             return
-        if self._active_request is not None and normalized_text == self._active_request.text:
+        if self._active_request is not None and text == self._active_request.text:
             return
         if auto_translate and self.auto_translate_var.get() and self._settings_window is None:
             self._auto_translate_job = self.root.after(
@@ -370,13 +369,13 @@ class TranslatorApp:
 
     def _do_translate(self):
         self._cancel_auto_translate()
-        text = self.input_text.get("1.0", "end-1c").strip()
+        text = self.input_text.get("1.0", "end-1c")
         if self._active_request is not None:
-            self._pending_text = text if text and text != self._active_request.text else None
+            self._pending_text = text if text.strip() and text != self._active_request.text else None
             return
         self._pending_text = None
 
-        if not text:
+        if not text.strip():
             self._set_output_message("请输入要翻译的文本", error=True)
             return
 
@@ -393,7 +392,7 @@ class TranslatorApp:
     def _on_translated(self, request, future):
         if request is not self._active_request:
             return
-        if request.text != self.input_text.get("1.0", "end-1c").strip():
+        if request.text != self.input_text.get("1.0", "end-1c"):
             self._set_output_message("输入内容已更改，已忽略本次翻译结果")
         else:
             try:
@@ -435,7 +434,7 @@ class TranslatorApp:
     def _run_pending_translation(self, text):
         if self._active_request is None and text == self._pending_text:
             self._pending_text = None
-            if text == self.input_text.get("1.0", "end-1c").strip():
+            if text == self.input_text.get("1.0", "end-1c"):
                 self._do_translate()
 
     def _set_active_request(self, request):
