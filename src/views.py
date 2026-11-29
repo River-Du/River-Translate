@@ -141,13 +141,15 @@ class HistoryDialog:
         self.dialog = create_dialog(parent, "翻译历史", topmost)
         self._build_ui()
         self.dialog.update_idletasks()
-        required = self.dialog.winfo_reqwidth()
-        self.dialog.minsize(max(400, required), 280)
-        # 先给滚动条、时间列和按钮留足空间，再把初始窗口的余量分给原文。
-        extra = max(0, WINDOW_WIDTH - required)
-        self.tree.column("source", width=self.tree.column("source", "minwidth") + extra)
+        self._update_minimum_size()
         show_dialog(self.dialog, parent, WINDOW_WIDTH, 440, modal=True)
         self._tasks.submit(self.history_mgr.get_all, raise_on_error=True, on_done=self._loaded)
+
+    def _update_minimum_size(self):
+        source = self.tree.column("source")
+        shrinkable = source["width"] - source["minwidth"]
+        width = self.dialog.winfo_width() - shrinkable
+        self.dialog.minsize(max(400, self.dialog.winfo_reqwidth(), width), 280)
 
     def _build_ui(self):
         main = ttk.Frame(self.dialog, padding=10)
@@ -181,7 +183,7 @@ class HistoryDialog:
         self.tree.heading("time", text="时间")
         time_width = table_font.measure("00-00 00:00") + 16
         self.tree.column("source", width=80, minwidth=80)
-        self.tree.column("time", width=time_width, minwidth=time_width, anchor=tk.CENTER)
+        self.tree.column("time", width=time_width, minwidth=time_width, stretch=False, anchor=tk.CENTER)
 
         sb = ttk.Scrollbar(lf, orient=tk.VERTICAL, command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
@@ -222,6 +224,7 @@ class HistoryDialog:
         if event.type == tk.EventType.Motion:
             return "break"
         self._divider_offset = None  # 松开后由 Tk 恢复指针。
+        self._update_minimum_size()
 
     def _loaded(self, future, error_message="无法读取 history.json"):
         if not self.dialog.winfo_exists():

@@ -95,19 +95,47 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.assertTrue(dialog.dialog.winfo_exists())
         self.assertEqual(self.app.input_text.get("1.0", "end-1c"), "")
 
-    def test_resizing_history_window_keeps_columns_and_scrollbar_visible(self):
+    def test_resizing_history_window_keeps_the_time_column_anchored_to_the_right(self):
         self.app.root.attributes("-alpha", 0)
         self.app.root.deiconify()
+        self.assertTrue(self.app.history_mgr.add({"source_text": "saved"}))
         dialog = self.open_history()
-        dialog.dialog.attributes("-alpha", 0)
-        dialog.dialog.deiconify()
+        window = dialog.dialog
+        window.attributes("-alpha", 0)
+        window.deiconify()
+        self.wait_for(lambda: not dialog._busy)
         tree = dialog.tree
+        item, = tree.get_children()
         scrollbar, = [w for w in tree.master.winfo_children() if w != tree]
-        for width in (600, 400, 850, 400):
-            dialog.dialog.geometry(f"{width}x320")
+        initial = window.winfo_width()
+        smallest = window.minsize()[0]
+        source_min = tree.column("source", "minwidth")
+        source_width = tree.column("source", "width")
+
+        def check_resize(requested, expected):
+            x, _, time_width, _ = tree.bbox(item, "time")
+            right_gap = window.winfo_width() - x
+            window.geometry(f"{requested}x320")
             self.app.root.update()
+            x, _, width, _ = tree.bbox(item, "time")
+            self.assertEqual(window.winfo_width(), expected)
+            self.assertEqual((width, expected - x), (time_width, right_gap))
             self.assertTrue(scrollbar.winfo_ismapped())
             self.assertEqual(tree.xview(), (0.0, 1.0))
+
+        # 默认列宽、手动拖到原文最窄，以及把时间列调回原宽。
+        for target, lower_bound in ((source_width, smallest), (source_min, initial), (source_width, smallest)):
+            delta = target - tree.column("source", "width")
+            if delta:
+                x, row_y, _, _ = tree.bbox(item, "time")
+                tree.event_generate("<ButtonPress-1>", x=x, y=row_y // 2)
+                tree.event_generate("<B1-Motion>", x=x + delta, y=row_y // 2)
+                tree.event_generate("<ButtonRelease-1>", x=x + delta, y=row_y // 2)
+                self.app.root.update()
+                self.assertEqual(tree.column("source", "width"), target)
+            check_resize(initial + 180, initial + 180)
+            check_resize(smallest, lower_bound)
+            check_resize(initial, initial)
 
     def test_locked_history_keeps_ui_responsive_and_operations_in_order(self):
         store = self.app.history_mgr
