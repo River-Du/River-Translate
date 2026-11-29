@@ -95,6 +95,13 @@ def wrapping_label(parent, **options):
     return label
 
 
+def replace_text(widget, text, tags=()):
+    """装入整段文本，让光标和视图一起回到开头。"""
+    widget.replace("1.0", "end-1c", text, tags)
+    widget.mark_set(tk.INSERT, "1.0")
+    widget.yview_moveto(0)
+
+
 class ChoiceBox(ttk.Combobox):
     """向用户显示名称，向调用方提供稳定的配置键。"""
 

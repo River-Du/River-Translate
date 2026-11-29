@@ -74,6 +74,20 @@ class OutputActionTests(TranslatorAppTestCase):
         self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "")
         self.assertTrue(self.app.copy_btn.instate(["disabled"]))
 
+    def test_restoring_a_long_history_entry_shows_both_texts_from_the_start(self):
+        app = self.app
+        app.root.attributes("-alpha", 0)
+        app.root.deiconify()
+        texts = (app.input_text, app.output_text)
+        for word in ("old", "new"):
+            app._on_history_select({"source_text": (word + " source\n") * 200,
+                                    "target_text": (word + " result\n") * 200})
+            app.root.update()
+            for text in texts:
+                self.assertEqual(text.yview()[0], 0)
+                text.yview_moveto(0.7)
+                self.assertGreater(text.yview()[0], 0)
+
     def test_history_write_failure_leaves_result_available(self):
         self.app.root.update_idletasks()
         toolbar = self.app.copy_btn.master

@@ -153,6 +153,7 @@ class BaseTranslator(ABC):
         try:
             if isinstance(data, dict):
                 data = json.dumps(data, ensure_ascii=False).encode("utf-8")
+                headers = {"Content-Type": "application/json", **(headers or {})}
             request = urllib.request.Request(url, data=data)
             for name, value in (headers or {}).items():
                 if name.lower() in ("authorization", "x-goog-api-key"):
@@ -246,12 +247,7 @@ class DeepLTranslator(BaseTranslator):
         if src:
             params["source_lang"] = src
 
-        headers = {
-            "Authorization": f"DeepL-Auth-Key {self.api_key}",
-            "Content-Type": "application/json",
-        }
-
-        result = self._request(url, params, headers)
+        result = self._request(url, params, {"Authorization": f"DeepL-Auth-Key {self.api_key}"})
         if not isinstance(result, dict):
             raise ParseError("DeepL API 响应格式异常")
         translations = result.get("translations", [])
@@ -369,10 +365,7 @@ class OpenAITranslator(BaseTranslator):
             "temperature": 0.3,
         }
 
-        headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
-
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else None
         result = self._request(url, body, headers)
 
         try:
@@ -449,12 +442,7 @@ class GoogleTranslator(BaseTranslator):
         if src != "auto":
             body["source"] = src
 
-        headers = {
-            "Content-Type": "application/json",
-            "X-Goog-Api-Key": self.api_key,
-        }
-
-        result = self._request(url, body, headers)
+        result = self._request(url, body, {"X-Goog-Api-Key": self.api_key})
 
         try:
             translations = result["data"]["translations"]

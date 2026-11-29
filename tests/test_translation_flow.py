@@ -90,6 +90,63 @@ class TranslationQueueTests(TranslatorAppTestCase):
         texts = [call.args[0].__self__.text for call in self.workers.call_args_list]
         self.assertEqual(texts, ["first", "third"])
 
+    def test_auto_toggle_keeps_a_queued_clipboard_or_manual_request(self):
+        for trigger in ("clipboard", "manual"):
+            with self.subTest(trigger=trigger):
+                app = self.app
+                request = self.start_translation("first")
+                if trigger == "clipboard":
+                    app._translate_clipboard_text("second")
+                else:
+                    app.input_text.replace("1.0", "end-1c", "second")
+                    app._do_translate()
+                app.config["auto_translate_delay_ms"] = 0
+                app.auto_translate_var.set(True)
+                app._on_auto_translate_toggle()
+                app.root.update()
+                app.auto_translate_var.set(False)
+                app._on_auto_translate_toggle()
+                self.finish_translation(request, "old")
+                app.root.update()
+                self.assertIsNotNone(app._active_request)
+                self.assertEqual(app._active_request.text, "second")
+                app._terminate_translation()
+
+    def test_disabling_auto_translation_cancels_a_queued_automatic_request(self):
+        app = self.app
+        request = self.start_translation("first")
+        app.config["auto_translate_delay_ms"] = 0
+        app.auto_translate_var.set(True)
+        app.input_text.insert(tk.END, " edit")
+        app.root.update()
+        app.auto_translate_var.set(False)
+        app._on_auto_translate_toggle()
+        self.finish_translation(request, "old")
+        app.root.update()
+        self.assertIsNone(app._active_request)
+        self.assertEqual(self.workers.call_count, 1)
+
+    def test_modified_enter_replaces_selection_and_undo_restores_it(self):
+        app = self.app
+        app.root.attributes("-alpha", 0)
+        app.root.deiconify()
+        app.root.update()
+        text = app.input_text
+        text.focus_force()
+        for key in ("<Shift-Return>", "<Control-Return>"):
+            with self.subTest(key=key):
+                text.replace("1.0", "end-1c", "abcdef")
+                text.edit_reset()
+                text.mark_set(tk.INSERT, "1.4")
+                text.tag_add(tk.SEL, "1.1", "1.4")
+                text.event_generate(key)
+                self.assertEqual(text.get("1.0", "end-1c"), "a\nef")
+                text.edit_undo()
+                self.assertEqual(text.get("1.0", "end-1c"), "abcdef")
+        self.workers.assert_not_called()
+        text.event_generate("<Return>")
+        self.assertEqual(app._active_request.text, "abcdef")
+
     def test_editing_pending_text_does_not_submit_the_edit(self):
         request = self.start_with_pending_input()
         self.app.input_text.insert(tk.END, "\n")

@@ -7,7 +7,6 @@
 写盘成功后通知主窗口应用该快照，保存期间继续编辑的内容留在表单中。
 """
 
-import copy
 import tkinter as tk
 from functools import partial
 from tkinter import ttk
@@ -15,11 +14,8 @@ from tkinter import ttk
 from src.config import (
     AI_ENGINE_CODES,
     BUILTIN_ENGINE_NAMES,
-    CONFIG_INT_FIELDS,
     DEFAULT_CONFIG,
-    ENGINE_API_MODES,
     USER_DATA_DIR,
-    coerce_engine_api_mode,
     parse_config_int,
 )
 from src.desktop import open_directory
@@ -45,7 +41,6 @@ class SettingsDialog:
     }
 
     def __init__(self, parent, config, tasks, save_fields, callback, initial_tab=None, topmost=False):
-        self.config = {key: copy.deepcopy(config[key]) for key in (*CONFIG_INT_FIELDS, "engines")}
         self._tasks = tasks
         self._save_fields = save_fields
         self.callback = callback
@@ -64,7 +59,7 @@ class SettingsDialog:
             value=initial_tab if initial_tab in self.TABS else config["current_engine"],
         )
 
-        self._build_ui()
+        self._build_ui(config)
         show_dialog(self.dialog, parent, WINDOW_WIDTH, 500, modal=True)
 
     def _close(self):
@@ -74,7 +69,7 @@ class SettingsDialog:
 
     # ---------- UI ----------
 
-    def _build_ui(self):
+    def _build_ui(self, config):
         main = ttk.Frame(self.dialog, padding=12)
         main.pack(fill=tk.BOTH, expand=True)
 
@@ -111,33 +106,30 @@ class SettingsDialog:
         self.content_area = ttk.Frame(main)
         self.content_area.pack(fill=tk.BOTH, expand=True)
 
-        self.tab_frames = {code: self._make_tab_frame(code) for code in self.TABS}
+        self.tab_frames = {code: self._make_tab_frame(code, config) for code in self.TABS}
         on_edit = self.dialog.register(self._on_field_edit)
         for entry in (*self.entries.values(), *self.max_entries.values(), *self.general_entries.values()):
             entry.configure(validate="key", validatecommand=on_edit)
-        for code, mode in self.api_types.items():
-            mode.trace_add("write", lambda *_, code=code: self._on_api_mode_change(code))
         self._switch_tab()
 
-    def _make_tab_frame(self, code):
+    def _make_tab_frame(self, code, config):
         f = ttk.Frame(self.content_area)
 
         if code == "general":
-            self._make_general_tab(f)
+            self._make_general_tab(f, config)
             return f
 
-        cfg = self.config["engines"][code]
-        if code in ENGINE_API_MODES:
-            mode = coerce_engine_api_mode(code, cfg.get("current_api"))
-            self.api_types[code] = tk.StringVar(self.dialog, value=mode)
+        cfg = config["engines"][code]
+        if "current_api" in cfg:
+            self.api_types[code] = tk.StringVar(self.dialog, value=cfg["current_api"])
 
         if code == "deepl":
-            self._make_radio(f, "Free API (api-free.deepl.com)", self.api_types[code], "free")
+            self._make_radio(f, "Free API (api-free.deepl.com)", code, "free")
             self.entries[(code, "api_key_free")] = self._make_stacked_entry(
                 f, "Free API Key:", cfg["api_key_free"], show="*"
             )
             ttk.Separator(f, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=6)
-            self._make_radio(f, "Pro API (api.deepl.com)", self.api_types[code], "pro")
+            self._make_radio(f, "Pro API (api.deepl.com)", code, "pro")
             self.entries[(code, "api_key_pro")] = self._make_stacked_entry(
                 f, "Pro API Key:", cfg["api_key_pro"], show="*"
             )
@@ -151,9 +143,9 @@ class SettingsDialog:
             )
 
         elif code == "google":
-            self._make_radio(f, "免费接口", self.api_types[code], "free")
+            self._make_radio(f, "免费接口", code, "free")
             ttk.Separator(f, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=6)
-            self._make_radio(f, "Cloud Translation API", self.api_types[code], "cloud")
+            self._make_radio(f, "Cloud Translation API", code, "cloud")
             self.entries[(code, "api_key")] = self._make_stacked_entry(
                 f, "API Key:", cfg["api_key"], show="*"
             )
@@ -166,12 +158,12 @@ class SettingsDialog:
 
         return f
 
-    def _make_general_tab(self, parent):
+    def _make_general_tab(self, parent, config):
         parent.columnconfigure(1, weight=1)
         for row, (field, (label, unit)) in enumerate(self.GENERAL_FIELDS.items()):
             ttk.Label(parent, text=f"{label}:").grid(row=row, column=0, sticky=tk.W)
             entry = ttk.Entry(parent, font=FONT)
-            entry.insert(0, str(self.config[field]))
+            entry.insert(0, str(config[field]))
             entry.grid(row=row, column=1, sticky=tk.EW, padx=6, pady=2)
             ttk.Label(parent, text=unit).grid(row=row, column=2, sticky=tk.W)
             self.general_entries[field] = entry
@@ -185,8 +177,9 @@ class SettingsDialog:
         ttk.Separator(parent, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=6)
         self.entries[(code, "domain")] = self._make_row(parent, "翻译要求:", cfg["domain"])
 
-    def _make_radio(self, parent, text, variable, value):
-        ttk.Radiobutton(parent, text=text, variable=variable, value=value).pack(anchor=tk.W, pady=(4, 2))
+    def _make_radio(self, parent, text, code, value):
+        ttk.Radiobutton(parent, text=text, variable=self.api_types[code], value=value,
+                        command=lambda: self._on_api_mode_change(code)).pack(anchor=tk.W, pady=(4, 2))
 
     def _make_stacked_entry(self, parent, label, default="", show=None):
         ttk.Label(parent, text=label).pack(anchor=tk.W)
@@ -230,34 +223,40 @@ class SettingsDialog:
             self.settings_status.configure(text=f"无法打开配置目录: {error}", foreground="red")
 
     def _collect_values(self):
-        """校验所有页签，保留尚未显示的配置。"""
+        """从所有页签读取一次保存所需的完整快照。"""
+        fields = {}
         for field, (label, _) in self.GENERAL_FIELDS.items():
             value = self._read_config_int(self.general_entries[field], field, label)
             if value is None:
-                return False
-            self.config[field] = value
-        return all(self._collect_engine_values(code) for code in self.config["engines"])
+                return
+            fields[field] = value
+        engines = {}
+        for code in DEFAULT_CONFIG["engines"]:
+            values = self._collect_engine_values(code)
+            if values is None:
+                return
+            engines[code] = values
+        if self._validate_engine_names(engines):
+            return {**fields, "engines": engines}
 
     def _collect_engine_values(self, code):
-        fields = self.config["engines"][code]
-        defaults = DEFAULT_CONFIG["engines"][code]
-        for field in fields:
-            entry = self.entries.get((code, field))
-            if entry is not None:
-                fields[field] = entry.get().strip() or defaults[field]
-
-        if code in self.api_types:
-            fields["current_api"] = coerce_engine_api_mode(code, self.api_types[code].get())
-
         max_chars = self._read_config_int(self.max_entries[code], "max_chars", "最大字数", code)
         if max_chars is None:
-            return False
-        fields["max_chars"] = max_chars
-
-        return True
+            return
+        fields = {"max_chars": max_chars}
+        for field, default in DEFAULT_CONFIG["engines"][code].items():
+            entry = self.entries.get((code, field))
+            if entry is not None:
+                fields[field] = entry.get().strip() or default
+        if code in self.api_types:
+            fields["current_api"] = self.api_types[code].get()
+        return fields
 
     def _save(self):
-        if self._saving or not self._collect_values() or not self._validate_engine_names():
+        if self._saving:
+            return
+        fields = self._collect_values()
+        if fields is None:
             return
         self._saving = True
         self._edited_during_save = False
@@ -265,7 +264,6 @@ class SettingsDialog:
         self.test_btn.state(["disabled"])
         self.save_btn.state(["disabled"])
         self.settings_status.configure(text="正在保存配置…", foreground="gray")
-        fields = copy.deepcopy(self.config)
         self._save_fields(fields, on_done=partial(self._on_saved, fields))
 
     def _on_saved(self, fields, future):
@@ -290,10 +288,10 @@ class SettingsDialog:
                     entry.insert(0, saved)
             self.settings_status.configure(text="保存成功", foreground="green")
 
-    def _validate_engine_names(self):
+    def _validate_engine_names(self, engines):
         used = set(BUILTIN_ENGINE_NAMES.values())
         for code in AI_ENGINE_CODES:
-            name = self.config["engines"][code]["name"]
+            name = engines[code]["name"]
             if name in used:
                 entry = self.entries[(code, "name")]
                 self._show_input_error(entry, f"其他引擎已使用此 Provider: {name}", code)
@@ -305,7 +303,7 @@ class SettingsDialog:
         try:
             return parse_config_int(field, entry.get())
         except ValueError as error:
-            return self._show_input_error(entry, f"{label}请输入{error}", tab)
+            self._show_input_error(entry, f"{label}请输入{error}", tab)
 
     def _show_input_error(self, entry, message, tab):
         self._on_field_edit()
@@ -315,7 +313,6 @@ class SettingsDialog:
         self.settings_status.configure(text=message, foreground="red")
         entry.focus_set()
         entry.selection_range(0, tk.END)
-        return None
 
     # ---------- 测试连接 ----------
 
@@ -346,10 +343,11 @@ class SettingsDialog:
         )
         if timeout is None:
             return
-        self.config["request_timeout_seconds"] = timeout
-        if not self._collect_engine_values(code):
+        fields = self._collect_engine_values(code)
+        if fields is None:
             return
-        self._tested_client = client = create_translator(code, self.config)
+        config = {"request_timeout_seconds": timeout, "engines": {code: fields}}
+        self._tested_client = client = create_translator(code, config)
         self.settings_status.configure(text="测试中...", foreground="gray")
         self.test_btn.configure(state=tk.DISABLED)
         self._tasks.submit(client.translate, "hello", "auto", "zh", on_done=partial(self._show_test_result, client))

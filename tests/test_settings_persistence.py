@@ -3,7 +3,9 @@
 覆盖跨页保存、写盘期间继续编辑、失败重试，以及打开设置时取消自动翻译等待和暂停剪贴板监听。
 """
 
+import gc
 import tkinter as tk
+import weakref
 from threading import Event
 from unittest.mock import patch
 
@@ -23,6 +25,14 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         entry.delete(0, tk.END)
         entry.insert(0, str(timeout))
         return dialog
+
+    def test_closed_dialog_can_be_collected_while_the_main_window_is_open(self):
+        dialog = self.open_settings()
+        closed = weakref.ref(dialog)
+        dialog._close()
+        del dialog
+        gc.collect()
+        self.assertIsNone(closed())
 
     @patch("src.translator.OpenAITranslator.translate", return_value="你好")
     def test_editing_model_clears_completed_connection_test(self, translate):
@@ -62,9 +72,11 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         dialog = self.open_settings(tab="google")
         dialog.test_btn.invoke()
         old_worker = self.workers.call_args
-        dialog.api_types["google"].set("free")
+        free, cloud = [w for w in dialog.tab_frames["google"].winfo_children()
+                       if w.winfo_class() == "TRadiobutton"]
+        free.invoke()
         self.assertTrue(dialog.test_btn.instate(["disabled"]))
-        dialog.api_types["google"].set("cloud")
+        cloud.invoke()
         self.assertTrue(dialog.test_btn.instate(["!disabled"]))
         dialog.test_btn.invoke()
         new_worker = self.workers.call_args
@@ -79,6 +91,19 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.run_job(new_worker)
         self.app.root.update()
         self.assertEqual(dialog.settings_status.cget("text"), "连接成功: 新结果")
+
+    def test_connection_uses_active_tab_but_save_validates_other_tabs(self):
+        dialog = self.open_settings(timeout=45, tab="google")
+        limit = dialog.max_entries["ai2"]
+        limit.delete(0, tk.END)
+        limit.insert(0, "0")
+        dialog.test_btn.invoke()
+        client = self.workers.call_args.args[0].__self__
+        self.assertEqual(client.timeout, 45)
+        dialog.save_btn.invoke()
+        self.assertEqual(dialog.active_tab.get(), "ai2")
+        self.assertIn("最大字数", dialog.settings_status.cget("text"))
+        self.assertEqual(self.app.config["request_timeout_seconds"], 30)
 
     def test_saved_auto_translate_delay_is_used_on_next_input(self):
         self.app._on_history_select({"source_text": "hello", "target_text": "你好"})
@@ -217,7 +242,7 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         dialog = self.open_settings(tab="ai1")
         model = dialog.entries[("ai1", "model")]
         model.delete(0, tk.END)
-        self.assertTrue(dialog._collect_engine_values("ai1"))
+        self.assertEqual(dialog._collect_engine_values("ai1")["model"], DEFAULT_CONFIG["engines"]["ai1"]["model"])
         self.assertEqual(model.get(), "")
         dialog._save()
         self.wait_for(lambda: not dialog._saving)

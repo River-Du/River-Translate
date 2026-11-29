@@ -42,6 +42,7 @@ class TranslatorResponseTests(unittest.TestCase):
             create_translator("google", config).translate("hello", "auto", "zh")
         request = send.call_args.args[0]
         self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("Content-type"), "application/json")
         self.assertEqual(json.loads(request.data)["q"], "hello")
         self.assertEqual(request.get_header("X-goog-api-key"), "test")
         self.assertNotIn("X-goog-api-key", request.headers)

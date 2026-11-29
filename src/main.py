@@ -7,9 +7,9 @@ TranslatorApp 将按钮、输入停顿和新复制的文本接入同一翻译流
 请求完成后由主窗口核对原文，决定是否显示译文、复制结果和写入历史。
 """
 
-import copy
 import sys
 import tkinter as tk
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -26,7 +26,9 @@ from src.tasks import WindowTasks
 from src.translator import AuthError, TranslationRequest
 from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
-from src.widgets import FONT_BOLD, FONT_BTN, WINDOW_WIDTH, ChoiceBox, TextPanes, apply_window_icon, setup_style
+from src.widgets import (
+    FONT_BOLD, FONT_BTN, WINDOW_WIDTH, ChoiceBox, TextPanes, apply_window_icon, replace_text, setup_style,
+)
 
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.6"
@@ -48,13 +50,19 @@ HELP_TEXT = (
     "「自动翻译」在停止输入后翻译，打开设置可取消本次等待。等待时间可在「设置 → 通用」调整。\n"
     "「译后复制」在翻译成功后将译文放入剪贴板。点击图钉可切换窗口置顶，浅蓝底色表示已置顶。\n\n"
     "【历史与配置】\n"
-    "双击记录可恢复原文、译文、语言和引擎。选中一条后点击「删除」或按 Delete 可删除该条记录。\n"
+    "双击记录或选中后按 Enter 可恢复原文、译文、语言和引擎。点「删除」或按 Delete 可删除选中记录。\n"
     "将历史记录上限设为 0 可暂停记录并保留已有历史。\n"
     "「设置 → 配置文件」打开 user_data 目录，其中可能包含 API Key 和翻译文本。\n\n"
     "【更新】\n"
     "点击下方「检查更新」查看结果。Windows x64 目录版可下载并重启，其他版本可打开发布页手动升级。\n\n"
     "项目地址  https://github.com/River-Du/River-Translate"
 )
+
+
+@dataclass(frozen=True)
+class _PendingTranslation:
+    text: str
+    automatic: bool
 
 
 class TranslatorApp:
@@ -76,7 +84,8 @@ class TranslatorApp:
         self._history_save = None
         self._clipboard = ClipboardMonitor(self.root, self._translate_clipboard_text)
 
-        self._config_tasks.submit(self.config_mgr.save, copy.deepcopy(self.config))
+        # 用刚加载的快照在后台补齐配置文件。
+        self._save_config_fields({})
 
         # 运行时状态
         self._closed = False
@@ -84,7 +93,7 @@ class TranslatorApp:
         self._auto_translate_job = None
         self._settings_window = None
         self.help_window = None
-        self._pending_text = None
+        self._pending = None
         self._result_text = None
 
         # 建 UI
@@ -189,8 +198,6 @@ class TranslatorApp:
         # ---- 输入框 ----
         self.input_text = self.editor.input_text
         self.input_text.bind("<<Modified>>", self._on_text_modified)
-        self.input_text.bind("<Shift-Return>", self._on_input_newline)
-        self.input_text.bind("<Control-Return>", self._on_input_newline)
         self.input_text.bind("<Return>", self._on_input_enter)
 
         # ---- 输出区域头（标签 + 操作按钮） ----
@@ -224,11 +231,9 @@ class TranslatorApp:
         return "break"
 
     def _on_input_enter(self, event):
+        if event.state & (0x0001 | 0x0004):  # Shift 或 Ctrl 时交给 Text 原生换行和撤销。
+            return
         self._do_translate()
-        return "break"
-
-    def _on_input_newline(self, event=None):
-        self.input_text.insert(tk.INSERT, "\n")
         return "break"
 
     def _on_close(self):
@@ -258,10 +263,10 @@ class TranslatorApp:
         self.input_text.edit_modified(False)
         text = self.input_text.get("1.0", "end-1c")
         self._update_char_count(text)
-        if self._pending_text != text:
-            self._pending_text = None
-
         self._cancel_auto_translate()
+        if self._pending is not None and self._pending.text == text:
+            return
+        self._pending = None
         if not text.strip():
             return
         if self._active_request is not None and text == self._active_request.text:
@@ -273,7 +278,7 @@ class TranslatorApp:
 
     def _run_auto_translate(self):
         self._auto_translate_job = None
-        self._do_translate()
+        self._do_translate(automatic=True)
 
     def _update_char_count(self, text=None):
         if text is None:
@@ -291,7 +296,7 @@ class TranslatorApp:
             self._auto_translate_job = None
 
     def _cancel_translation_state(self):
-        self._pending_text = None
+        self._pending = None
         if self._active_request is not None:
             self._set_active_request(None)
 
@@ -304,11 +309,12 @@ class TranslatorApp:
 
     def _on_auto_translate_toggle(self):
         self._save_config()
-        self._pending_text = None
         if self.auto_translate_var.get():
             self._on_input_change()
         else:
             self._cancel_auto_translate()
+            if self._pending is not None and self._pending.automatic:
+                self._pending = None
 
     def _on_clipboard_translate_toggle(self):
         self._save_config()
@@ -324,7 +330,7 @@ class TranslatorApp:
         if text == self.input_text.get("1.0", "end-1c"):
             return
 
-        self.input_text.replace("1.0", "end-1c", text)
+        replace_text(self.input_text, text)
         self._on_input_change(auto_translate=False)
         self._do_translate()
 
@@ -367,13 +373,14 @@ class TranslatorApp:
         else:
             self._do_translate()
 
-    def _do_translate(self):
+    def _do_translate(self, *, automatic=False):
         self._cancel_auto_translate()
         text = self.input_text.get("1.0", "end-1c")
+        self._pending = None
         if self._active_request is not None:
-            self._pending_text = text if text.strip() and text != self._active_request.text else None
+            if text.strip() and text != self._active_request.text:
+                self._pending = _PendingTranslation(text, automatic)
             return
-        self._pending_text = None
 
         if not text.strip():
             self._set_output_message("请输入要翻译的文本", error=True)
@@ -409,8 +416,8 @@ class TranslatorApp:
                     self._save_history(request, result)
 
         self._set_active_request(None)
-        if self._pending_text is not None:
-            self.root.after(0, self._run_pending_translation, self._pending_text)
+        if self._pending is not None:
+            self.root.after(0, self._run_pending_translation, self._pending)
 
     def _save_history(self, request, result):
         entry = {
@@ -431,10 +438,10 @@ class TranslatorApp:
             if not future.result():
                 self.editor.set_notice("历史未保存，请检查 history.json 和目录权限。")
 
-    def _run_pending_translation(self, text):
-        if self._active_request is None and text == self._pending_text:
-            self._pending_text = None
-            if text == self.input_text.get("1.0", "end-1c"):
+    def _run_pending_translation(self, pending):
+        if self._pending is pending:
+            self._pending = None
+            if pending.text == self.input_text.get("1.0", "end-1c"):
                 self._do_translate()
 
     def _set_active_request(self, request):
@@ -465,7 +472,7 @@ class TranslatorApp:
         self.editor.set_notice()
         self.copy_btn.configure(state=tk.NORMAL if self._result_text is not None else tk.DISABLED)
         self.output_text.configure(state=tk.NORMAL)
-        self.output_text.replace("1.0", "end-1c", text, (tag,) if tag else ())
+        replace_text(self.output_text, text, (tag,) if tag else ())
         self.output_text.configure(state=tk.DISABLED)
 
     # ========== 其他操作 ==========
@@ -479,7 +486,7 @@ class TranslatorApp:
         self.tgt_combo.select(src)
 
         if self._result_text is not None:
-            self.input_text.replace("1.0", "end-1c", self._result_text)
+            replace_text(self.input_text, self._result_text)
         self._set_result("")
         self._on_selection_change()
 
@@ -507,7 +514,7 @@ class TranslatorApp:
         if self._active_request is not None or self._settings_window is not None:
             return
         self._cancel_auto_translate()
-        self._pending_text = None
+        self._pending = None
         settings = SettingsDialog(
             self.root,
             self.config,
@@ -556,15 +563,11 @@ class TranslatorApp:
         )
 
     def _on_history_select(self, entry):
-        if entry is None:
-            return
-        self._cancel_auto_translate()
         self._cancel_translation_state()
         self.engine_combo.select(entry.get("engine"))
         self.src_combo.select(entry.get("source_lang"))
         self.tgt_combo.select(entry.get("target_lang"))
-        self.input_text.replace("1.0", "end-1c", entry.get("source_text", ""))
-
+        replace_text(self.input_text, entry.get("source_text", ""))
         self._set_result(entry.get("target_text", ""))
 
         self._save_config()

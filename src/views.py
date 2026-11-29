@@ -226,7 +226,7 @@ class HistoryDialog:
         self._divider_offset = None  # 松开后由 Tk 恢复指针。
         self._update_minimum_size()
 
-    def _loaded(self, future, error_message="无法读取 history.json"):
+    def _loaded(self, future, error_message="无法读取 history.json", select=None):
         if not self.dialog.winfo_exists():
             return
         self._busy = False
@@ -236,53 +236,59 @@ class HistoryDialog:
             self.status_label.configure(text=error_message, foreground="red")
             self._refresh_buttons()
             return
-        self._show_entries(entries)
+        self._show_entries(entries, select)
 
-    def _show_entries(self, entries):
+    def _show_entries(self, entries, select=None):
         self.history = entries
         self.tree.delete(*self.tree.get_children())
         for entry in entries:
             preview = self._preview(entry["source_text"])
             timestamp = self._format_time(entry["time"])
-            self.tree.insert("", "end", values=(preview, timestamp))
+            row = self.tree.insert("", "end", values=(preview, timestamp))
+            if entry == select:
+                self.tree.selection_set(row)
+                self.tree.focus(row)
+                self.tree.see(row)
+                select = None
         limit = self.history_mgr.max_items
         status = f"共 {len(entries)}/{limit} 条" if limit else f"共 {len(entries)} 条（已暂停记录）"
         self.status_label.configure(text=status, foreground="gray")
         self._refresh_buttons()
 
     def _preview(self, text, limit=120):
-        text = " ".join(str(text).split())
+        text = " ".join(text.split())
         if len(text) <= limit:
             return text
         return text[:limit - 3] + "..."
 
     def _format_time(self, value):
-        if not value:
-            return ""
         try:
             return datetime.fromisoformat(value).strftime("%m-%d %H:%M")
-        except (TypeError, ValueError):
-            return str(value)
+        except ValueError:
+            return value
 
-    def _selected_entry(self):
+    def _selected_row(self):
         selection = self.tree.selection()
         if not self._busy and selection:
-            return self.history[self.tree.index(selection[0])]
+            return selection[0]
 
     def _on_select(self, event=None):
-        entry = self._selected_entry()
-        if entry is not None:
-            self.callback(entry)
+        row = self._selected_row()
+        if row:
+            self.callback(self.history[self.tree.index(row)])
             self.dialog.destroy()
 
     def _delete_selected(self, event=None):
-        entry = self._selected_entry()
-        if entry is None:
+        row = self._selected_row()
+        if not row:
             return
+        entry = self.history[self.tree.index(row)]
+        adjacent = self.tree.next(row) or self.tree.prev(row)
+        select = self.history[self.tree.index(adjacent)] if adjacent else None
         self._set_busy("正在删除记录…")
         self._tasks.submit(
             self.history_mgr.delete, entry,
-            on_done=lambda future: self._loaded(future, "删除失败，请检查历史文件和目录权限"),
+            on_done=lambda future: self._loaded(future, "删除失败，请检查历史文件和目录权限", select),
         )
 
     def _clear(self):

@@ -37,6 +37,12 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.wait_for(lambda: not dialog._busy)
         self.assertEqual(dialog.history, store.get_all())
         self.assertEqual([row["source_text"] for row in dialog.history], ["three", "one"])
+        tree = dialog.tree
+        self.assertEqual(tree.selection(), (tree.focus(),))
+        self.assertEqual(tree.set(tree.focus(), "source"), "one")
+        dialog.delete_btn.invoke()
+        self.wait_for(lambda: not dialog._busy)
+        self.assertEqual(tree.set(tree.focus(), "source"), "three")
         self.assertEqual(self.app.input_text.get("1.0", "end-1c"), "")
 
     def test_failed_deletion_keeps_the_selection_and_file_for_retry(self):
