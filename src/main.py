@@ -32,6 +32,8 @@ from src.widgets import (
 
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.6"
+APP_AUTHOR = "River Du"
+APP_RELEASE_DATE = "2026-11-30"
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 
 
@@ -514,8 +516,10 @@ class TranslatorApp:
             self.help_window.focus_lastfor().focus_force()
             return
 
-        self.help_window = open_help(self.root, APP_DISPLAY_NAME, APP_VERSION, self._network,
-                                     self._on_close, topmost=self.topmost_var.get())
+        self.help_window = open_help(
+            self.root, APP_DISPLAY_NAME, APP_VERSION, self._network, self._on_close,
+            author=APP_AUTHOR, release_date=APP_RELEASE_DATE, topmost=self.topmost_var.get(),
+        )
 
     def _on_settings_saved(self, fields):
         self.config.update(fields)

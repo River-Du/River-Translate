@@ -1,4 +1,4 @@
-"""验证发行标签比较和帮助页的更新操作，覆盖手动下载入口、重试、取消及交接成功后的关闭行为。"""
+"""验证发行标签比较、帮助页的软件信息，以及手动下载、重试、取消和安装交接。"""
 
 import io
 import json
@@ -30,6 +30,17 @@ class UpdateTests(unittest.TestCase):
 
 
 class UpdateFeedbackTests(TranslatorAppTestCase):
+    def test_about_uses_the_main_program_release_details(self):
+        details = dict(APP_DISPLAY_NAME="Sample Translate", APP_VERSION="V9.1",
+                       APP_AUTHOR="Sample Author", APP_RELEASE_DATE="2030-02-03")
+        with patch.multiple("src.main", **details):
+            self.app.help_btn.invoke()
+        frame = self.app.help_window.winfo_children()[0]
+        guide = next(w for w in frame.winfo_children() if w.winfo_class() == "Text")
+        about = guide.get("1.0", "end-1c").partition("关于软件\n")[2]
+        for value in details.values():
+            self.assertIn(value, about)
+
     def open_help_footer(self):
         self.app._open_help()
         main = self.app.help_window.winfo_children()[0]

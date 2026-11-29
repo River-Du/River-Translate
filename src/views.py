@@ -18,42 +18,45 @@ from src import updates
 from src.widgets import FONT, FONT_BOLD, WINDOW_WIDTH, create_dialog, show_dialog, wrapping_label
 
 
-_HELP_SECTIONS = {
-    "基本操作": (
-        "输入或粘贴原文，按 Enter 或点「翻译」。",
-        "按 Shift + Enter 或 Ctrl + Enter 换行。",
-        "翻译中按 Esc 停止等待，空闲时按 Esc 清空原文和译文。",
-    ),
-    "语言与引擎": (
-        "在「⇄」左侧选择原文语言，也可选「自动检测」。",
-        "在右侧选择译文语言。「自动中英」把以中文为主的原文译成英语，其余译成中文。",
-        "点「⇄」交换语言，已有译文会移入原文框。",
-        "在窗口顶部选择引擎。谷歌免费接口无需密钥。要配置其他服务，点右上角的齿轮，填好后点「保存」。",
-    ),
-    "自动翻译与剪贴板": (
-        "勾选「自动翻译」可在停止输入后翻译。默认等待 1 秒，可在「设置 → 通用」调整。",
-        "勾选「复制即译」后，新复制的文字会填入原文框并翻译。打开设置期间暂停监听剪贴板。",
-        "勾选「译后复制」会把译文复制到剪贴板。若同时开启「复制即译」，翻译期间新复制的原文会优先保留。",
-    ),
-    "历史记录": (
-        "点「历史」，双击一条记录或选中后按 Enter，可恢复当时的原文和译文。",
-        "按 Delete 删除选中的一条记录，点「清空历史」可删除全部记录。",
-        "在「设置 → 通用」将「历史记录上限」设为 0，可暂停记录并保留已有历史。",
-    ),
-    "备份与升级": (
-        "点「设置 → 配置文件」找到 user_data 文件夹。退出程序后复制整个文件夹，即可备份设置和历史。",
-        "点本页下方「检查更新」。发现新版后，按提示点「下载并重启」或「打开下载页」。",
-        "手动升级时，把备份的 user_data 文件夹复制到新版程序旁。",
-    ),
-    "注意事项": (
-        "部分网络访问谷歌翻译可能需要代理。若连接超时，可检查网络和代理设置，或切换引擎。",
-        "使用在线引擎时，原文会发送给所选服务。复制密码或密钥前，请先关闭「复制即译」。",
-        "遇到字数限制时可分段翻译。使用 AI 翻译长文时，可对照原文最后一段检查译文是否完整。",
-    ),
-}
+def _help_sections(app_name, version, author, release_date):
+    return {
+        "翻译功能": (
+            "输入或粘贴原文，按 Enter 或点「翻译」。",
+            "按 Shift + Enter 或 Ctrl + Enter 换行。",
+            "翻译时按 Esc 停止等待，空闲时按 Esc 清空原文和译文。",
+        ),
+        "语言与引擎": (
+            "「⇄」左侧选原文语言，也可选「自动检测」。右侧选译文语言。",
+            "译文语言选「自动中英」时，中文为主的原文译为英语，其余译为中文。",
+            "点「⇄」交换语言。已有译文会移到原文框。",
+            "在顶部切换引擎。谷歌免费接口无需密钥。要配置其他服务，点右上角的齿轮，填好后点「保存」。",
+        ),
+        "自动翻译": (
+            "「自动翻译」默认在停止输入 1 秒后开始。等待时间可在「设置 → 通用」调整。",
+            "「复制即译」会把新复制的文字填入原文框并翻译。打开设置时暂停，关闭设置后恢复。",
+            "「译后复制」会把译文放入剪贴板，方便粘贴。若也开启「复制即译」，翻译期间新复制的原文会优先保留并翻译。",
+        ),
+        "历史记录": (
+            "点「历史」，双击记录可恢复当时的原文和译文。也可选中记录后按 Enter。",
+            "按 Delete 删除选中的记录，点「清空历史」删除全部记录。",
+            "将「设置 → 通用」中的「历史记录上限」设为 0，可停止记录新翻译，已有历史仍可查看。",
+        ),
+        "注意事项": (
+            "部分网络访问谷歌翻译可能需要代理。连接超时时，可检查网络和代理设置，或切换引擎。",
+            "使用在线引擎时，原文会发送给所选服务。复制密码或密钥前，请先关闭「复制即译」。",
+            "原文超过字数上限时，可分段翻译。用 AI 翻译长文后，可对照原文末段检查是否译完。",
+        ),
+        "关于软件": (
+            f"软件名称：{app_name}",
+            f"版本号：{version}",
+            f"作者：{author}",
+            f"发布日期：{release_date}",
+            "点下方「主页」，到 GitHub 查看更多帮助。",
+        ),
+    }
 
 
-def open_help(parent, app_name, version, tasks, close_app, *, topmost=False):
+def open_help(parent, app_name, version, tasks, close_app, *, author, release_date, topmost=False):
     window = create_dialog(parent, f"帮助 · {app_name} {version}", topmost)
     main = ttk.Frame(window, padding=14)
     main.pack(fill=tk.BOTH, expand=True)
@@ -67,7 +70,7 @@ def open_help(parent, app_name, version, tasks, close_app, *, topmost=False):
     text.tag_configure("heading", font=FONT_BOLD, spacing1=8, spacing3=2)
     indent = "15p"
     text.tag_configure("item", tabs=(indent,), lmargin2=indent, spacing3=2)
-    for heading, items in _HELP_SECTIONS.items():
+    for heading, items in _help_sections(app_name, version, author, release_date).items():
         text.insert(tk.END, heading + "\n", "heading")
         for number, item in enumerate(items, 1):
             text.insert(tk.END, f"{number}.\t{item}\n", "item")

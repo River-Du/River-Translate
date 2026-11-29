@@ -8,7 +8,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| [src/main.py](../src/main.py) | 应用入口和主窗口。连接手动翻译、自动翻译和复制即译，管理当前请求、待译原文和译文，响应交换、终止、复制与历史回填。向帮助窗口和更新检查提供程序版本。 |
+| [src/main.py](../src/main.py) | 应用入口和主窗口。连接手动翻译、自动翻译和复制即译，管理当前请求、待译原文和译文，响应交换、终止、复制与历史回填。维护软件名称、版本、作者和发布日期，供帮助页展示。更新检查共用该版本号。 |
 | [src/translator.py](../src/translator.py) | 解析“自动中英”目标，将语言编号转换为各服务所需的参数，发送请求并解析响应。谷歌、百度、DeepL 各有客户端，两个 AI 槽位共用 OpenAI 兼容客户端。 |
 | [src/config.py](../src/config.py) | 定义资源和数据路径、配置默认值、语言、引擎选项与校验规则。`ConfigManager` 读取旧配置并按字段合并保存，`HistoryManager` 负责历史去重、条数限制和删除。两个 JSON 文件分别加锁并原子写入。 |
 | [src/tasks.py](../src/tasks.py) | 将后台操作和 Tk 回调连接起来。不同网络请求可独立完成，配置和历史各自按提交顺序读写。窗口关闭时移除界面回调，文件队列继续处理已接收的操作。 |
@@ -45,7 +45,7 @@
 | [tests/test_history.py](../tests/test_history.py) | 验证历史文件的并发读写、去重、上限、暂停记录、单条删除与清空，覆盖旧记录、只读目录和损坏文件。 |
 | [tests/test_history_ui.py](../tests/test_history_ui.py) | 验证删除选中记录、拖动表头和缩放窗口。检查文件被锁定时窗口仍能响应、写入失败提示属于对应译文，以及关闭窗口后的写入。 |
 | [tests/test_window_layout.py](../tests/test_window_layout.py) | 在 Tk 窗口中实际调整尺寸，检查控件对齐、字数栏固定宽度、分隔条两端的等量伸缩、两行最小高度及高显示缩放下的布局。 |
-| [tests/test_updates.py](../tests/test_updates.py) | 验证正式版标签比较和帮助页按钮的行为，涵盖手动下载入口、重试、取消和就绪后交接安装。 |
+| [tests/test_updates.py](../tests/test_updates.py) | 核对帮助页的软件信息，验证正式版标签比较、手动下载入口、重试、取消和安装交接。 |
 | [tests/test_windows_update.py](../tests/test_windows_update.py) | 在临时目录检验目录版识别、附件选择、校验与解压、取消后的清理及启动确认。Windows 专用用例还验证与 PowerShell 助手的交接。 |
 | [tests/test_imports.py](../tests/test_imports.py) | 在新解释器中先导入配置和翻译模块，再导入主窗口，核对导入的类对象和 Python 模块搜索路径。 |
 
