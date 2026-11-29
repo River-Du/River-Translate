@@ -15,7 +15,7 @@
 | [src/widgets.py](../src/widgets.py) | 管理字体、主题、图标和对话框定位。`ChoiceBox` 在显示名称与稳定编号间转换，`TextPanes` 负责原文和译文框的滚动条、分隔条、等量伸缩和最小高度。 |
 | [src/settings.py](../src/settings.py) | 管理各页签的表单和未保存提示。连接测试使用选中的接口和请求超时。保存时校验全部页签，写盘成功后将提交的快照交给主窗口，保留期间的新输入。 |
 | [src/views.py](../src/views.py) | 历史窗口支持预览、回填、单条删除和清空。拖动表头分隔线可调整时间列宽度，横向缩放窗口时只有原文列随之伸缩。帮助窗口显示分节操作指南，底部提供项目主页、更新检查、下载进度和取消操作。 |
-| [src/desktop.py](../src/desktop.py) | 配置 Windows DPI 感知和任务栏标识，调用系统文件管理器打开目录。剪贴板监听器通过序号识别新复制的文本，并通知主窗口。 |
+| [src/desktop.py](../src/desktop.py) | 配置 Windows DPI 感知和任务栏标识，调用系统文件管理器打开目录。剪贴板监听器按序号识别新的复制操作，主窗口在写入译文前也用它检查是否有新原文待处理。 |
 | [src/updates.py](../src/updates.py) | 查询 GitHub 正式版并比较版本。为 Windows x64 目录版选择可验证的附件，校验下载大小、SHA-256 和包内布局，将安装交给更新助手，并在新版启动后写入确认。 |
 | [src/__init__.py](../src/__init__.py) | 标记应用包，使启动脚本、应用模块和测试能统一通过 `src.*` 导入。窗口的启动入口在 `main.py`。 |
 
@@ -37,10 +37,10 @@
 | [tests/app_case.py](../tests/app_case.py) | 创建使用临时配置和历史的 Tk 主窗口。用例可控制网络任务的完成顺序、推进 Tk 事件，并在结束时等待已提交的文件操作。 |
 | [tests/test_config.py](../tests/test_config.py) | 旧配置补齐、非法值和 Provider 名称修正，多个窗口或进程修改不同字段时的合并，以及写入失败后保留原文件。 |
 | [tests/test_desktop.py](../tests/test_desktop.py) | 模拟剪贴板内容和序号变化，检查暂时占用后的重试、跳过非文本内容及识别程序自己的复制。 |
-| [tests/test_engines.py](../tests/test_engines.py) | 自动中英的加权边界、引擎配置与工厂及设置页的一致性，以及重命名和历史回填后引擎选择是否正确。 |
+| [tests/test_engines.py](../tests/test_engines.py) | 自动中英的加权边界、引擎配置与工厂及设置页的一致性，以及重命名、回填历史和重复选择对当前选项与翻译请求的影响。 |
 | [tests/test_translator_responses.py](../tests/test_translator_responses.py) | 用模拟响应检查引擎请求的地址、参数和密钥头，验证分段译文、空结果、响应格式错误及网络超时的处理。 |
 | [tests/test_translation_flow.py](../tests/test_translation_flow.py) | 验证字数上限、原文格式、自动翻译排队与过期结果丢弃，也检查请求是否沿用提交时的设置、结果是否交回 Tk 主线程，以及历史是否保留原选语言。 |
-| [tests/test_output_actions.py](../tests/test_output_actions.py) | 检查交换语言和文本的规则、复制按钮的可用状态，以及译文恰与状态文案相同或历史写入失败时的表现。 |
+| [tests/test_output_actions.py](../tests/test_output_actions.py) | 检查交换、回填、复制和清空，覆盖译后复制遇到新原文、译文与状态文案相同、历史写入失败时的行为。 |
 | [tests/test_settings_persistence.py](../tests/test_settings_persistence.py) | 对照表单、主窗口和磁盘配置，检查保存期间的新编辑、失败重试及过期连接测试的反馈，同时验证设置打开时的自动翻译和剪贴板行为。 |
 | [tests/test_history.py](../tests/test_history.py) | 验证历史文件的并发读写、去重、上限、暂停记录、单条删除与清空，覆盖旧记录、只读目录和损坏文件。 |
 | [tests/test_history_ui.py](../tests/test_history_ui.py) | 验证删除选中记录、拖动表头和缩放窗口。检查文件被锁定时窗口仍能响应、写入失败提示属于对应译文，以及关闭窗口后的写入。 |

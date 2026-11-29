@@ -386,7 +386,7 @@ class TranslatorApp:
                 self._set_output_message(f"错误: {error}", error=True)
             else:
                 self._set_result(result)
-                if self.auto_copy_var.get():
+                if self.auto_copy_var.get() and self._clipboard.pending_sequence() is None:
                     self._do_copy()
                 if self.history_mgr.max_items:
                     self._save_history(request, result)

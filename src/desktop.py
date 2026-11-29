@@ -59,6 +59,13 @@ class ClipboardMonitor:
         if self._interval:
             self._sequence = self._current_sequence()
 
+    def pending_sequence(self):
+        """返回监听期间尚未处理的剪贴板序号。"""
+        if self._interval:
+            sequence = self._current_sequence()
+            if sequence != self._sequence:
+                return sequence
+
     @staticmethod
     def _current_sequence():
         return ctypes.windll.user32.GetClipboardSequenceNumber() or None
@@ -70,8 +77,8 @@ class ClipboardMonitor:
 
     def _poll(self):
         self._timer = self.root.after(self._interval, self._poll)
-        sequence = self._current_sequence()
-        if sequence is None or sequence == self._sequence:
+        sequence = self.pending_sequence()
+        if sequence is None:
             return
         if self._sequence is not None:
             try:

@@ -5,20 +5,24 @@ import json
 import socket
 import unittest
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs
 from unittest.mock import patch
 
 from src.translator import AuthError, NetworkError, ParseError, create_translator
 
 
 class TranslatorResponseTests(unittest.TestCase):
-    def test_google_free_encodes_text_in_get_query(self):
+    def test_google_free_posts_long_text_and_languages_as_form_data(self):
+        text = "河水清澈 & +?\n" * 400
         response = io.BytesIO(b'[[["ok"]]]')
         with patch("urllib.request.urlopen", return_value=response) as send:
-            create_translator("google", {}).translate("中 & +?", "auto", "en")
+            create_translator("google", {}).translate(text, "auto", "en")
         request = send.call_args.args[0]
-        self.assertEqual(request.get_method(), "GET")
-        self.assertEqual(parse_qs(urlsplit(request.full_url).query)["q"], ["中 & +?"])
+        self.assertEqual(request.full_url, "https://translate.googleapis.com/translate_a/single")
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("Content-type"), "application/x-www-form-urlencoded")
+        self.assertEqual(parse_qs(request.data.decode("ascii")),
+                         {"client": ["gtx"], "sl": ["auto"], "tl": ["en"], "dt": ["t"], "q": [text]})
 
     def test_socket_timeouts_are_reported_for_connection_and_read(self):
         client = create_translator("google", {})

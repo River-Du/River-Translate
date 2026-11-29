@@ -34,13 +34,15 @@ class WindowLayoutTests(TranslatorAppTestCase):
         minimum = self.root.minsize()
         self.resize(minimum[1], minimum[0])
         width = app.char_label.winfo_width()
-        for index, engine in enumerate(app.config["engines"]):
-            limit = (100, 99999)[index % 2]
-            app.config["engines"][engine]["max_chars"] = limit
+        engines = app.config["engines"]
+        for index, fields in enumerate(engines.values()):
+            fields["max_chars"] = (100, 99999)[index % 2]
+        app._on_settings_saved({"engines": engines})
+        for index, fields in enumerate(engines.values()):
             app.engine_combo.current(index)
             app.engine_combo.event_generate("<<ComboboxSelected>>")
             self.root.update()
-            self.assertEqual(app.char_label.cget("text"), f"0/{limit}")
+            self.assertEqual(app.char_label.cget("text"), f"0/{fields['max_chars']}")
             self.assertEqual(app.char_label.winfo_width(), width)
             self.assertEqual(self.root.winfo_width(), minimum[0])
             self.assertEqual(self.root.minsize(), minimum)

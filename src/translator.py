@@ -149,12 +149,15 @@ class BaseTranslator(ABC):
     def translate(self, text, source_lang, target_lang):
         pass
 
-    def _request(self, url, data=None, headers=None):
+    def _request(self, url, data, headers=None, *, form=False):
         try:
-            if isinstance(data, dict):
-                data = json.dumps(data, ensure_ascii=False).encode("utf-8")
-                headers = {"Content-Type": "application/json", **(headers or {})}
-            request = urllib.request.Request(url, data=data)
+            if form:
+                body = urllib.parse.urlencode(data).encode("ascii")
+                content_type = "application/x-www-form-urlencoded"
+            else:
+                body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+                content_type = "application/json"
+            request = urllib.request.Request(url, data=body, headers={"Content-Type": content_type})
             for name, value in (headers or {}).items():
                 if name.lower() in ("authorization", "x-goog-api-key"):
                     request.add_unredirected_header(name, value)
@@ -288,10 +291,7 @@ class BaiduTranslator(BaseTranslator):
             "appid": self.app_id, "salt": salt, "sign": sign,
         }
 
-        body = urllib.parse.urlencode(params).encode("utf-8")
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
-
-        result = self._request(url, body, headers)
+        result = self._request(url, params, form=True)
         if not isinstance(result, dict):
             raise ParseError("百度翻译响应格式异常")
 
@@ -411,7 +411,7 @@ class GoogleTranslator(BaseTranslator):
         params = {"client": "gtx", "sl": src, "tl": tgt, "dt": "t", "q": text}
         headers = {"User-Agent": "Mozilla/5.0"}
 
-        result = self._request(f"{url}?{urllib.parse.urlencode(params)}", headers=headers)
+        result = self._request(url, params, headers, form=True)
 
         if not isinstance(result, list) or not result or not result[0]:
             raise ParseError("未获得翻译结果")

@@ -74,6 +74,27 @@ class OutputActionTests(TranslatorAppTestCase):
         self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "")
         self.assertTrue(self.app.copy_btn.instate(["disabled"]))
 
+    def test_new_clipboard_text_takes_priority_over_copying_an_earlier_result(self):
+        app = self.app
+        monitor = app._clipboard
+        app.auto_copy_var.set(True)
+        with patch.object(monitor, "supported", True), \
+             patch.object(monitor, "_current_sequence", return_value=1) as sequence, \
+             patch.object(monitor, "_read_text", return_value="second"):
+            app.clipboard_translate_var.set(True)
+            app._on_clipboard_translate_toggle()
+            first = self.start_translation("first")
+            sequence.return_value = 2
+            self.finish_translation(first, "first result")
+            self.copy.assert_not_called()
+            self.assertEqual(app.output_text.get("1.0", "end-1c"), "first result")
+
+            app.root.after_cancel(monitor._timer)
+            monitor._poll()
+            self.assertEqual(app._active_request.text, "second")
+            self.finish_translation(app._active_request, "second result")
+            self.copy.assert_called_once_with("second result")
+
     def test_restoring_a_long_history_entry_shows_both_texts_from_the_start(self):
         app = self.app
         app.root.attributes("-alpha", 0)

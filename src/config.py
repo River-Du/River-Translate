@@ -305,10 +305,9 @@ class HistoryManager:
         dedupe_key = self._dedupe_key(normalized)
         try:
             with _json_lock(self.path):
-                history = self._visible_entries(self._read())
-                history = [item for item in history if self._dedupe_key(item) != dedupe_key]
-                history.insert(0, normalized)
-                return _write_json(self.path, history[: self.max_items])
+                entries = self._normalized_entries(self._read())
+                older = (item for item in entries if self._dedupe_key(item) != dedupe_key)
+                return _write_json(self.path, [normalized, *islice(older, self.max_items - 1)])
         except (OSError, ValueError):
             return False
 
@@ -344,8 +343,10 @@ class HistoryManager:
         return data
 
     def _visible_entries(self, records):
-        entries = (entry for entry in records if isinstance(entry, dict))
-        return [self._normalize_entry(entry) for entry in islice(entries, self.max_items or None)]
+        return list(islice(self._normalized_entries(records), self.max_items or None))
+
+    def _normalized_entries(self, records):
+        return (self._normalize_entry(entry) for entry in records if isinstance(entry, dict))
 
     @staticmethod
     def _normalize_entry(entry):

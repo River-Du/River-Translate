@@ -55,6 +55,24 @@ class EngineDefinitionTests(unittest.TestCase):
 
 
 class EngineSelectionTests(TranslatorAppTestCase):
+    def test_reselecting_current_options_preserves_result_and_auto_translate_timer(self):
+        app = self.app
+        app.auto_translate_var.set(True)
+        app.config["auto_translate_delay_ms"] = 60000
+        app._on_history_select({"engine": "ai2", "source_lang": "en", "target_lang": "zh",
+                                "source_text": "saved", "target_text": "译文"})
+        for combo in (app.engine_combo, app.src_combo, app.tgt_combo):
+            combo.event_generate("<<ComboboxSelected>>")
+        self.assertIsNone(app._auto_translate_job)
+        self.assertEqual(app.output_text.get("1.0", "end-1c"), "译文")
+
+        app.src_combo.current(0)
+        app.src_combo.event_generate("<<ComboboxSelected>>")
+        pending = app._auto_translate_job
+        self.assertIsNotNone(pending)
+        app.src_combo.event_generate("<<ComboboxSelected>>")
+        self.assertEqual(app._auto_translate_job, pending)
+
     def test_selecting_an_option_clears_the_text_highlight(self):
         for combo in (self.app.engine_combo, self.app.src_combo, self.app.tgt_combo):
             with self.subTest(combo=combo):

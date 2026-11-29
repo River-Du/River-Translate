@@ -109,11 +109,14 @@ class ChoiceBox(ttk.Combobox):
         super().__init__(parent, state="readonly", style="Compact.TCombobox", font=FONT, width=width)
         self.set_choices(choices, selected)
 
-        def select(event):
+        def notify_change(event):
             self.selection_clear()
-            on_select()
+            index = self.current()
+            if index != self._selected_index:
+                self._selected_index = index
+                on_select()
 
-        self.bind("<<ComboboxSelected>>", select)
+        self.bind("<<ComboboxSelected>>", notify_change)
 
     def set_choices(self, choices, selected):
         self._codes = tuple(choices)
@@ -122,7 +125,8 @@ class ChoiceBox(ttk.Combobox):
 
     def select(self, code):
         # 老历史可能使用已移除的键，第一项是该控件的默认选择。
-        self.current(self._codes.index(code) if code in self._codes else 0)
+        self._selected_index = self._codes.index(code) if code in self._codes else 0
+        self.current(self._selected_index)
 
     @property
     def code(self):

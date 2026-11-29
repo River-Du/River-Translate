@@ -79,6 +79,13 @@ class HistorySaveTests(unittest.TestCase):
         self.assertTrue(self.store.add({"source_text": "resumed"}))
         self.assertEqual(self.store.get_all()[0]["source_text"], "resumed")
 
+    def test_refreshing_duplicate_legacy_records_keeps_older_entries_up_to_limit(self):
+        records = [{"source_text": text} for text in ("repeat", "repeat", "next", "old", "oldest")]
+        self.path.write_text(json.dumps(records), encoding="utf-8")
+        limited = HistoryManager(self.path, max_items=3)
+        self.assertTrue(limited.add({"source_text": "repeat", "target_text": "new"}))
+        self.assertEqual([row["source_text"] for row in limited.get_all()], ["repeat", "next", "old"])
+
     def test_deleting_a_legacy_entry_preserves_all_other_rows_even_beyond_limit(self):
         records = [{"source_text": 1}, {"source_text": 1}, None, {"source_text": "older"}]
         self.path.write_text(json.dumps(records), encoding="utf-8")
