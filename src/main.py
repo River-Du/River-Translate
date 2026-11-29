@@ -49,7 +49,7 @@ from src.views import (
     apply_window_icon,
     open_help,
 )
-from src.windows_update import confirm_update_startup
+from src.updates import confirm_update_startup
 
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.5.1"

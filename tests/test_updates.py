@@ -28,7 +28,7 @@ class UpdateTests(unittest.TestCase):
 class UpdateFeedbackTests(TranslatorAppTestCase):
     def setUp(self):
         super().setUp()
-        worker = patch("src.update_ui.Thread")
+        worker = patch("src.views.Thread")
         self.workers = worker.start()
         self.addCleanup(worker.stop)
 
@@ -39,11 +39,11 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
         return footer.status, footer.action
 
     def test_directory_build_retries_download_and_closes_after_handoff(self):
-        with patch("src.update_ui.latest_update", return_value={"tag_name": "v2.0"}), \
-             patch("src.update_ui.onedir_install", return_value="install"), \
-             patch("src.update_ui.select_package") as select, \
-             patch("src.update_ui.start_update") as start, \
-             patch("src.update_ui.webbrowser.open") as browser, \
+        with patch("src.updates.latest_update", return_value={"tag_name": "v2.0"}), \
+             patch("src.updates.onedir_install", return_value="install"), \
+             patch("src.updates.select_package") as select, \
+             patch("src.updates.start_update") as start, \
+             patch("src.views.webbrowser.open") as browser, \
              patch.object(self.app, "_on_close") as close:
             status, button = self.open_help_footer()
             button.invoke()
@@ -77,9 +77,9 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             close.assert_called_once()
 
     def test_closing_help_before_handoff_cancels_installation(self):
-        with patch("src.update_ui.latest_update", return_value={"tag_name": "v2.0"}), \
-             patch("src.update_ui.onedir_install", return_value="install"), patch("src.update_ui.select_package"), \
-             patch("src.update_ui.start_update") as start, \
+        with patch("src.updates.latest_update", return_value={"tag_name": "v2.0"}), \
+             patch("src.updates.onedir_install", return_value="install"), patch("src.updates.select_package"), \
+             patch("src.updates.start_update") as start, \
              patch.object(self.app, "_on_close") as close:
             status, button = self.open_help_footer()
             button.invoke()
@@ -93,9 +93,9 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             close.assert_not_called()
 
     def test_update_feedback_and_download_action_stay_in_help_footer(self):
-        with patch("src.update_ui.latest_update", side_effect=[OSError(), RecursionError(), None, {"tag_name": "v2.0"}]), \
-                patch("src.update_ui.onedir_install", return_value="install"), \
-                patch("src.update_ui.webbrowser.open", return_value=False) as browser:
+        with patch("src.updates.latest_update", side_effect=[OSError(), RecursionError(), None, {"tag_name": "v2.0"}]), \
+                patch("src.updates.onedir_install", return_value="install"), \
+                patch("src.views.webbrowser.open", return_value=False) as browser:
             status, button = self.open_help_footer()
             for expected in ("检查失败", "检查失败", "暂无更新", "v2.0"):
                 button.invoke()
@@ -111,9 +111,9 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             self.assertIn("无法打开浏览器", status.cget("text"))
 
     def test_manual_build_only_offers_release_page(self):
-        with patch("src.update_ui.latest_update", return_value={"tag_name": "v2.0"}), \
-             patch("src.update_ui.onedir_install", return_value=None), \
-             patch("src.update_ui.select_package") as select, patch("src.update_ui.webbrowser.open") as browser:
+        with patch("src.updates.latest_update", return_value={"tag_name": "v2.0"}), \
+             patch("src.updates.onedir_install", return_value=None), \
+             patch("src.updates.select_package") as select, patch("src.views.webbrowser.open") as browser:
             status, button = self.open_help_footer()
             button.invoke()
             self.workers.call_args.kwargs["target"]()

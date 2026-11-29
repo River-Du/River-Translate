@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-from src import windows_update as updater
+from src import updates as updater
 
 
 class WindowsUpdateTests(unittest.TestCase):
