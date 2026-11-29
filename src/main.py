@@ -19,10 +19,9 @@ from tkinter import ttk
 if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import LANGUAGES, MAX_ENGINE_MAX_CHARS, engine_names
+from src.config import LANGUAGES, MAX_ENGINE_MAX_CHARS, ConfigManager, HistoryManager, engine_names
 from src.desktop import ClipboardMonitor, configure_windows_process
 from src.settings import SettingsDialog
-from src.storage import ConfigManager, HistoryManager
 from src.tasks import WindowTasks
 from src.translator import AuthError, TranslationRequest
 from src.updates import confirm_update_startup

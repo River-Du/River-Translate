@@ -1,4 +1,4 @@
-"""在新解释器中先导入存储和翻译模块，再导入主窗口，验证共用类的身份和模块搜索路径。"""
+"""在新解释器中先导入配置和翻译模块，再导入主窗口，验证共用类的身份和模块搜索路径。"""
 
 import subprocess
 import sys
@@ -12,9 +12,12 @@ class PackageImportTests(unittest.TestCase):
         check = dedent("""
             import sys
             path = sys.path.copy()
-            from src import storage, translator, main
+            from src import config, translator
+            assert "src.main" not in sys.modules
+            from src import main
             assert main.TranslationRequest is translator.TranslationRequest
-            assert main.ConfigManager is storage.ConfigManager
+            assert main.ConfigManager is config.ConfigManager
+            assert main.HistoryManager is config.HistoryManager
             assert sys.path == path
         """)
         result = subprocess.run(

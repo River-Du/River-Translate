@@ -22,7 +22,7 @@ The Windows application uses Python's standard library. `src/main.py` connects t
 
 ## Configuration and storage
 
-- `DEFAULT_CONFIG` defines supported fields and types. `normalize_config()` restores missing or invalid values and drops obsolete keys, including nested engine settings. Migrate renamed fields when their existing values should carry over.
+- `src/config.py` owns the configuration schema, `ConfigManager` and `HistoryManager`. `DEFAULT_CONFIG` defines supported fields and types. `normalize_config()` restores missing or invalid values and drops obsolete keys, including nested engine settings. Migrate renamed fields when their existing values should carry over.
 - Persist engine and language IDs. `engine_names(config)` derives each window's labels from its configuration. Provider names must be distinct from other engine names. Old history records fall back to the first choice for an unknown ID.
 - `BASE_DIR` is the project root in source mode and the EXE directory in packaged builds. `RESOURCE_DIR` locates bundled assets. The ignored `user_data/` directory can contain API keys and translated text.
 - Load configuration before creating widgets. After startup, queue writes through the window's ordered configuration worker. Main-window preferences and settings submit separate field snapshots. Under the file lock each manager merges its local changes into the most recent file, preserving other windows' edits.

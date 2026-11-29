@@ -8,10 +8,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from src.config import DEFAULT_CONFIG, ENGINE_API_MODES, engine_names
-from src.storage import ConfigManager
-from src.translator import ENGINES, create_translator, resolve_target_language
+from src.config import DEFAULT_CONFIG, ENGINE_API_MODES, ConfigManager, engine_names
 from src.settings import SettingsDialog
+from src.translator import ENGINES, create_translator, resolve_target_language
 from tests.app_case import TranslatorAppTestCase
 
 

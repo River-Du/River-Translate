@@ -7,7 +7,7 @@ import tkinter as tk
 from threading import Event
 from unittest.mock import patch
 
-from src.storage import _json_lock
+from src.config import _json_lock
 from src.views import HistoryDialog
 from tests.app_case import TranslatorAppTestCase
 

@@ -1,6 +1,6 @@
 # 工程结构与文件职责
 
-`src/` 采用平铺结构。`main.py` 组装主窗口和服务，翻译、配置校验、文件存储和更新模块都可以单独导入。设置窗口有自己的表单和保存过程，放在 `settings.py`。历史和帮助窗口的交互较少，共用 `views.py`，控件的样式和几何计算集中在 `widgets.py`。
+`src/` 采用平铺结构。`main.py` 组装主窗口和服务。翻译服务、配置与历史管理、版本更新均可独立于 Tk 使用。设置窗口的表单和保存流程在 `settings.py`，历史和帮助窗口共用 `views.py`，控件的样式和几何计算集中在 `widgets.py`。
 
 ## 应用源码
 
@@ -10,8 +10,7 @@
 | --- | --- |
 | [src/main.py](../src/main.py) | 应用入口和主窗口。连接手动翻译、自动翻译和复制即译，管理当前请求、待译原文和译文，响应交换、终止、复制与历史回填。程序版本和帮助正文也在此定义。 |
 | [src/translator.py](../src/translator.py) | 解析“自动中英”目标，将语言编号转换为各服务所需的参数，发送请求并解析响应。谷歌、百度、DeepL 各有客户端，两个 AI 槽位共用 OpenAI 兼容客户端。 |
-| [src/config.py](../src/config.py) | 定义配置字段、默认值、数值范围、语言和引擎选项。读取旧配置和校验表单共用这里的规则。源码与打包运行时的资源、数据目录也在这里确定。 |
-| [src/storage.py](../src/storage.py) | 管理两个 JSON 文件。`ConfigManager` 把本窗口修改的字段合并到磁盘配置，`HistoryManager` 处理历史去重、条数限制和删除。每个文件独立加锁，写入时先写临时文件再替换原件。 |
+| [src/config.py](../src/config.py) | 定义资源和数据路径、配置默认值、语言、引擎选项与校验规则。`ConfigManager` 读取旧配置并按字段合并保存，`HistoryManager` 负责历史去重、条数限制和删除。两个 JSON 文件分别加锁并原子写入。 |
 | [src/tasks.py](../src/tasks.py) | 将后台操作和 Tk 回调连接起来。不同网络请求可独立完成，配置和历史各自按提交顺序读写。窗口关闭时移除界面回调，文件队列继续处理已接收的操作。 |
 | [src/widgets.py](../src/widgets.py) | 管理字体、主题、图标和对话框定位。`ChoiceBox` 在显示名称与稳定编号间转换，`TextPanes` 负责原文和译文框的滚动条、分隔条、等量伸缩和最小高度。 |
 | [src/settings.py](../src/settings.py) | 管理通用及各引擎页签的编辑内容。测试连接时采用当前页参数，保存时校验全部页签，写入成功后将提交时的配置交给主窗口应用。 |
@@ -40,8 +39,7 @@
 | [tests/test_desktop.py](../tests/test_desktop.py) | 模拟剪贴板内容和序号变化，检查暂时占用后的重试、跳过非文本内容及识别程序自己的复制。 |
 | [tests/test_engines.py](../tests/test_engines.py) | 自动中英的加权边界、引擎配置与工厂及设置页的一致性，以及重命名和历史回填后引擎选择是否正确。 |
 | [tests/test_translator_responses.py](../tests/test_translator_responses.py) | 用模拟响应检查引擎请求的地址、参数和密钥头，验证分段译文、空结果、响应格式错误及网络超时的处理。 |
-| [tests/test_translation_queue.py](../tests/test_translation_queue.py) | 控制输入、回填和请求完成的顺序，验证自动翻译计时、待译原文替换，以及旧结果能否干扰新请求。 |
-| [tests/test_translation_worker.py](../tests/test_translation_worker.py) | 检查请求保留提交时的设置、慢请求与后续任务可独立完成、结果回到 Tk 主线程，以及历史保留用户原选的语言。 |
+| [tests/test_translation_flow.py](../tests/test_translation_flow.py) | `TranslationQueueTests` 验证自动翻译触发、待译原文替换和过期结果丢弃。`TranslationWorkerTests` 验证请求使用提交时的设置、结果在 Tk 主线程交付，以及写入历史时保留原选语言。 |
 | [tests/test_output_actions.py](../tests/test_output_actions.py) | 检查交换语言和文本的规则、复制按钮的可用状态，以及译文恰与状态文案相同或历史写入失败时的表现。 |
 | [tests/test_settings_persistence.py](../tests/test_settings_persistence.py) | 对照表单、主窗口和磁盘配置，检查保存期间的新编辑、失败重试及过期连接测试的反馈，同时验证设置打开时的自动翻译和剪贴板行为。 |
 | [tests/test_history.py](../tests/test_history.py) | 验证历史文件的并发读写、去重、上限、暂停记录、单条删除与清空，覆盖旧记录、只读目录和损坏文件。 |
@@ -49,7 +47,7 @@
 | [tests/test_window_layout.py](../tests/test_window_layout.py) | 在 Tk 窗口中实际调整尺寸，检查控件对齐、字数栏固定宽度、分隔条两端的等量伸缩、两行最小高度及高显示缩放下的布局。 |
 | [tests/test_updates.py](../tests/test_updates.py) | 验证正式版标签比较和帮助页按钮的行为，涵盖手动下载入口、重试、取消和就绪后交接安装。 |
 | [tests/test_windows_update.py](../tests/test_windows_update.py) | 在临时目录检验目录版识别、附件选择、校验与解压、取消后的清理及启动确认。Windows 专用用例还验证与 PowerShell 助手的交接。 |
-| [tests/test_imports.py](../tests/test_imports.py) | 在新解释器中先导入存储和翻译模块，再导入主窗口，核对导入的类对象和 Python 模块搜索路径。 |
+| [tests/test_imports.py](../tests/test_imports.py) | 在新解释器中先导入配置和翻译模块，再导入主窗口，核对导入的类对象和 Python 模块搜索路径。 |
 
 ## 文档、资源与仓库文件
 
@@ -69,4 +67,4 @@
 
 ## 本地生成的文件
 
-配置和翻译历史分别保存在 `user_data/config.json` 和 `user_data/history.json`。源码运行时以仓库根目录为基准，打包版以 EXE 所在目录为基准。存储模块使用同目录的 `.lock` 文件协调多个窗口。打包产生的 `.venv/`、`build/` 和 `dist/` 分别存放构建环境、中间文件和可运行程序。
+配置和翻译历史分别保存在 `user_data/config.json` 和 `user_data/history.json`。源码运行时以仓库根目录为基准，打包版以 EXE 所在目录为基准。两个管理类使用各自的 `.lock` 文件协调多个窗口。打包产生的 `.venv/`、`build/` 和 `dist/` 分别存放构建环境、中间文件和可运行程序。

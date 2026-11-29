@@ -7,8 +7,7 @@ import tkinter as tk
 from threading import Event
 from unittest.mock import patch
 
-from src.config import DEFAULT_CONFIG
-from src.storage import ConfigManager, _json_lock
+from src.config import DEFAULT_CONFIG, ConfigManager, _json_lock
 from src.settings import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
 

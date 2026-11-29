@@ -6,8 +6,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from src.config import engine_names, parse_config_int
-from src.storage import ConfigManager
+from src.config import ConfigManager, engine_names, parse_config_int
 
 
 def save_peer_model(path, ready):
