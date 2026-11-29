@@ -1,7 +1,11 @@
 # Copyright (c) 2026 RiverDu
 # SPDX-License-Identifier: MIT
 
-"""River Translate 主窗口与应用入口。"""
+"""创建 Tk 主窗口，协调原文输入、翻译请求和译文操作。
+
+TranslatorApp 将按钮、输入停顿和新复制的文本接入同一翻译流程，跟踪当前请求和待译原文。
+请求完成后由主窗口核对原文，决定是否显示译文、复制结果和写入历史。
+"""
 
 import copy
 import sys

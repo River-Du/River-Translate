@@ -1,9 +1,10 @@
 # Copyright (c) 2026 RiverDu
 # SPDX-License-Identifier: MIT
 
-"""
-翻译引擎层 - 内置 DeepL / 百度 / 谷歌 / 自定义AI1 / 自定义AI2 五种引擎
-零外部依赖：仅使用 Python 标准库
+"""将翻译请求转换为各服务的 HTTP 请求，并解析译文或服务错误。
+
+TranslationRequest 保留提交时的原文、语言选项和客户端，执行时解析“自动中英”目标。
+谷歌、百度和 DeepL 分别处理各自的接口。两个 AI 槽位共用 OpenAI 兼容客户端，各自读取设置。
 """
 
 import hashlib

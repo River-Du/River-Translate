@@ -1,3 +1,5 @@
+"""验证旧配置补齐、非法值修正、Provider 重名处理，以及多窗口和多进程保存时的字段合并。"""
+
 import json
 import multiprocessing
 import unittest

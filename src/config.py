@@ -1,7 +1,11 @@
 # Copyright (c) 2026 RiverDu
 # SPDX-License-Identifier: MIT
 
-"""配置字段、语言和引擎选项，以及它们的校验规则。"""
+"""定义应用的配置格式、默认值和有效选项。
+
+normalize_config 将已读取的数据整理成完整配置。设置表单与引擎共用数值范围和接口选项，
+各窗口从配置生成 Provider 显示名。本模块也确定源码版与打包版的资源和用户数据路径。
+"""
 
 import copy
 import sys

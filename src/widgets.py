@@ -1,7 +1,11 @@
 # Copyright (c) 2026 RiverDu
 # SPDX-License-Identifier: MIT
 
-"""共享窗口布局和样式，以及主窗口使用的选择框和文本框组件。"""
+"""定义 Tk 控件样式、公共对话框布局和主窗口的复合控件。
+
+ChoiceBox 将显示名称映射到稳定的引擎或语言编号。TextPanes 管理两个文本框和滚动条，
+计算分隔条的拖动范围、等量伸缩和两行正文所需的最小高度。
+"""
 
 import tkinter as tk
 from tkinter import font, ttk

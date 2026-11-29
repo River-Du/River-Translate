@@ -1,4 +1,6 @@
 @echo off
+rem Stage a Windows onedir or onefile build with PyInstaller, then publish it to dist.
+rem Replace the executable and runtime while preserving the packaged user_data directory.
 setlocal EnableExtensions DisableDelayedExpansion
 
 cd /d "%~dp0" || exit /b 1

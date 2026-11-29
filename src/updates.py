@@ -1,4 +1,8 @@
-"""GitHub release checks and verified updates for Windows x64 directory builds."""
+"""查询 GitHub 正式发行版，为 Windows x64 目录版准备更新。
+
+按版本、文件名和 SHA-256 信息选择附件，下载后校验大小、摘要及 ZIP 目录结构。
+更新助手就绪后将安装决定交回界面。由助手启动的新版在主窗口初始化后写入启动确认。
+"""
 
 import hashlib
 import json

@@ -1,7 +1,11 @@
 # Copyright (c) 2026 RiverDu
 # SPDX-License-Identifier: MIT
 
-"""翻译历史和带更新入口的帮助窗口。"""
+"""显示翻译历史和帮助窗口，处理这两个窗口内的用户操作。
+
+HistoryDialog 通过历史任务队列加载或删除记录，将选中的记录交回主窗口回填。
+帮助页底部提交版本检查和下载任务，显示进度、处理取消，并在安装交接成功后通知主窗口退出。
+"""
 
 import tkinter as tk
 import webbrowser

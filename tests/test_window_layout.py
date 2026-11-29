@@ -1,3 +1,5 @@
+"""在真实 Tk 窗口中调整尺寸和拖动分隔条，检查控件对齐、两框等量伸缩、两行最小高度和高缩放布局。"""
+
 from src.settings import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
 

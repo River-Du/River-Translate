@@ -1,3 +1,5 @@
+"""验证发行标签比较和帮助页的更新操作，覆盖手动下载入口、重试、取消及交接成功后的关闭行为。"""
+
 import io
 import json
 import unittest

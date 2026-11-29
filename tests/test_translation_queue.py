@@ -1,3 +1,5 @@
+"""控制原文编辑、请求完成和历史回填的先后顺序，验证自动翻译触发、待译文本替换与过期结果丢弃。"""
+
 import tkinter as tk
 
 from tests.app_case import TranslatorAppTestCase

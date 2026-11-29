@@ -1,7 +1,11 @@
 # Copyright (c) 2026 RiverDu
 # SPDX-License-Identifier: MIT
 
-"""Tk 在主线程分发后台任务结果。文件操作按提交顺序执行，网络请求可独立完成。"""
+"""执行后台任务，在 Tk 主线程交付结果及进度回调。
+
+WindowTasks 可独立执行网络请求，也可用单个工作线程按提交顺序处理文件操作。
+有待交付的回调时才轮询 Future。窗口关闭时撤销轮询，已入队的文件操作继续执行。
+"""
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Thread

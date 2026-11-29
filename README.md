@@ -96,7 +96,9 @@ AI 1 默认预填 DeepSeek 和模型 `deepseek-flash`，已有配置沿用原值
 
 运行 `build.bat` 默认生成目录版，`build.bat onefile` 生成单文件版。脚本会在项目的 `.venv` 中安装或复用 PyInstaller，首次安装需要联网。打包支持 Python 3.8 及以上版本，PyInstaller 不支持 3.10.0。
 
-构建产物位于 `dist/River Translate/`。脚本在构建成功后替换 EXE 和运行库，保留该目录已有的 `user_data`。源码模块与维护约定见 [AGENTS.md](AGENTS.md)。
+构建产物位于 `dist/River Translate/`。脚本在构建成功后替换 EXE 和运行库，保留该目录已有的 `user_data`。
+
+按文件查找实现和对应测试，可查阅[工程结构与文件职责](docs/architecture.md)。修改代码和发布时的约定见 [AGENTS.md](AGENTS.md)。
 
 ## 许可
 

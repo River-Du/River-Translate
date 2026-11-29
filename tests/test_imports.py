@@ -1,3 +1,5 @@
+"""在新解释器中先导入存储和翻译模块，再导入主窗口，验证共用类的身份和模块搜索路径。"""
+
 import subprocess
 import sys
 import unittest

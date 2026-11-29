@@ -1,3 +1,5 @@
+"""用临时历史文件验证去重、上限、删除与清空，覆盖旧数据、只读目录及多进程同时写入。"""
+
 import json
 import multiprocessing
 import unittest

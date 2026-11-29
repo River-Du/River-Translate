@@ -18,20 +18,7 @@ Run regression tests from the repo root with `python -m unittest discover`.
 
 ## Architecture
 
-The application uses Python's standard library. Windows is the desktop target. Keep package imports absolute under `src`.
-
-| Module | Responsibility |
-| --- | --- |
-| `main.py` | Application entry, main-window controls and translation lifecycle. `APP_VERSION` supplies the main title and Help. |
-| `config.py` | Paths, supported languages, engine settings, defaults, validation and display names. |
-| `storage.py` | `ConfigManager` and `HistoryManager`, shared JSON file locking and atomic writes. |
-| `translator.py` | Language detection, translation requests, service clients and API response handling. |
-| `tasks.py` | `WindowTasks` runs background work and delivers results on the Tk thread. |
-| `widgets.py` | Tk styles, shared dialog geometry, ID-based choices and resizable text panes. |
-| `settings.py` | Settings form, connection tests and saving changes. |
-| `views.py` | History and Help windows, including the update controls. |
-| `desktop.py` | Windows DPI and taskbar integration, clipboard monitoring and opening a local directory. |
-| `updates.py` | GitHub release checks, package verification and handoff to the Windows update helper. |
+The Windows application uses Python's standard library. `src/main.py` connects the Tk windows, services and background tasks. Its `APP_VERSION` supplies the main title and Help. For the translation flow and a file-by-file guide to the source, tests, scripts and assets, see [工程结构与文件职责](docs/architecture.md).
 
 ## Configuration and storage
 

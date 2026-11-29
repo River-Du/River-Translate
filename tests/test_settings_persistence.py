@@ -1,3 +1,8 @@
+"""验证设置草稿、连接测试结果和实际写入磁盘的配置。
+
+覆盖跨页保存、写盘期间继续编辑、失败重试，以及打开设置时取消自动翻译等待和暂停剪贴板监听。
+"""
+
 import tkinter as tk
 from threading import Event
 from unittest.mock import patch

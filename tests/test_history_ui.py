@@ -1,3 +1,8 @@
+"""验证历史记录的选中和删除、列宽和滚动条布局，以及拖动表头时能否避免误回填。
+
+检查历史文件被锁定或损坏时的按钮和提示，以及关闭主窗口后已提交的历史写入。
+"""
+
 import tkinter as tk
 from threading import Event
 from unittest.mock import patch

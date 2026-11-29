@@ -1,4 +1,12 @@
-﻿param([Parameter(Mandatory)][int]$ParentProcessId)
+﻿<#
+.SYNOPSIS
+    在主进程退出后应用已校验的 Windows 目录版更新。
+.DESCRIPTION
+    收到安装许可后替换 EXE 和 _internal，启动新版并等待其确认。新版提前退出时尝试恢复旧文件。
+.PARAMETER ParentProcessId
+    发起更新的应用进程 ID。助手等待它退出，再替换文件。
+#>
+param([Parameter(Mandatory)][int]$ParentProcessId)
 
 $ErrorActionPreference = 'Stop'
 $stage = [IO.Path]::GetFullPath($PSScriptRoot)

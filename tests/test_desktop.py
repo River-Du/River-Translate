@@ -1,3 +1,5 @@
+"""模拟剪贴板序号和读取失败，验证忙碌文本会重试、图片和程序自己的复制会跳过。"""
+
 import tkinter as tk
 import unittest
 from unittest.mock import Mock, patch

@@ -1,1 +1,1 @@
-"""River Translate regression tests."""
+"""回归测试包，供 unittest 从项目根目录发现用例，也供各测试导入共享的窗口测试基类。"""

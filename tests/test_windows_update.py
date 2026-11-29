@@ -1,3 +1,8 @@
+"""在临时安装目录中验证 Windows x64 目录版更新。
+
+覆盖附件选择、摘要及目录结构校验、取消后的清理、助手就绪与退出，以及新版启动确认。
+"""
+
 import hashlib
 import io
 import os

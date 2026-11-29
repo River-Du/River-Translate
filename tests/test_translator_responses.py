@@ -1,3 +1,5 @@
+"""用模拟 HTTP 或服务响应验证各引擎的请求格式、译文解析、超时、认证失败及格式错误提示。"""
+
 import io
 import json
 import socket

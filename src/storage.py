@@ -1,7 +1,11 @@
 # Copyright (c) 2026 RiverDu
 # SPDX-License-Identifier: MIT
 
-"""配置和历史的 JSON 持久化。跨进程读写使用同一文件锁，写入后原子替换。"""
+"""在 user_data 中读写配置和翻译历史。
+
+ConfigManager 根据本窗口上次保存的状态，将本次更改合并到磁盘配置。
+HistoryManager 管理历史去重、条数上限和删除。每个 JSON 文件有独立的跨进程锁，写入时使用原子替换。
+"""
 
 import copy
 import json

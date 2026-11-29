@@ -1,3 +1,5 @@
+"""验证语言交换、回填、复制与清空，并检查终止翻译和历史写入失败时译文及按钮的状态。"""
+
 from unittest.mock import patch
 
 from tests.app_case import TranslatorAppTestCase

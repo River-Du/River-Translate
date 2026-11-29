@@ -1,3 +1,5 @@
+"""验证自动中英方向、引擎配置与工厂的对应关系，以及重命名和历史回填后下拉框的选中项。"""
+
 import json
 import tkinter as tk
 import unittest

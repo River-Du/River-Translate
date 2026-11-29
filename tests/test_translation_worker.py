@@ -1,3 +1,5 @@
+"""验证请求使用提交时的设置、网络任务可独立完成，以及成功或失败结果如何交回 Tk 并影响历史。"""
+
 from threading import Event, get_ident
 from unittest.mock import patch
 

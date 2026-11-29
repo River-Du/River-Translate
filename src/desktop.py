@@ -1,7 +1,11 @@
 # Copyright (c) 2026 RiverDu
 # SPDX-License-Identifier: MIT
 
-"""桌面系统集成：进程外观、配置目录和 Windows 剪贴板。"""
+"""接入桌面系统的进程外观、文件管理器和剪贴板。
+
+在创建主窗口前配置 Windows DPI 感知和任务栏标识。ClipboardMonitor 按剪贴板序号识别新文本，
+交给主窗口决定是否翻译。设置窗口通过 open_directory 打开数据目录。
+"""
 
 import ctypes
 import os
