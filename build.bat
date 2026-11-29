@@ -139,7 +139,11 @@ if exist "%OUTPUT_INTERNAL%\" (
     move "%OUTPUT_INTERNAL%" "%BUILD_DIR%\previous_internal" >nul || exit /b 1
 )
 if /I "%BUILD_MODE%"=="onedir" (
-    move "%STAGE_APP%\_internal" "%OUTPUT_INTERNAL%" >nul || goto :restore_previous
+    rem A just-built runtime can be briefly locked by another Windows process.
+    for /l %%i in (1,1,10) do if exist "%STAGE_APP%\_internal\" (
+        move "%STAGE_APP%\_internal" "%OUTPUT_INTERNAL%" >nul 2>nul || "%VENV_PY%" -c "import time; time.sleep(1)"
+    )
+    if exist "%STAGE_APP%\_internal\" goto :restore_previous
 )
 move /y "%STAGE_APP%\%APP_NAME%.exe" "%OUTPUT_EXE%" >nul || goto :restore_runtime
 
@@ -155,5 +159,5 @@ exit /b 0
 if exist "%OUTPUT_INTERNAL%\" move "%OUTPUT_INTERNAL%" "%STAGE_APP%\_internal" >nul
 :restore_previous
 if exist "%BUILD_DIR%\previous_internal\" move "%BUILD_DIR%\previous_internal" "%OUTPUT_INTERNAL%" >nul
-echo [ERROR] Failed to publish. Check whether the application is running.
+echo [ERROR] Failed to publish. Close applications using the output files and check folder permissions.
 exit /b 1

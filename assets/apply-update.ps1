@@ -21,6 +21,21 @@ $newExe = Join-Path $stage $exeName
 $newRuntime = Join-Path $stage '_internal'
 $cleanup = $false
 $child = $null
+
+# 文件仍被 Windows 短暂占用时稍后再试。其他错误立即交给回滚流程。
+function Move-Runtime($source, $destination) {
+    for ($attempt = 0; ; $attempt++) {
+        try {
+            [IO.Directory]::Move($source, $destination)
+            return
+        } catch {
+            $code = $_.Exception.GetBaseException().HResult -band 0xffff
+            if ($code -notin 5, 32 -or $attempt -ge 20) { throw }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+}
+
 [IO.File]::WriteAllText((Join-Path $stage 'helper-ready'), '')
 try {
     if ([Console]::ReadLine() -ne 'INSTALL') {
@@ -33,8 +48,8 @@ try {
         throw '请先关闭同一安装目录下的其他 River Translate 窗口。'
     }
     [IO.File]::Move($exe, $oldExe)
-    [IO.Directory]::Move($runtime, $oldRuntime)
-    [IO.Directory]::Move($newRuntime, $runtime)
+    Move-Runtime $runtime $oldRuntime
+    Move-Runtime $newRuntime $runtime
     [IO.File]::Move($newExe, $exe)
     $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
     $env:RIVER_TRANSLATE_UPDATE_STARTUP = '1'
@@ -54,8 +69,8 @@ try {
         if ([IO.File]::Exists($oldExe)) {
             if ([IO.File]::Exists($exe)) { [IO.File]::Move($exe, $newExe) }
             if ([IO.Directory]::Exists($oldRuntime)) {
-                if ([IO.Directory]::Exists($runtime)) { [IO.Directory]::Move($runtime, $newRuntime) }
-                [IO.Directory]::Move($oldRuntime, $runtime)
+                if ([IO.Directory]::Exists($runtime)) { Move-Runtime $runtime $newRuntime }
+                Move-Runtime $oldRuntime $runtime
             }
             [IO.File]::Move($oldExe, $exe)
             $message += "`n已恢复旧版，可重新打开 River Translate。"
