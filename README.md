@@ -1,12 +1,12 @@
 # <img src="assets/app.svg" alt="" width="34"> River Translate
 
-River Translate 是 Windows 桌面纯文本翻译工具，支持谷歌、百度、DeepL 和兼容 OpenAI 接口的 AI 服务。你可以直接输入原文，也可以开启“复制即译”，在浏览器等应用里复制一段文字就能看到译文。以下操作以 V1.6 为例。
+River Translate 是 Windows 桌面纯文本翻译工具，支持谷歌、百度、DeepL 和兼容 OpenAI 接口的 AI 服务。你可以直接输入原文，也可以开启“复制即译”，在浏览器等应用里复制一段文字就能看到译文。以下操作以 V1.6.1 为例。
 
 [日常翻译](#日常翻译) · [设置翻译引擎](#设置翻译引擎) · [通用设置](#通用设置) · [更新与备份](#更新与备份) · [常见问题](#常见问题)
 
 ## 下载与首次翻译
 
-1. 打开发布页，在 **Assets** 中下载 Windows x64 压缩包。文件名形如 `River.Translate.v1.6.windows-x64.zip`，旧版可能省略 `windows-x64`。[下载正式版](https://github.com/River-Du/River-Translate/releases/latest)
+1. 打开发布页，在 **Assets** 中下载 Windows x64 压缩包。文件名形如 `River.Translate.v1.6.1.windows-x64.zip`，旧版可能省略 `windows-x64`。[下载正式版](https://github.com/River-Du/River-Translate/releases/latest)
 2. 压缩包已包含运行环境。将它完整解压到“文档”等可写目录，打开解压后的文件夹，双击 `River Translate.exe`。目录版的 `_internal` 文件夹要与 EXE 放在一起。
 3. 首次打开时，可以直接使用默认的谷歌免费接口。在“原文”框粘贴 `The river is quiet at dawn.`，停顿 1 秒后程序会开始翻译，中文结果显示在下方“译文”框。想立即开始，也可在原文框按 `Enter` 或点“翻译”。
 4. 点“复制”即可复制整段译文，切回要使用译文的应用，按 `Ctrl + V` 粘贴。
@@ -42,7 +42,7 @@ River Translate 是 Windows 桌面纯文本翻译工具，支持谷歌、百度�
 
 ### 找回历史译文
 
-点译文框上方的“历史”，列表按从新到旧显示原文摘要和翻译时间。[历史窗口示例](docs/images/history.png)
+点译文框上方的“历史”，列表按从新到旧显示原文摘要和翻译时间。左下角的“共 3/50 条”表示已保留 3 条记录，上限为 50 条。[历史窗口示例](docs/images/history.png)
 
 - 双击记录即可恢复当时的原文、译文、引擎和语言。也可以选中记录后点“回填”或按 `Enter`。
 - 要删除一条记录，选中后点“删除”或按 `Delete`。点“清空历史”会删除全部记录。若只想暂停记录，可在通用设置中将“历史记录上限”设为 0，已有记录仍可查看。
@@ -111,7 +111,7 @@ River Translate 是 Windows 桌面纯文本翻译工具，支持谷歌、百度�
 
 ### 手动升级或换电脑
 
-源码版和单文件版发现新版时可点“打开下载页”。从 V1.5.1 或更早版本升级到 V1.6，也需要手动下载新版。
+源码版和单文件版发现新版时可点“打开下载页”。从 V1.5.1 或更早版本升级，也需要手动下载新版。
 
 1. 点“设置 → 配置文件”可打开 `user_data` 文件夹，也可直接在旧 EXE 旁找到它。源码版的数据位于项目根目录。`config.json` 保存设置和 API 密钥，`history.json` 保存翻译历史。
 2. 退出旧版程序，把整个 `user_data` 文件夹复制到私人目录备份。下载新版并解压到新目录。[前往发布页](https://github.com/River-Du/River-Translate/releases)

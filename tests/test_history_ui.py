@@ -20,6 +20,15 @@ class HistoryWindowTests(TranslatorAppTestCase):
                 self.app._on_history_select,
             )
 
+    def show_history(self):
+        self.app.root.attributes("-alpha", 0)
+        self.app.root.deiconify()
+        dialog = self.open_history()
+        dialog.dialog.attributes("-alpha", 0)
+        dialog.dialog.deiconify()
+        self.wait_for(lambda: not dialog._busy)
+        return dialog
+
     def test_delete_selected_refreshes_from_disk_without_restoring_text(self):
         store = self.app.history_mgr
         for source in ("one", "two"):
@@ -65,14 +74,32 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.assertEqual(store.get_all(), [])
         self.assertTrue(dialog.delete_btn.instate(["disabled"]))
 
+    def test_footer_keeps_count_on_one_line_and_wraps_long_messages(self):
+        dialog = self.show_history()
+        window = dialog.dialog
+        window.geometry("{}x{}".format(*window.minsize()))
+        window.update()
+        status = dialog.status_label
+        buttons = (dialog.clear_history_btn, dialog.delete_btn, dialog.restore_btn)
+        positions = [button.winfo_x() for button in buttons]
+        count_height = status.winfo_height()
+
+        status.configure(text="共 200/200 条")
+        window.update()
+        self.assertEqual(status.winfo_height(), count_height)
+        status.configure(text="删除失败，请检查历史文件和目录权限。" * 2)
+        window.update()
+        self.assertGreater(status.winfo_height(), count_height)
+        self.assertEqual([button.winfo_x() for button in buttons], positions)
+        controls = (status, *buttons)
+        for left, right in zip(controls, controls[1:]):
+            self.assertLess(left.winfo_x() + left.winfo_width(), right.winfo_x())
+        self.assertEqual(positions[-1] + buttons[-1].winfo_width(), status.master.winfo_width())
+        self.assertTrue(status.winfo_y() <= buttons[0].winfo_y() < status.winfo_y() + status.winfo_height())
+
     def test_resizing_history_columns_preserves_selection_without_restoring(self):
-        self.app.root.attributes("-alpha", 0)
-        self.app.root.deiconify()
         self.assertTrue(self.app.history_mgr.add({"source_text": "saved"}))
-        dialog = self.open_history()
-        dialog.dialog.attributes("-alpha", 0)
-        dialog.dialog.deiconify()
-        self.wait_for(lambda: not dialog._busy)
+        dialog = self.show_history()
         tree = dialog.tree
         item, = tree.get_children()
         tree.selection_set(item)
@@ -102,14 +129,9 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.assertEqual(self.app.input_text.get("1.0", "end-1c"), "")
 
     def test_resizing_history_window_keeps_the_time_column_anchored_to_the_right(self):
-        self.app.root.attributes("-alpha", 0)
-        self.app.root.deiconify()
         self.assertTrue(self.app.history_mgr.add({"source_text": "saved"}))
-        dialog = self.open_history()
+        dialog = self.show_history()
         window = dialog.dialog
-        window.attributes("-alpha", 0)
-        window.deiconify()
-        self.wait_for(lambda: not dialog._busy)
         tree = dialog.tree
         item, = tree.get_children()
         scrollbar, = [w for w in tree.master.winfo_children() if w != tree]

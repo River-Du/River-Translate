@@ -89,8 +89,8 @@ def show_dialog(window, parent, width, height, *, modal=False):
         window.grab_set()
 
 
-def wrapping_label(parent, **options):
-    label = ttk.Label(parent, width=1, **options)
+def wrapping_label(parent, *, width=1, **options):
+    label = ttk.Label(parent, width=width, **options)
     label.bind("<Configure>", lambda event: label.configure(wraplength=event.width))
     return label
 

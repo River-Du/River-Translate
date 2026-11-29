@@ -212,17 +212,18 @@ class HistoryDialog:
         main.pack(fill=tk.BOTH, expand=True)
 
         # 底部栏先锚定，窗口缩小时优先保留状态和操作按钮。
-        bf = ttk.Frame(main)
-        bf.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
+        footer = ttk.Frame(main)
+        footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
+        footer.columnconfigure(0, weight=1)
 
-        self.status_label = ttk.Label(bf, text="正在读取历史…", foreground="gray")
-        self.status_label.pack(anchor=tk.W, pady=(0, 4))
-        self.restore_btn = ttk.Button(bf, text="回填", width=6, command=self._on_select)
-        self.restore_btn.pack(side=tk.RIGHT)
-        self.delete_btn = ttk.Button(bf, text="删除", width=6, command=self._delete_selected)
-        self.delete_btn.pack(side=tk.RIGHT, padx=4)
-        self.clear_history_btn = ttk.Button(bf, text="清空历史", command=self._clear)
-        self.clear_history_btn.pack(side=tk.LEFT)
+        self.status_label = wrapping_label(footer, width=11, text="正在读取历史…", foreground="gray")
+        self.status_label.grid(row=0, column=0, sticky=tk.EW, padx=(0, 8))
+        self.clear_history_btn = ttk.Button(footer, text="清空历史", width=0, command=self._clear)
+        self.clear_history_btn.grid(row=0, column=1)
+        self.delete_btn = ttk.Button(footer, text="删除", width=4, command=self._delete_selected)
+        self.delete_btn.grid(row=0, column=2, padx=(8, 4))
+        self.restore_btn = ttk.Button(footer, text="回填", width=4, command=self._on_select)
+        self.restore_btn.grid(row=0, column=3)
 
         # Treeview 样式：增高行 + 字体
         table_font = font.Font(root=self.dialog, font=FONT)
