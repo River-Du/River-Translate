@@ -33,30 +33,6 @@ from src.widgets import (
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.6"
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
-HELP_TEXT = (
-    f"{APP_DISPLAY_NAME}  {APP_VERSION}\n\n"
-    "【快捷键】\n"
-    "在原文框内按 Enter 翻译，按 Ctrl + Enter 或 Shift + Enter 换行。\n"
-    "Esc 清空原文和译文。翻译中按 Esc 终止等待，程序会忽略随后返回的结果。\n\n"
-    "【语言】\n"
-    "源语言可设为「自动检测」。\n"
-    "「自动中英」每个汉字计 3 票，其他字母各计 1 票。汉字票数超过半数时译为英语，否则译为中文。\n"
-    "⇄ 交换语言方向，自动选项随位置互换。有译文时将其移入原文框，并清空译文框。\n\n"
-    "【翻译引擎】\n"
-    "谷歌免费接口可直接试用。谷歌 Cloud 和 DeepL 需要 API Key，百度需要 AppID 和 SecretKey。\n"
-    "AI 1 和 AI 2 可分别连接兼容 OpenAI 的服务。在设置中填写接口地址和模型名，按需填写密钥和翻译要求。\n\n"
-    "【可选功能】\n"
-    "「复制即译」将新复制的文本填入原文框并翻译，打开设置期间暂停。\n"
-    "「自动翻译」在停止输入后翻译，打开设置可取消本次等待。等待时间可在「设置 → 通用」调整。\n"
-    "「译后复制」在翻译成功后将译文放入剪贴板。点击图钉可切换窗口置顶，浅蓝底色表示已置顶。\n\n"
-    "【历史与配置】\n"
-    "双击记录或选中后按 Enter 可恢复原文、译文、语言和引擎。点「删除」或按 Delete 可删除选中记录。\n"
-    "将历史记录上限设为 0 可暂停记录并保留已有历史。\n"
-    "「设置 → 配置文件」打开 user_data 目录，其中可能包含 API Key 和翻译文本。\n\n"
-    "【更新】\n"
-    "点击下方「检查更新」查看结果。Windows x64 目录版可下载并重启，其他版本可打开发布页手动升级。\n\n"
-    "项目地址  https://github.com/River-Du/River-Translate"
-)
 
 
 @dataclass(frozen=True)
@@ -535,10 +511,10 @@ class TranslatorApp:
     def _open_help(self):
         if self.help_window is not None and self.help_window.winfo_exists():
             self.help_window.lift()
-            self.help_window.focus_force()
+            self.help_window.focus_lastfor().focus_force()
             return
 
-        self.help_window = open_help(self.root, HELP_TEXT, APP_VERSION, self._network,
+        self.help_window = open_help(self.root, APP_DISPLAY_NAME, APP_VERSION, self._network,
                                      self._on_close, topmost=self.topmost_var.get())
 
     def _on_settings_saved(self, fields):

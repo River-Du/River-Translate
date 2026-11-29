@@ -152,6 +152,24 @@ class WindowLayoutTests(TranslatorAppTestCase):
                     self.assertEqual(second[3], first[3])
                     self.assertIsNone(text.dlineinfo("3.0"))
 
+    def test_help_text_receives_keyboard_navigation_on_open_and_return(self):
+        self.app.input_text.focus_force()
+        self.app.help_btn.invoke()
+        self.root.update()
+        window = self.app.help_window
+        guide, = [w for w in window.winfo_children()[0].winfo_children() if w.winfo_class() == "Text"]
+        self.assertEqual(self.root.focus_get(), guide)
+        guide.event_generate("<Down>")
+        self.root.update()
+        self.assertEqual(guide.yview()[0], 0)
+        self.app.input_text.focus_force()
+        self.app.help_btn.invoke()
+        self.root.update()
+        self.assertEqual(self.root.focus_get(), guide)
+        guide.event_generate("<Next>")
+        self.root.update()
+        self.assertGreater(guide.yview()[0], 0)
+
     def test_dialogs_fit_their_controls_at_large_display_scaling(self):
         old_scale = self.root.tk.call("tk", "scaling")
         self.addCleanup(self.root.tk.call, "tk", "scaling", old_scale)

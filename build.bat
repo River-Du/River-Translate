@@ -110,6 +110,7 @@ echo [INFO] Building %BUILD_MODE% executable...
     %PYINSTALLER_MODE% ^
     --name "%APP_NAME%" ^
     --icon "%ICON_PATH%" ^
+    --add-data "%PROJECT_DIR%\LICENSE;." ^
     --add-data "%ICON_PATH%;assets" ^
     %UPDATE_DATA% ^
     --distpath "%DIST_PATH%" ^

@@ -18,8 +18,30 @@ from src import updates
 from src.widgets import FONT, FONT_BOLD, WINDOW_WIDTH, create_dialog, show_dialog, wrapping_label
 
 
-def open_help(parent, content, version, tasks, close_app, *, topmost=False):
-    window = create_dialog(parent, "帮助", topmost)
+_HELP_SECTIONS = (
+    ("翻译与换行",
+     "在原文框输入或粘贴文本，按 Enter 翻译。\n"
+     "按 Ctrl + Enter 或 Shift + Enter 换行。\n"
+     "翻译中按 Esc 停止等待，空闲时按 Esc 清空原文和译文。"),
+    ("切换语言和引擎",
+     "原文右侧依次是源语言和目标语言。「自动中英」将以中文为主的文本译成英语，其余译成中文。\n"
+     "点 ⇄ 交换语言。有译文时，译文会移入原文框。\n"
+     "谷歌免费接口可直接使用。点右上角的齿轮配置其他引擎，完成后点「保存」。"),
+    ("自动翻译与复制",
+     "「自动翻译」在停止输入后开始，默认等待 1 秒，可在「设置 → 通用」调整。\n"
+     "「复制即译」翻译新复制的文本，打开设置时暂停。\n"
+     "「译后复制」把译文放入剪贴板。"),
+    ("历史与备份",
+     "点「历史」，双击记录或选中后按 Enter 回填。按 Delete 删除选中记录。\n"
+     "将「历史记录上限」设为 0 可暂停记录并保留已有历史。\n"
+     "点「设置 → 配置文件」，复制整个 user_data 文件夹即可备份设置和历史。"),
+    ("检查更新",
+     "点下方「检查更新」。发现新版后，可按提示下载并重启，或打开下载页手动升级。"),
+)
+
+
+def open_help(parent, app_name, version, tasks, close_app, *, topmost=False):
+    window = create_dialog(parent, f"帮助 · {app_name} {version}", topmost)
     main = ttk.Frame(window, padding=14)
     main.pack(fill=tk.BOTH, expand=True)
     footer = _UpdateFooter(main, version, tasks, close_app)
@@ -29,9 +51,14 @@ def open_help(parent, content, version, tasks, close_app, *, topmost=False):
     text.configure(yscrollcommand=scrollbar.set)
     scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
     text.pack(fill=tk.BOTH, expand=True)
-    text.insert("1.0", content)
+    text.tag_configure("heading", font=FONT_BOLD, spacing1=8, spacing3=2)
+    for heading, body in _HELP_SECTIONS:
+        text.insert(tk.END, heading + "\n", "heading")
+        text.insert(tk.END, body + "\n", ())
+    text.mark_set(tk.INSERT, "1.0")
     text.configure(state=tk.DISABLED)
     show_dialog(window, parent, 560, 520)
+    text.focus_set()
     return window
 
 
@@ -42,10 +69,12 @@ class _UpdateFooter(ttk.Frame):
         self.tasks = tasks
         self.close_app = close_app
         self.cancelled = None
+        self.release_url = updates.RELEASES_URL
         self.status = wrapping_label(self)
-        self.action = ttk.Button(self, text="检查更新", command=self._check)
-        self.secondary = ttk.Button(self, text="发布页", command=self._cancel_or_open_release)
+        self.action = ttk.Button(self, text="检查更新", width=0, command=self._check)
+        self.secondary = ttk.Button(self, text="发布页", width=0, command=self._cancel_or_open_release)
         self.action.pack(side=tk.RIGHT)
+        self.secondary.pack(side=tk.RIGHT, padx=(0, 4))
         self.status.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.bind("<Destroy>", self._on_destroy)
 
@@ -65,7 +94,7 @@ class _UpdateFooter(ttk.Frame):
         try:
             release = future.result()
         except Exception:
-            self.status.configure(text="检查失败，请稍后重试。")
+            self.status.configure(text="检查失败，可重试或打开发布页。")
             return
         if release is None:
             self.status.configure(text=f"当前版本 {self.version}，暂无更新。")
@@ -76,8 +105,8 @@ class _UpdateFooter(ttk.Frame):
         package = updates.select_package(release) if install else None
         if package:
             self.action.configure(text="下载并重启", command=lambda: self._download(package, install))
-            self.secondary.pack(side=tk.RIGHT, before=self.status, padx=(0, 4))
         else:
+            self.secondary.pack_forget()
             self.action.configure(text="打开下载页", command=self._cancel_or_open_release)
         self.status.configure(text=f"{tag} 暂无可校验的目录版" if install and not package else f"发现新版本 {tag}")
 

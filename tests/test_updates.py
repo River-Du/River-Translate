@@ -121,3 +121,16 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             self.assertIn("v2.0", status.cget("text"))
             button.invoke()
             browser.assert_called_once_with(RELEASES_URL + "/tag/v2.0")
+
+    def test_release_page_remains_available_after_a_failed_check(self):
+        with patch("src.updates.latest_update", side_effect=OSError()), patch("src.views.webbrowser.open") as browser:
+            status, button = self.open_help_footer()
+            button.invoke()
+            self.run_job()
+            self.app.root.update()
+            self.assertIn("检查失败", status.cget("text"))
+            page = button.master.secondary
+            self.assertTrue(page.winfo_manager())
+            browser.assert_not_called()
+            page.invoke()
+            browser.assert_called_once_with(RELEASES_URL)

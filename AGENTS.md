@@ -1,45 +1,44 @@
-# AGENTS.md
+# River Translate 维护约定
 
-## Run
+## 修改原则
 
-```bash
+- 应用只依赖 Python 标准库，界面优先使用 Tk 原生机制，风格与相邻代码一致。小功能若需要复杂补丁或偏离项目惯例，保留现有实现，向用户说明取舍。
+- 修改前检查相近功能、调用方、测试和已有用户数据。能共用的逻辑尽量复用，减少重复校验和多余抽象。
+- README 面向使用者，帮助页提供可直接照做的操作说明。按文件查找实现和测试请看[工程结构与文件职责](docs/architecture.md)。
+
+## 运行与验证
+
+在仓库根目录运行以下命令。源码支持带 tkinter 的 Python 3.8+，应用和测试统一使用 `src.*` 导入。
+
+```shell
 python src/main.py
+python -m unittest discover
 ```
 
-Python 3.8+ required. No install step — run directly from repo root. `run.bat` uses `pythonw -m src.main` (no console window). Use `src.*` package imports throughout the app and tests.
+Windows 的 `run.bat` 使用 `pythonw -m src.main` 启动。调试启动错误时使用上面的终端命令。
 
-Run regression tests from the repo root with `python -m unittest discover`.
+## 翻译与界面
 
-## Making changes
+- `main.py` 连接各窗口和服务。`APP_VERSION` 同时用于主窗口、帮助和版本比较。帮助正文与更新操作在 `views.py`，设置表单在 `settings.py`。
+- 提交翻译前建立 `TranslationRequest`，固定本次请求的原文、语言、客户端和超时时间。只有当前请求可以交付译文。启动排队请求前重新核对原文。
+- `WindowTasks` 在后台执行网络或文件操作，在 Tk 主线程处理回调。工作线程不得操作 Tk 控件或调用 `after`。关闭窗口时，让已接收的文件写入完成。
+- 各设置页签保留自己的草稿。测试连接读取当前引擎和超时，编辑参数或切换页签会使旧测试结果失效。保存时校验全部页签，写盘成功后应用提交时的快照。
+- 打开设置或回填历史时取消待执行的自动翻译。复制即译在设置期间暂停，恢复时从当前剪贴板序号开始，跳过程序自己的复制。
+- `TextPanes` 负责原文和译文的等量伸缩及两行最小高度。保留底栏优先布局、图钉选中状态、翻译与终止的颜色反馈，以及三个无箭头下拉框的一致样式。
 
-- If a request would require a disproportionately complex workaround or a departure from project conventions and the user may be unaware of the cost, leave the affected code unchanged and explain the trade-off.
-- Keep code concise, idiomatic, and consistent with the surrounding style. Favor straightforward implementations and avoid speculative safeguards or redundant abstractions.
-- Review related features and modules before editing. Reuse or consolidate shared logic where it improves maintainability, and check compatibility with existing callers and saved data.
+## 配置、引擎与历史
 
-## Architecture
+- `DEFAULT_CONFIG` 定义字段、类型和默认值。`normalize_config()` 补齐缺项、修正无效值并移除旧字段，包括各引擎的子字段。重命名字段时迁移仍有用的旧值。
+- 保存引擎和语言的稳定编号。Provider 显示名称在各引擎间保持唯一。回填旧历史时，未知编号回退到相应下拉框的第一项。
+- 新增语种时更新 `LANGUAGES` 并核对百度、DeepL 的映射。谷歌直接使用配置中的语言编号，DeepL 的英语目标为 `EN-US`。
+- 新增引擎需同步默认配置、显示名称、客户端工厂和设置页签。修改谷歌或 DeepL 的接口模式时核对 `ENGINE_API_MODES`。两个 AI 槽共用 `OpenAITranslator`，翻译要求沿用 `domain` 字段。
+- 主窗口启动时先加载配置。后续配置和历史各用独立的有序任务队列。主窗口和设置页分别提交自己负责的字段，持锁合并到最新文件后原子替换。
+- 历史的新增与单条删除从读取到替换全程持锁。需要向用户提示读取失败时使用 `get_all(raise_on_error=True)`。上限为 0 时暂停新增，保留已有记录。
+- `BASE_DIR` 指向源码根目录或 EXE 所在目录，`RESOURCE_DIR` 定位随包资源。`user_data/` 可能含密钥和译文，保留在本地。
 
-The Windows application uses Python's standard library. `src/main.py` connects the Tk windows, services and background tasks. Its `APP_VERSION` supplies the main title and Help. For the translation flow and a file-by-file guide to the source, tests, scripts and assets, see [工程结构与文件职责](docs/architecture.md).
+## 构建与发布
 
-## Configuration and storage
-
-- `src/config.py` owns the configuration schema, `ConfigManager` and `HistoryManager`. `DEFAULT_CONFIG` defines supported fields and types. `normalize_config()` restores missing or invalid values and drops obsolete keys, including nested engine settings. Migrate renamed fields when their existing values should carry over.
-- Persist engine and language IDs. `engine_names(config)` derives each window's labels from its configuration. Provider names must be distinct from other engine names. Old history records fall back to the first choice for an unknown ID.
-- `BASE_DIR` is the project root in source mode and the EXE directory in packaged builds. `RESOURCE_DIR` locates bundled assets. The ignored `user_data/` directory can contain API keys and translated text.
-- Load configuration before creating widgets. After startup, queue writes through the window's ordered configuration worker. Main-window preferences and settings submit separate field snapshots. Under the file lock each manager merges its local changes into the most recent file, preserving other windows' edits.
-- Submit all history reads and writes for a window to the same ordered worker. Additions and deletions hold the lock from read through replacement. Use `get_all(raise_on_error=True)` where the UI distinguishes a read failure from an empty history. A zero limit pauses recording and keeps existing history accessible.
-
-## Translation, settings and UI
-
-- Construct the client before dispatch so settings and timeout belong to that request. A worker never calls Tk, including `after`. `WindowTasks` delivers futures on the main thread, runs independent network requests concurrently and lets accepted file writes finish on shutdown.
-- Only the active `TranslationRequest` may update the result. Before starting queued work, recheck the pending text against the editor. Opening settings or restoring history cancels pending automatic translation.
-- Add languages to `LANGUAGES` and check the Baidu and DeepL mappings. Google uses the configured codes directly. DeepL overrides the English target with `EN-US`.
-- To add an engine, update its default fields, display name, translator factory and settings tab. Google and DeepL share the API mode definitions with the settings form. Both AI slots use `OpenAITranslator` and store optional translation instructions in the existing `domain` field.
-- Settings keeps all tab widgets alive. Save validates every tab and applies the submitted snapshot on success. A later edit or tab switch invalidates a pending connection result.
-- The main window packs the bottom bar first. `TextPanes` owns sash dragging, equal height changes and the two-line minimum. The blue translate button turns red during a request. The pin uses a checkbutton with the button style. All three choices share the arrowless combobox style.
-- Clipboard monitoring runs only while enabled and outside settings. Starting it records the current copy, and the application's own copies advance that baseline.
-
-## Packaging and updates
-
-- `build.bat` stages builds in `build/` and publishes to `dist/River Translate/`. Preserve packaged `user_data/` across rebuilds and mode switches. Python 3.10.0 supports running from source only because PyInstaller excludes this interpreter version.
-- Publish Windows x64 onedir ZIPs as `River.Translate.<tag>.windows-x64.zip` (legacy `River.Translate.<tag>.zip` also works). Include `River Translate/River Translate.exe` and `River Translate/_internal/`. Built-in updates require the SHA-256 supplied by GitHub. Source and onefile builds only check releases.
-- Preserve `assets/apply-update.ps1` and the startup acknowledgement across onedir releases. The running version's helper replaces files only after approval and keeps the backup until the new app confirms startup.
+- Windows 下运行 `build.bat` 生成目录版（onedir），`build.bat onefile` 生成单文件版。脚本使用项目 `.venv` 和 PyInstaller 6+，打包解释器支持 Python 3.8+，排除 3.10.0。
+- 构建在 `build/` 暂存，产物位于 `dist/River Translate/`。重新打包或切换模式时保留已有的 `user_data/`。
+- Windows x64 目录版附件名为 `River.Translate.<tag>.windows-x64.zip`。ZIP 只含 `River Translate/River Translate.exe` 和 `River Translate/_internal/`，程序资源中包含项目的 `LICENSE`。发布前将 ZIP 解压到新目录，验证能启动。标签版本与 `APP_VERSION` 对应，更新器使用 GitHub 提供的 SHA-256，也识别旧附件名 `River.Translate.<tag>.zip`。
+- 目录版随附 `assets/apply-update.ps1`。更新时使用当前安装的助手，收到安装许可并等到旧进程退出后替换文件，新版确认启动后清理备份。源码和单文件版通过发布页手动升级。
