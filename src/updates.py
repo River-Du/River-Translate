@@ -21,6 +21,8 @@ REPOSITORY = "River-Du/River-Translate"
 RELEASES_URL = f"https://github.com/{REPOSITORY}/releases"
 EXE_NAME = "River Translate.exe"
 UPDATE_HELPER = Path("_internal/assets/apply-update.ps1")
+UPDATE_DIR = ".river-update"
+UPDATE_BUSY = f"已有更新正在安装或需要恢复，请检查 {UPDATE_DIR}"
 
 
 def parse_version(tag):
@@ -62,7 +64,7 @@ def confirm_update_startup():
         install = onedir_install()
         if install is not None:
             try:
-                (install / ".river-update" / f"started-{os.getpid()}").touch()
+                (install / UPDATE_DIR / f"started-{os.getpid()}").touch()
             except OSError:
                 pass  # 助手会保留备份并提示；已经打开的新版仍可使用。
 
@@ -98,6 +100,8 @@ def _check_cancelled(cancelled):
 def start_update(package, install, cancelled, report):
     """助手就绪后返回确认函数。传入 True 开始安装，False 放弃安装。"""
     _check_cancelled(cancelled)
+    if (install / UPDATE_DIR).exists():
+        raise ValueError(UPDATE_BUSY)
     with tempfile.TemporaryDirectory(prefix=".river-download-", dir=install) as stage:
         folder = Path(stage) / "package"
         folder.mkdir()
@@ -117,8 +121,7 @@ def _download(package, archive, cancelled, report):
     size = 0
     last_percent = 0
     with urlopen(package.url, timeout=30) as response:
-        for chunk in iter(lambda: response.read1(256 * 1024), b""):
-            _check_cancelled(cancelled)
+        for chunk in _read_chunks(response, cancelled):
             size += len(chunk)
             if size > package.size:
                 raise ValueError("更新包大小异常")
@@ -131,6 +134,15 @@ def _download(package, archive, cancelled, report):
     _check_cancelled(cancelled)
     if size != package.size or checksum.hexdigest() != package.sha256:
         raise ValueError("更新包校验失败")
+
+
+def _read_chunks(stream, cancelled):
+    while True:
+        _check_cancelled(cancelled)
+        chunk = stream.read1(256 * 1024)
+        if not chunk:
+            return
+        yield chunk
 
 
 def _extract_package(package, folder, cancelled):
@@ -151,7 +163,8 @@ def _extract_package(package, folder, cancelled):
         target = folder.joinpath(*parts[1:])
         target.parent.mkdir(parents=True, exist_ok=True)
         with package.open(member) as source, target.open("xb") as out:
-            shutil.copyfileobj(source, out)
+            for chunk in _read_chunks(source, cancelled):
+                out.write(chunk)
     required = (EXE_NAME, "_internal/assets/app.ico", UPDATE_HELPER)
     if not all((folder / item).is_file() for item in required):
         raise ValueError("更新包不完整，请前往发布页手动升级")
@@ -160,12 +173,12 @@ def _extract_package(package, folder, cancelled):
 def _launch_update(folder, install, cancelled):
     """等待助手就绪，返回一次性确认函数。"""
     # Windows 的 rename 不覆盖已有目录，同时阻止两个实例同时安装。
-    ready = install / ".river-update"
+    ready = install / UPDATE_DIR
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     try:
         folder.rename(ready)
     except FileExistsError:
-        raise ValueError("已有更新正在安装或需要恢复，请检查 .river-update")
+        raise ValueError(UPDATE_BUSY) from None
     process = None
     try:
         process = subprocess.Popen([str(powershell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",

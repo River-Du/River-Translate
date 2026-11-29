@@ -104,12 +104,12 @@ class _UpdateFooter(ttk.Frame):
         if self.cancelled is not None:
             self.cancelled.set()
 
-    def _run(self, task, done, *, daemon):
+    def _run(self, task, done, *args, daemon):
         self.action.configure(state=tk.DISABLED)
 
         def worker():
             try:
-                result = task()
+                result = task(*args)
             except Exception as error:
                 self.schedule(done, None, str(error))
             else:
@@ -119,7 +119,7 @@ class _UpdateFooter(ttk.Frame):
 
     def _check(self):
         self.status.configure(text="正在检查…")
-        self._run(lambda: updates.latest_update(self.version), self._checked, daemon=True)
+        self._run(updates.latest_update, self._checked, self.version, daemon=True)
 
     def _checked(self, release, error=None):
         if not self.winfo_exists():
@@ -131,16 +131,14 @@ class _UpdateFooter(ttk.Frame):
             return
         tag = release["tag_name"]
         self.release_url = f"{updates.RELEASES_URL}/tag/{tag}"
-        self.install = updates.onedir_install()
-        self.package = updates.select_package(release) if self.install else None
-        self.status.configure(text=f"发现新版本 {tag}")
-        if self.package:
-            self.action.configure(text="下载并重启", command=self._download)
+        install = updates.onedir_install()
+        package = updates.select_package(release) if install else None
+        if package:
+            self.action.configure(text="下载并重启", command=lambda: self._download(package, install))
             self.secondary.pack(side=tk.RIGHT, before=self.status, padx=(0, 4))
         else:
-            if self.install:
-                self.status.configure(text=f"{tag} 暂无可校验的目录版")
             self.action.configure(text="打开下载页", command=self._cancel_or_open_release)
+        self.status.configure(text=f"{tag} 暂无可校验的目录版" if install and not package else f"发现新版本 {tag}")
 
     def _cancel_or_open_release(self):
         if self.cancelled is not None:
@@ -155,7 +153,7 @@ class _UpdateFooter(ttk.Frame):
             pass
         self.status.configure(text="无法打开浏览器，请稍后重试。")
 
-    def _download(self):
+    def _download(self, package, install):
         self.cancelled = stop = Event()
         self.secondary.configure(text="取消更新")
         self.status.configure(text="正在连接下载服务器…")
@@ -165,14 +163,8 @@ class _UpdateFooter(ttk.Frame):
             if not stop.is_set():
                 self.status.configure(text=message)
 
-        def download():
-            confirm = updates.start_update(self.package, self.install, stop, lambda msg: self.schedule(progress, msg))
-            if stop.is_set():
-                confirm(False)
-                return None
-            return confirm
-
-        self._run(download, self._finish, daemon=False)
+        self._run(updates.start_update, self._finish, package, install, stop,
+                  lambda msg: self.schedule(progress, msg), daemon=False)
 
     def _finish(self, confirm, error=None):
         cancelled = self.cancelled.is_set()

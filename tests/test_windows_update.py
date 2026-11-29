@@ -74,6 +74,33 @@ class WindowsUpdateTests(unittest.TestCase):
         self.assertEqual(messages, ["已下载 100%", "校验通过，正在解压…", "正在启动更新助手…"])
         self.assertEqual(list(self.install.iterdir()), [self.runtime])
 
+    def test_existing_update_is_preserved_without_downloading(self):
+        backup = self.install / ".river-update/previous.exe"
+        backup.parent.mkdir()
+        backup.write_bytes(b"old")
+        with patch.object(updater, "urlopen") as download, self.assertRaisesRegex(ValueError, "已有更新"):
+            updater.start_update(None, self.install, Event(), self.fail)
+        download.assert_not_called()
+        self.assertEqual(backup.read_bytes(), b"old")
+
+    def test_cancel_while_extracting_a_large_member(self):
+        data = b"x" * (1024 * 1024)
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
+            package.writestr("River Translate/River Translate.exe", data)
+        stop = Event()
+        read = zipfile.ZipExtFile.read1
+
+        def cancel_after_first_read(stream, size):
+            chunk = read(stream, size)
+            stop.set()
+            return chunk
+
+        with zipfile.ZipFile(archive) as package, patch.object(zipfile.ZipExtFile, "read1", cancel_after_first_read):
+            with self.assertRaisesRegex(ValueError, "取消"):
+                updater._extract_package(package, self.install, stop)
+        self.assertLess((self.install / "River Translate.exe").stat().st_size, len(data))
+
     @unittest.skipUnless(sys.platform == "win32", "requires Windows PowerShell")
     def test_helper_exiting_before_handoff_leaves_installation_untouched(self):
         self.helper.write_bytes(b"exit 1")
