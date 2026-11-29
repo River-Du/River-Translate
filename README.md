@@ -26,11 +26,11 @@ Windows 桌面纯文本翻译工具。可以输入、粘贴或复制文本，使
 
 ## 设置翻译引擎
 
-点右上角的齿轮，选择要配置的引擎。“测试连接”使用当前页的参数，“保存”应用所有页签的设置并保留当前译文。[设置界面](docs/images/setting.png)
+点右上角的齿轮，选择要配置的引擎。“测试连接”使用当前选中的接口和密钥。点“保存”或按 `Ctrl + S` 应用所有页签的修改，当前译文会保留。直接关窗会放弃未保存的输入。[DeepL 设置示例](docs/images/setting.png)
 
 | 引擎 | 需要填写的内容 |
 | --- | --- |
-| 谷歌翻译 | 免费接口可直接使用。选 Cloud Translation API 时填写 API Key。 |
+| 谷歌翻译 | 免费接口可直接使用。选 Google Cloud 时填写 Cloud Translation API 的 API Key。 |
 | 百度翻译 | 通用翻译 API 的 AppID 和 SecretKey。 |
 | DeepL | 按账号选择 Free 或 Pro，填写对应的 API Key。 |
 | AI 1 / AI 2 | 可分别配置兼容 OpenAI 的服务，AI 1 默认显示为 DeepSeek。填写 Base URL 和模型名，按需填写 API Key 和翻译要求，例如“保留代码块”。 |
@@ -41,6 +41,6 @@ Windows 桌面纯文本翻译工具。可以输入、粘贴或复制文本，使
 
 点右上角的问号，打开“帮助”，再点“检查更新”。Windows x64 目录版有可用更新包时，关闭同一目录下的其他窗口，再点“下载并重启”。源码版和单文件版通过发布页手动升级。从 V1.5.1 及更早版本升级到 V1.6 也需要手动下载。
 
-点“设置 → 配置文件”可打开 `user_data` 文件夹。`config.json` 保存设置和 API Key，`history.json` 保存翻译历史。手动升级或换电脑时，关闭旧版，把这个文件夹复制到新解压的 EXE 旁，即可沿用设置和历史。
+点“设置 → 打开数据目录”可找到 `user_data` 文件夹。`config.json` 保存设置和 API Key，`history.json` 保存翻译历史。手动升级或换电脑时，关闭旧版，把这个文件夹复制到新解压的 EXE 旁，即可沿用设置和历史。
 
 从源码运行可使用带 tkinter 的 Python 3.8 或更高版本，在项目根目录执行 `python src/main.py`。Windows 也可双击 `run.bat`。[维护与打包](AGENTS.md) · [MIT 许可](LICENSE)

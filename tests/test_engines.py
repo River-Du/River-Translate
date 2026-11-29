@@ -38,6 +38,7 @@ class EngineDefinitionTests(unittest.TestCase):
         self.assertCountEqual(SettingsDialog.TAB_LABELS, SettingsDialog.TABS)
         mode_engines = {code for code, fields in engines.items() if "current_api" in fields}
         self.assertEqual(set(ENGINE_API_MODES), mode_engines)
+        self.assertEqual({code: tuple(options) for code, options in SettingsDialog.API_OPTIONS.items()}, ENGINE_API_MODES)
 
     def test_loading_config_and_creating_clients_agree_on_api_mode(self):
         with TemporaryDirectory() as folder:
@@ -77,8 +78,11 @@ class EngineSelectionTests(TranslatorAppTestCase):
             name = dialog.entries[("ai2", "name")]
             name.delete(0, tk.END)
             name.insert(0, "校对引擎")
-            dialog.api_types["google"].set("cloud")
-            dialog.api_types["deepl"].set("pro")
+            for code, mode in (("google", "cloud"), ("deepl", "pro")):
+                dialog.active_tab.set(code)
+                dialog._switch_tab()
+                next(w for w in dialog.tab_frames[code].winfo_children()
+                     if w.winfo_class() == "TRadiobutton" and w.cget("value") == mode).invoke()
             dialog._save()
             self.wait_for(lambda: not dialog._saving)
             dialog._close()

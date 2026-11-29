@@ -21,7 +21,7 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
                 self.app.root, self.app.config, self.app._network, self.app._save_config_fields,
                 self.app._on_settings_saved, tab,
             )
-        entry = dialog.general_entries["request_timeout_seconds"]
+        entry = dialog.entries["general", "request_timeout_seconds"]
         entry.delete(0, tk.END)
         entry.insert(0, str(timeout))
         return dialog
@@ -40,10 +40,10 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         dialog.test_btn.invoke()
         self.run_job()
         self.app.root.update()
-        self.assertEqual(dialog.settings_status.cget("text"), "连接成功: 你好")
+        self.assertEqual(dialog.settings_status.cget("text"), "AI 1 连接成功: 你好")
 
         dialog.entries[("ai1", "model")].insert(tk.END, "-new")
-        self.assertEqual(dialog.settings_status.cget("text"), "")
+        self.assertEqual(dialog.settings_status.cget("text"), "设置尚未保存")
         self.assertTrue(dialog.test_btn.instate(["!disabled"]))
         translate.assert_called_once_with("hello", "auto", "zh")
 
@@ -70,6 +70,8 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
     @patch("src.translator.GoogleTranslator.translate")
     def test_changed_api_discards_late_results_during_retry(self, translate):
         dialog = self.open_settings(tab="google")
+        key = dialog.entries["google", "api_key"]
+        self.assertTrue(key.instate(["disabled"]))
         dialog.test_btn.invoke()
         old_worker = self.workers.call_args
         free, cloud = [w for w in dialog.tab_frames["google"].winfo_children()
@@ -77,6 +79,8 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         free.invoke()
         self.assertTrue(dialog.test_btn.instate(["disabled"]))
         cloud.invoke()
+        self.assertTrue(key.instate(["!disabled"]))
+        key.insert(0, "sample-cloud-key")
         self.assertTrue(dialog.test_btn.instate(["!disabled"]))
         dialog.test_btn.invoke()
         new_worker = self.workers.call_args
@@ -85,16 +89,54 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.run_job(old_worker)
         self.app.root.update()
         self.assertTrue(dialog.test_btn.instate(["disabled"]))
-        self.assertEqual(dialog.settings_status.cget("text"), "测试中...")
+        self.assertEqual(dialog.settings_status.cget("text"), "正在测试 Google Cloud…")
         translate.side_effect = None
         translate.return_value = "新结果"
         self.run_job(new_worker)
         self.app.root.update()
-        self.assertEqual(dialog.settings_status.cget("text"), "连接成功: 新结果")
+        self.assertEqual(dialog.settings_status.cget("text"), "Google Cloud 连接成功（设置尚未保存）: 新结果")
+
+    @patch("src.translator.GoogleTranslator.translate", return_value="你好")
+    def test_reselecting_the_current_tab_preserves_pending_and_completed_feedback(self, translate):
+        dialog = self.open_settings(tab="google")
+        nav = dialog.content_area.master.winfo_children()[0]
+        tab = next(w for w in nav.winfo_children() if w.cget("value") == "google")
+        dialog.test_btn.invoke()
+        tab.invoke()
+        self.assertTrue(dialog.test_btn.instate(["disabled"]))
+        dialog.test_btn.invoke()
+        self.assertEqual(self.workers.call_count, 1)
+        self.run_job()
+        self.app.root.update()
+        tab.invoke()
+        self.assertEqual(dialog.settings_status.cget("text"), "谷歌免费接口 连接成功: 你好")
+
+    def test_switching_deepl_modes_preserves_both_keys_and_tests_the_selected_one(self):
+        dialog = self.open_settings(tab="deepl")
+        free, pro = [w for w in dialog.tab_frames["deepl"].winfo_children() if w.winfo_class() == "TRadiobutton"]
+        free_key, pro_key = (dialog.entries["deepl", key] for key in ("api_key_free", "api_key_pro"))
+        self.assertTrue(pro_key.instate(["disabled"]))
+        free_key.insert(0, " sample-free ")
+        pro.invoke()
+        self.assertTrue(free_key.instate(["disabled"]))
+        self.assertTrue(pro_key.instate(["!disabled"]))
+        pro_key.insert(0, "sample-pro")
+        dialog.test_btn.invoke()
+        self.assertEqual(self.workers.call_args.args[0].__self__.api_key, "sample-pro")
+        dialog.save_btn.invoke()
+        self.wait_for(lambda: not dialog._saving)
+        saved = ConfigManager(self.app.config_mgr.path).load()["engines"]["deepl"]
+        self.assertEqual((saved["current_api"], saved["api_key_free"], saved["api_key_pro"]),
+                         ("pro", "sample-free", "sample-pro"))
+        free.invoke()
+        self.assertEqual(free_key.get(), "sample-free")
+        self.assertTrue(pro_key.instate(["disabled"]))
+        pro.invoke()
+        self.assertEqual(dialog.settings_status.cget("text"), "")
 
     def test_connection_uses_active_tab_but_save_validates_other_tabs(self):
         dialog = self.open_settings(timeout=45, tab="google")
-        limit = dialog.max_entries["ai2"]
+        limit = dialog.entries["ai2", "max_chars"]
         limit.delete(0, tk.END)
         limit.insert(0, "0")
         dialog.test_btn.invoke()
@@ -104,15 +146,18 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.assertEqual(dialog.active_tab.get(), "ai2")
         self.assertIn("最大字数", dialog.settings_status.cget("text"))
         self.assertEqual(self.app.config["request_timeout_seconds"], 30)
+        dialog.test_btn.invoke()
+        self.assertEqual(self.workers.call_count, 2)
+        self.assertIn("正在测试 AI 2", dialog.settings_status.cget("text"))
 
     def test_saved_auto_translate_delay_is_used_on_next_input(self):
         self.app._on_history_select({"source_text": "hello", "target_text": "你好"})
         self.app.auto_translate_var.set(True)
         dialog = self.open_settings(30)
-        entry = dialog.general_entries["auto_translate_delay_ms"]
+        entry = dialog.entries["general", "auto_translate_delay_ms"]
         entry.delete(0, tk.END)
         entry.insert(0, "350")
-        limit = dialog.max_entries["google"]
+        limit = dialog.entries["google", "max_chars"]
         limit.delete(0, tk.END)
         limit.insert(0, "800")
         dialog._save()
@@ -203,6 +248,8 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         dialog = self.open_settings(tab="ai2")
         model = dialog.entries[("ai2", "model")]
         model.insert(0, "saved-model")
+        default_model = dialog.entries["ai1", "model"]
+        default_model.delete(0, tk.END)
         path = self.app.config_mgr.path
         with _json_lock(path):
             dialog.save_btn.invoke()
@@ -214,6 +261,7 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.assertEqual(self.app.config["engines"]["ai2"]["model"], "saved-model")
         self.assertEqual(ConfigManager(path).load()["engines"]["ai2"]["model"], "saved-model")
         self.assertEqual(model.get(), "saved-model-next")
+        self.assertEqual(default_model.get(), DEFAULT_CONFIG["engines"]["ai1"]["model"])
         dialog.save_btn.invoke()
         self.wait_for(lambda: not dialog._saving)
         self.assertEqual(dialog.settings_status.cget("text"), "保存成功")
@@ -251,12 +299,23 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.assertEqual(model.get(), saved["model"])
         self.assertEqual(dialog.entries[("ai2", "model")].get(), "")
 
-    def test_editing_a_general_setting_clears_old_save_status(self):
+    def test_unsaved_hint_survives_tab_switches_and_clears_after_reverting(self):
         dialog = self.open_settings()
+        self.assertFalse(dialog.test_btn.winfo_manager())
         dialog._save()
         self.wait_for(lambda: not dialog._saving)
         self.assertEqual(dialog.settings_status.cget("text"), "保存成功")
-        dialog.general_entries["auto_translate_delay_ms"].delete(0, tk.END)
+        entry = dialog.entries["general", "auto_translate_delay_ms"]
+        original = entry.get()
+        entry.delete(0, tk.END)
+        self.assertIn("尚未保存", dialog.settings_status.cget("text"))
+        dialog.active_tab.set("baidu")
+        dialog._switch_tab()
+        self.assertTrue(dialog.test_btn.winfo_manager())
+        self.assertIn("尚未保存", dialog.settings_status.cget("text"))
+        dialog.active_tab.set("general")
+        dialog._switch_tab()
+        entry.insert(0, original)
         self.assertEqual(dialog.settings_status.cget("text"), "")
 
     def test_failed_save_restores_form_for_retry(self):

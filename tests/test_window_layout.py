@@ -170,6 +170,21 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.root.update()
         self.assertGreater(guide.yview()[0], 0)
 
+    def test_settings_keyboard_save_keeps_the_form_open_and_focused(self):
+        dialog = SettingsDialog(self.root, self.app.config, self.app._network, self.app._save_config_fields,
+                                self.app._on_settings_saved, "general")
+        entry = dialog.entries["general", "history_max_items"]
+        self.root.update()
+        self.assertEqual(entry.tk_focusNext().cget("text"), "打开数据目录")
+        entry.focus_force()
+        entry.delete(0, "end")
+        entry.insert(0, "0")
+        entry.event_generate("<Control-s>")
+        self.wait_for(lambda: self.app.history_mgr.max_items == 0)
+        self.assertEqual(self.root.focus_get(), entry)
+        self.assertEqual(dialog.settings_status.cget("text"), "保存成功")
+        dialog._close()
+
     def test_dialogs_fit_their_controls_at_large_display_scaling(self):
         old_scale = self.root.tk.call("tk", "scaling")
         self.addCleanup(self.root.tk.call, "tk", "scaling", old_scale)
