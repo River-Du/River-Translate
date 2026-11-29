@@ -175,7 +175,7 @@ class WindowLayoutTests(TranslatorAppTestCase):
                                 self.app._on_settings_saved, "general")
         entry = dialog.entries["general", "history_max_items"]
         self.root.update()
-        self.assertEqual(entry.tk_focusNext().cget("text"), "打开数据目录")
+        self.assertEqual(entry.tk_focusNext().cget("text"), "配置文件")
         entry.focus_force()
         entry.delete(0, "end")
         entry.insert(0, "0")
@@ -199,6 +199,11 @@ class WindowLayoutTests(TranslatorAppTestCase):
             frame = dialog.tab_frames[tab]
             self.assertGreaterEqual(frame.winfo_height(), frame.winfo_reqheight())
             self.assertGreaterEqual(frame.winfo_width(), frame.winfo_reqwidth())
+            buttons = sorted((b for b in dialog.save_btn.master.winfo_children() if b.winfo_ismapped()),
+                             key=lambda b: b.winfo_x())
+            expected = ["配置文件", "保存"] if tab == "general" else ["测试连接", "配置文件", "保存"]
+            self.assertEqual([b.cget("text") for b in buttons], expected)
+            self.assertEqual(len({b.winfo_width() for b in buttons}), 1)
         dialog._close()
 
         self.app._open_help()

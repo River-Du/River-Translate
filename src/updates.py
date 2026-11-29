@@ -22,7 +22,8 @@ from threading import Thread
 from urllib.request import Request, urlopen
 
 REPOSITORY = "River-Du/River-Translate"
-RELEASES_URL = f"https://github.com/{REPOSITORY}/releases"
+PROJECT_URL = f"https://github.com/{REPOSITORY}"
+RELEASES_URL = f"{PROJECT_URL}/releases"
 EXE_NAME = "River Translate.exe"
 UPDATE_HELPER = Path("_internal/assets/apply-update.ps1")
 UPDATE_DIR = ".river-update"

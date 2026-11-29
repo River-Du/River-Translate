@@ -34,7 +34,7 @@ _HELP_SECTIONS = (
     ("历史与备份",
      "点「历史」，双击记录或选中后按 Enter 回填。按 Delete 删除选中记录。\n"
      "将「历史记录上限」设为 0 可暂停记录并保留已有历史。\n"
-     "点「设置 → 打开数据目录」，复制整个 user_data 文件夹即可备份设置和历史。"),
+     "点「设置 → 配置文件」，复制整个 user_data 文件夹即可备份设置和历史。"),
     ("检查更新",
      "点下方「检查更新」。发现新版后，可按提示下载并重启，或打开下载页手动升级。"),
 )
@@ -69,10 +69,9 @@ class _UpdateFooter(ttk.Frame):
         self.tasks = tasks
         self.close_app = close_app
         self.cancelled = None
-        self.release_url = updates.RELEASES_URL
         self.status = wrapping_label(self)
         self.action = ttk.Button(self, text="检查更新", width=0, command=self._check)
-        self.secondary = ttk.Button(self, text="发布页", width=0, command=self._cancel_or_open_release)
+        self.secondary = ttk.Button(self, text="主页", width=0, command=self._cancel_or_open_home)
         self.action.pack(side=tk.RIGHT)
         self.secondary.pack(side=tk.RIGHT, padx=(0, 4))
         self.status.pack(side=tk.LEFT, fill=tk.X, expand=True)
@@ -94,30 +93,33 @@ class _UpdateFooter(ttk.Frame):
         try:
             release = future.result()
         except Exception:
-            self.status.configure(text="检查失败，可重试或打开发布页。")
+            self.status.configure(text="检查失败，可重试或打开项目主页。")
             return
         if release is None:
             self.status.configure(text=f"当前版本 {self.version}，暂无更新。")
             return
         tag = release["tag_name"]
-        self.release_url = f"{updates.RELEASES_URL}/tag/{tag}"
         install = updates.onedir_install()
         package = updates.select_package(release) if install else None
         if package:
             self.action.configure(text="下载并重启", command=lambda: self._download(package, install))
         else:
             self.secondary.pack_forget()
-            self.action.configure(text="打开下载页", command=self._cancel_or_open_release)
+            release_url = f"{updates.RELEASES_URL}/tag/{tag}"
+            self.action.configure(text="打开下载页", command=lambda: self._open_url(release_url))
         self.status.configure(text=f"{tag} 暂无可校验的目录版" if install and not package else f"发现新版本 {tag}")
 
-    def _cancel_or_open_release(self):
+    def _cancel_or_open_home(self):
         if self.cancelled is not None:
             self.cancelled.set()
             self.secondary.configure(state=tk.DISABLED)
             self.status.configure(text="正在取消…")
             return
+        self._open_url(updates.PROJECT_URL)
+
+    def _open_url(self, url):
         try:
-            if webbrowser.open(self.release_url):
+            if webbrowser.open(url):
                 return
         except (OSError, webbrowser.Error):
             pass
@@ -154,7 +156,7 @@ class _UpdateFooter(ttk.Frame):
         if self.winfo_exists():
             self.winfo_toplevel().grab_release()
             self.status.configure(text="已取消更新。" if cancelled else message)
-            self.secondary.configure(text="发布页", state=tk.NORMAL)
+            self.secondary.configure(text="主页", state=tk.NORMAL)
             self.action.configure(text="重新下载", state=tk.NORMAL)
 
 

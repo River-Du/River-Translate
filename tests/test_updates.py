@@ -5,7 +5,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from src.updates import RELEASES_URL, latest_update
+from src.updates import PROJECT_URL, RELEASES_URL, latest_update
 from tests.app_case import TranslatorAppTestCase
 
 
@@ -49,8 +49,9 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             self.app.root.update()
             self.assertEqual(button.cget("text"), "下载并重启")
             secondary = button.master.secondary
+            self.assertEqual(secondary.cget("text"), "主页")
             secondary.invoke()
-            browser.assert_called_once_with(RELEASES_URL + "/tag/v2.0")
+            browser.assert_called_once_with(PROJECT_URL)
             start.side_effect = OSError("offline")
             button.invoke()
             self.run_job()
@@ -65,6 +66,8 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             secondary.invoke()  # 助手已经就绪，主线程尚未确认安装。
             self.app.root.update()
             self.assertIn("已取消", status.cget("text"))
+            self.assertEqual(secondary.cget("text"), "主页")
+            browser.assert_called_once_with(PROJECT_URL)
             start.return_value.assert_called_once_with(False)
             start.return_value.reset_mock()
             close.assert_not_called()
@@ -122,7 +125,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             button.invoke()
             browser.assert_called_once_with(RELEASES_URL + "/tag/v2.0")
 
-    def test_release_page_remains_available_after_a_failed_check(self):
+    def test_home_page_remains_available_after_a_failed_check(self):
         with patch("src.updates.latest_update", side_effect=OSError()), patch("src.views.webbrowser.open") as browser:
             status, button = self.open_help_footer()
             button.invoke()
@@ -130,7 +133,8 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             self.app.root.update()
             self.assertIn("检查失败", status.cget("text"))
             page = button.master.secondary
+            self.assertEqual(page.cget("text"), "主页")
             self.assertTrue(page.winfo_manager())
             browser.assert_not_called()
             page.invoke()
-            browser.assert_called_once_with(RELEASES_URL)
+            browser.assert_called_once_with(PROJECT_URL)

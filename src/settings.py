@@ -102,10 +102,12 @@ class SettingsDialog:
         bottom.pack(fill=tk.X)
 
         bottom.columnconfigure(0, weight=1)
-        ttk.Button(bottom, text="打开数据目录", command=self._open_data_folder).grid(row=0, column=0, sticky=tk.W)
-        self.test_btn = ttk.Button(bottom, text="测试连接", command=self._test_connection)
-        self.test_btn.grid(row=0, column=1, padx=(0, 6))
-        self.save_btn = ttk.Button(bottom, text="保存", command=self._save)
+        button_width = 9
+        self.test_btn = ttk.Button(bottom, text="测试连接", width=button_width, command=self._test_connection)
+        self.test_btn.grid(row=0, column=0, sticky=tk.W)
+        config_btn = ttk.Button(bottom, text="配置文件", width=button_width, command=self._open_data_folder)
+        config_btn.grid(row=0, column=1, padx=(0, 6))
+        self.save_btn = ttk.Button(bottom, text="保存", width=button_width, command=self._save)
         self.save_btn.grid(row=0, column=2)
         self.content_area.pack(fill=tk.BOTH, expand=True)
 
