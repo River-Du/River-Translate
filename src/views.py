@@ -133,6 +133,7 @@ class HistoryDialog:
     def __init__(self, parent, history_mgr, tasks, callback, topmost=False):
         self.history = []
         self._busy = True
+        self._divider_offset = None
         self.history_mgr = history_mgr
         self._tasks = tasks
         self.callback = callback
@@ -183,27 +184,44 @@ class HistoryDialog:
         self.tree.column("time", width=time_width, minwidth=time_width, anchor=tk.CENTER)
 
         sb = ttk.Scrollbar(lf, orient=tk.VERTICAL, command=self.tree.yview)
-        self.tree.configure(yscrollcommand=sb.set, xscrollcommand=self._fit_columns)
+        self.tree.configure(yscrollcommand=sb.set)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.pack(fill=tk.BOTH, expand=True)
 
-        self.tree.bind("<Double-Button-1>", self._on_double_click)
+        self.tree.bind("<ButtonPress-1>", self._on_tree_press)
+        self.tree.bind("<Double-Button-1>", lambda event: self._on_tree_press(event, double=True))
+        self.tree.bind("<B1-Motion>", self._resize_columns)
+        self.tree.bind("<ButtonRelease-1>", self._resize_columns)
         self.tree.bind("<Return>", self._on_select)
         self.tree.bind("<Delete>", self._delete_selected)
         self.tree.bind("<<TreeviewSelect>>", self._refresh_buttons)
         self._refresh_buttons()
 
-    def _fit_columns(self, first, last):
-        visible = float(last) - float(first)
-        if visible >= 1:
+    def _on_tree_press(self, event, *, double=False):
+        region = self.tree.identify_region(event.x, event.y)
+        self._divider_offset = None
+        if region == "separator":
+            self.tree.focus_set()
+            if self.tree.identify_column(event.x) == "#1":
+                self._divider_offset = self.tree.column("source", "width") - event.x
+            return "break"
+        if double and region == "cell":
+            self._on_select()
+            return "break"
+
+    def _resize_columns(self, event):
+        if self._divider_offset is None:
             return
-        # 旧版 Tk 拖动表头时可把时间列挤出视口。用可见比例换算实际宽度，兼容主题边框。
         source, timestamp = self.tree.column("source"), self.tree.column("time")
-        available = round((source["width"] + timestamp["width"]) * visible)
-        if available >= source["minwidth"] + timestamp["minwidth"]:
-            source_width = min(source["width"], available - timestamp["minwidth"])
-            self.tree.column("source", width=source_width)
-            self.tree.column("time", width=available - source_width)
+        total = source["width"] + timestamp["width"]
+        width = max(source["minwidth"], min(event.x + self._divider_offset, total - timestamp["minwidth"]))
+        # 在 Tk 绘制前分配两列宽度，抵达边界后的鼠标移动无需重绘。
+        if width != source["width"]:
+            self.tree.column("source", width=width)
+            self.tree.column("time", width=total - width)
+        if event.type == tk.EventType.Motion:
+            return "break"
+        self._divider_offset = None  # 松开后由 Tk 恢复指针。
 
     def _loaded(self, future, error_message="无法读取 history.json"):
         if not self.dialog.winfo_exists():
@@ -228,11 +246,6 @@ class HistoryDialog:
         status = f"共 {len(entries)}/{limit} 条" if limit else f"共 {len(entries)} 条（已暂停记录）"
         self.status_label.configure(text=status, foreground="gray")
         self._refresh_buttons()
-
-    def _on_double_click(self, event):
-        if self.tree.identify_region(event.x, event.y) == "cell":
-            self._on_select()
-            return "break"
 
     def _preview(self, text, limit=120):
         text = " ".join(str(text).split())

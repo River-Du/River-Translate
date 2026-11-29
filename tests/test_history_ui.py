@@ -70,16 +70,24 @@ class HistoryWindowTests(TranslatorAppTestCase):
         tree = dialog.tree
         item, = tree.get_children()
         tree.selection_set(item)
-        y = tree.bbox(item)[1] // 2
-        for pos, limited in ((-100, "source"), (tree.winfo_width() + 100, "time")):
-            tree.event_generate("<ButtonPress-1>", x=tree.bbox(item, "time")[0], y=y)
-            tree.event_generate("<B1-Motion>", x=pos, y=y)
+        start = tree.column("source", "width")
+        total = start + tree.column("time", "width")
+        minimum = tree.column("source", "minwidth")
+        maximum = total - tree.column("time", "minwidth")
+        x, row_y, _, _ = tree.bbox(item, "time")
+        y = row_y // 2
+        tree.event_generate("<ButtonPress-1>", x=x, y=y)
+        for requested, expected in ((total + 20, maximum), (total + 40, maximum),
+                                    (maximum - 5, maximum - 5), (0, minimum), (-10, minimum)):
+            tree.event_generate("<B1-Motion>", x=x + requested - start, y=y)
+            # 在处理空闲重绘前检查，捕捉先越界、再回弹造成的闪烁。
+            self.assertEqual((tree.column("source", "width"), tree.column("time", "width")),
+                             (expected, total - expected))
             self.app.root.update()
             self.assertEqual(tree.xview(), (0.0, 1.0))
-            tree.event_generate("<ButtonRelease-1>", x=pos, y=y)
-            self.app.root.update()
-            self.assertEqual(tree.column(limited, "width"), tree.column(limited, "minwidth"))
-            self.assertEqual(tree.xview(), (0.0, 1.0))
+        tree.event_generate("<ButtonRelease-1>", x=x, y=y)
+        self.app.root.update()
+        self.assertEqual(tree.column("source", "width"), start)
         self.assertEqual(tree.selection(), (item,))
         for timestamp in (1000, 1100):
             tree.event_generate("<ButtonPress-1>", x=20, y=y, time=timestamp)
