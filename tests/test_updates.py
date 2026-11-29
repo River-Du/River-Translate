@@ -38,8 +38,10 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
         frame = self.app.help_window.winfo_children()[0]
         guide = next(w for w in frame.winfo_children() if w.winfo_class() == "Text")
         about = guide.get("1.0", "end-1c").partition("关于软件\n")[2]
-        for value in details.values():
-            self.assertIn(value, about)
+        self.assertEqual(about.splitlines()[:5], [
+            f"软件名称：{details['APP_DISPLAY_NAME']}", f"作者：{details['APP_AUTHOR']}",
+            f"版本号：{details['APP_VERSION']}", f"发布日期：{details['APP_RELEASE_DATE']}", "---",
+        ])
 
     def open_help_footer(self):
         self.app._open_help()

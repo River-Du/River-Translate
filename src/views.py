@@ -19,6 +19,7 @@ from src.widgets import FONT, FONT_BOLD, WINDOW_WIDTH, create_dialog, show_dialo
 
 
 def _help_sections(app_name, version, author, release_date):
+    """每节可使用自动编号的条目，也可使用保留换行的正文。"""
     return {
         "翻译功能": (
             "在「原文」框输入或粘贴文字，按 Enter 或点「翻译」。点「复制」可复制整段译文。",
@@ -33,9 +34,9 @@ def _help_sections(app_name, version, author, release_date):
             "在设置的「AI 1」或「AI 2」页，可用「翻译要求」指定领域、风格或其他要求，例如「机械工程手册，用短句，保留型号和单位」。",
         ),
         "自动翻译": (
-            "勾选「自动翻译」，默认在停止输入 1 秒后开始翻译，无需再点「翻译」。可在「设置 → 通用」调整等待时间。",
-            "勾选「复制即译」，在任意窗口选中文字，从右键菜单选「复制」或按 Ctrl+C，文字就会自动填入原文框并翻译。读外文网页时强烈推荐试用！",
-            "勾选「译后复制」，翻译成功后译文会自动放入剪贴板，按 Ctrl+V 即可粘贴。若同时开启「复制即译」，翻译期间新复制的原文会优先保留并翻译。",
+            "勾选「自动翻译」，在停止输入 1 秒后自动开始翻译，无需手动点「翻译」。",
+            "勾选「复制即译」，在任意窗口选中文字，从右键菜单选「复制」或按 Ctrl+C，文字就会自动填入原文框并翻译。推荐试用！",
+            "勾选「译后复制」，翻译成功后译文会自动放入剪贴板。若同时开启「复制即译」，翻译期间新复制的原文会优先保留并翻译。",
         ),
         "历史记录": (
             "点「历史」，双击记录就能找回当时的原文和译文。也可选中记录后点「回填」或按 Enter。",
@@ -44,16 +45,16 @@ def _help_sections(app_name, version, author, release_date):
         ),
         "注意事项": (
             "部分网络访问谷歌翻译可能需要代理。连接超时时，可检查网络和代理设置，或切换引擎。",
-            "打开设置会暂停「复制即译」。如果这时复制了文字，关闭设置后再复制一次即可翻译。",
             "使用在线引擎时，原文会发送给所选服务。复制密码或密钥前，请先关闭「复制即译」。",
             "原文框右上角显示当前字数和上限。超出上限时可按段落翻译。用 AI 翻译长文后，可对照原文末段检查是否译完。",
         ),
         "关于软件": (
-            f"软件名称：{app_name}",
-            f"版本号：{version}",
-            f"作者：{author}",
-            f"发布日期：{release_date}",
-            "点下方「主页」，可在 GitHub 查看引擎配置示例和常见问题解答。",
+            f"软件名称：{app_name}\n"
+            f"作者：{author}\n"
+            f"版本号：{version}\n"
+            f"发布日期：{release_date}\n"
+            "---\n"
+            "点下方「主页」，在 GitHub 查看更详细的使用说明。"
         ),
     }
 
@@ -72,10 +73,13 @@ def open_help(parent, app_name, version, tasks, close_app, *, author, release_da
     text.tag_configure("heading", font=FONT_BOLD, spacing1=8, spacing3=2)
     indent = "15p"
     text.tag_configure("item", tabs=(indent,), lmargin2=indent, spacing3=2)
-    for heading, items in _help_sections(app_name, version, author, release_date).items():
+    for heading, body in _help_sections(app_name, version, author, release_date).items():
         text.insert(tk.END, heading + "\n", "heading")
-        for number, item in enumerate(items, 1):
-            text.insert(tk.END, f"{number}.\t{item}\n", "item")
+        if isinstance(body, str):
+            text.insert(tk.END, body + "\n", ())
+        else:
+            for number, item in enumerate(body, 1):
+                text.insert(tk.END, f"{number}.\t{item}\n", "item")
     text.mark_set(tk.INSERT, "1.0")
     text.configure(state=tk.DISABLED)
     show_dialog(window, parent, 560, 520)
