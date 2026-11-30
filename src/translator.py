@@ -12,6 +12,7 @@ import html
 import http.client
 import json
 import random
+import re
 import socket
 import unicodedata
 import urllib.error
@@ -19,6 +20,7 @@ import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from html.entities import html5
 
 from src.config import (
     DEFAULT_REQUEST_TIMEOUT_SECONDS,
@@ -115,9 +117,20 @@ class ParseError(TranslationError):
     pass
 
 
+_HTML_REFERENCE = re.compile(r"&(?:[A-Za-z][A-Za-z0-9]*|#(?:[0-9]+|[xX][0-9A-Fa-f]+));")
+
+
+def _decode_reference(match):
+    reference = match[0]
+    if reference.startswith("&#"):
+        return html.unescape(reference)
+    return html5.get(reference[1:], reference)
+
+
 def _translation_text(value, error_message):
     if isinstance(value, str):
-        text = html.unescape(value)
+        # 译文是纯文本。仅还原完整的字符引用，保留网址中的 &copyMode 等参数。
+        text = _HTML_REFERENCE.sub(_decode_reference, value)
         if text.strip():
             return text
     raise ParseError(error_message)
@@ -212,7 +225,7 @@ class BaseTranslator(ABC):
         try:
             err = json.loads(body)
         except json.JSONDecodeError:
-            return body[:200].strip()
+            err = None
         if not isinstance(err, dict):
             return body[:200].strip()
 
@@ -296,7 +309,7 @@ class BaiduTranslator(BaseTranslator):
             raise ParseError("百度翻译响应格式异常")
 
         if "error_code" in result:
-            code = str(result.get("error_code", ""))
+            code = str(result["error_code"])
             msg = result.get("error_msg", "未知错误")
             if code == "54001":
                 raise AuthError("百度翻译签名错误，请检查 SecretKey")
@@ -371,7 +384,7 @@ class OpenAITranslator(BaseTranslator):
         try:
             content = result["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
-            raise ParseError("响应格式异常，请检查 Base URL 和 Model 是否正确")
+            content = None
         if not isinstance(content, str):
             raise ParseError("响应格式异常，请检查 Base URL 和 Model 是否正确")
         content = content.strip()
@@ -382,10 +395,10 @@ class OpenAITranslator(BaseTranslator):
     def _chat_completions_url(self):
         try:
             url = urllib.parse.urlsplit(self.base_url)
-            if url.scheme not in ("http", "https") or not url.hostname:
+            if url.scheme not in ("http", "https") or not url.hostname or url.port == 0:
                 raise ValueError
         except ValueError:
-            raise AuthError("Base URL 需要填写完整的 http:// 或 https:// 地址") from None
+            raise AuthError("Base URL 需填写完整的 http:// 或 https:// 地址。若指定端口，请填 1–65535。") from None
         path = url.path.rstrip("/")
         if not path.endswith("/chat/completions"):
             path += "/chat/completions" if path.endswith("/v1") else "/v1/chat/completions"

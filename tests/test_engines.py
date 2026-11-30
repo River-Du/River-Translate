@@ -38,7 +38,12 @@ class EngineDefinitionTests(unittest.TestCase):
         self.assertCountEqual(SettingsDialog.TAB_LABELS, SettingsDialog.TABS)
         mode_engines = {code for code, fields in engines.items() if "current_api" in fields}
         self.assertEqual(set(ENGINE_API_MODES), mode_engines)
-        self.assertEqual({code: tuple(options) for code, options in SettingsDialog.API_OPTIONS.items()}, ENGINE_API_MODES)
+        for code, options in SettingsDialog.API_OPTIONS.items():
+            self.assertEqual(tuple(options), ENGINE_API_MODES[code])
+            self.assertIn(engines[code]["current_api"], options)
+            for _, key_field in options.values():
+                if key_field:
+                    self.assertIn(key_field, engines[code])
 
     def test_loading_config_and_creating_clients_agree_on_api_mode(self):
         with TemporaryDirectory() as folder:

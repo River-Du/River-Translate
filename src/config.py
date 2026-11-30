@@ -58,10 +58,12 @@ INT_FIELD_SPECS = {
     "max_chars": (DEFAULT_MAX_CHARS, 100, MAX_ENGINE_MAX_CHARS),
 }
 
-ENGINE_API_MODES = {
-    "google": ("free", "cloud"),
-    "deepl": ("free", "pro"),
+# 接口编号、设置页名称和对应的密钥字段。免费公共接口无需密钥。
+ENGINE_API_OPTIONS = {
+    "google": {"free": ("谷歌免费接口", None), "cloud": ("Google Cloud", "api_key")},
+    "deepl": {"free": ("DeepL Free", "api_key_free"), "pro": ("DeepL Pro", "api_key_pro")},
 }
+ENGINE_API_MODES = {engine: tuple(options) for engine, options in ENGINE_API_OPTIONS.items()}
 
 DEFAULT_CONFIG = {
     "current_engine": "google",
@@ -188,15 +190,15 @@ def normalize_config(loaded):
     return config
 
 
-def _same_config(stored, expected):
+def _same_config(left, right):
     # JSON 的 true、1、1.0 在 Python 中相等，配置字段的类型却不同。
-    if type(stored) is not type(expected):
+    if type(left) is not type(right):
         return False
-    if isinstance(expected, dict):
-        return stored.keys() == expected.keys() and all(
-            _same_config(stored[key], value) for key, value in expected.items()
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(
+            _same_config(value, right[key]) for key, value in left.items()
         )
-    return stored == expected
+    return left == right
 
 
 class ConfigManager:
@@ -219,7 +221,7 @@ class ConfigManager:
         if not isinstance(config, dict):
             return False
         try:
-            if config == self._last_local and self.path.is_file():
+            if _same_config(config, self._last_local) and self.path.is_file():
                 with _json_lock(self.path, reading=True):
                     stored = self._read_file()
                     if _same_config(stored, normalize_config(stored)):
@@ -262,7 +264,7 @@ class ConfigManager:
         for key in previous.keys() - local.keys():
             latest.pop(key, None)
         for key, value in local.items():
-            if key in previous and value == previous[key]:
+            if key in previous and _same_config(value, previous[key]):
                 continue
             if (
                 isinstance(value, dict)

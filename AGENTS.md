@@ -32,7 +32,7 @@ Windows 的 `run.bat` 使用 `pythonw -m src.main` 启动。调试启动错误�
 - 保存引擎和语言的稳定编号。Provider 显示名称在各引擎间保持唯一。回填旧历史时，未知编号回退到相应下拉框的第一项。
 - 新增语种时更新 `LANGUAGES` 并核对百度、DeepL 的映射。谷歌直接使用配置中的语言编号，DeepL 的英语目标为 `EN-US`。
 - 各引擎通过 POST 请求正文提交原文，避免长文本超出网址长度限制。谷歌免费接口和百度使用表单编码，其余接口使用 JSON。
-- 新增引擎需同步默认配置、显示名称、客户端工厂和设置页签。`ENGINE_API_MODES` 定义可用接口，`SettingsDialog.API_OPTIONS` 提供对应的显示名称和密钥字段。两个 AI 槽共用 `OpenAITranslator`，翻译要求沿用 `domain` 字段。
+- 新增引擎需同步默认配置、显示名称、客户端工厂和设置页签。多接口引擎在 `config.ENGINE_API_OPTIONS` 定义接口编号、名称和密钥字段，供配置校验和设置页共用。两个 AI 槽共用 `OpenAITranslator`，翻译要求沿用 `domain` 字段。
 - 主窗口启动时先加载配置。后续配置和历史各用独立的有序任务队列。主窗口和设置页分别提交自己负责的字段，持锁合并到最新文件后原子替换。
 - 历史的新增与单条删除从读取到替换全程持锁。需要向用户提示读取失败时使用 `get_all(raise_on_error=True)`。上限为 0 时暂停新增，保留已有记录。
 - `BASE_DIR` 指向源码根目录或 EXE 所在目录，`RESOURCE_DIR` 定位随包资源。`user_data/` 可能含密钥和译文，保留在本地。

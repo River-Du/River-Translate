@@ -15,6 +15,7 @@ from src.config import (
     AI_ENGINE_CODES,
     BUILTIN_ENGINE_NAMES,
     DEFAULT_CONFIG,
+    ENGINE_API_OPTIONS,
     USER_DATA_DIR,
     parse_config_int,
 )
@@ -39,11 +40,7 @@ class SettingsDialog:
         "ai1": "AI 1",
         "ai2": "AI 2",
     }
-    # 接口名称也用于测试反馈。每个接口只启用自己的密钥框。
-    API_OPTIONS = {
-        "google": {"free": ("谷歌免费接口", None), "cloud": ("Google Cloud", "api_key")},
-        "deepl": {"free": ("DeepL Free", "api_key_free"), "pro": ("DeepL Pro", "api_key_pro")},
-    }
+    API_OPTIONS = ENGINE_API_OPTIONS
 
     def __init__(self, parent, config, tasks, save_fields, callback, initial_tab=None, topmost=False):
         self._tasks = tasks

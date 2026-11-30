@@ -74,6 +74,21 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.assertEqual(store.get_all(), [])
         self.assertTrue(dialog.delete_btn.instate(["disabled"]))
 
+    def test_enter_restores_the_row_without_running_bindings_on_the_closed_table(self):
+        self.assertTrue(self.app.history_mgr.add({"source_text": "original", "target_text": "译文"}))
+        dialog = self.show_history()
+        tree = dialog.tree
+        errors = []
+        root = self.app.root
+        root.tk.call("interp", "bgerror", "", root.register(lambda message, options: errors.append(message)))
+        tree.selection_set(tree.get_children()[0])
+        tree.focus_force()
+        tree.event_generate("<Return>")
+        root.update()
+        self.assertFalse(dialog.dialog.winfo_exists())
+        self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "译文")
+        self.assertEqual(errors, [])
+
     def test_footer_keeps_count_on_one_line_and_wraps_long_messages(self):
         self.assertTrue(self.app.history_mgr.add({"source_text": "saved"}))
         dialog = self.show_history()

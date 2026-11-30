@@ -172,6 +172,23 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.root.update()
         self.assertGreater(guide.yview()[0], 0)
 
+    def test_help_centering_stays_within_the_virtual_desktop_at_either_corner(self):
+        width, height = self.root.minsize()
+        left, top = self.root.winfo_vrootx(), self.root.winfo_vrooty()
+        right, bottom = left + self.root.winfo_vrootwidth(), top + self.root.winfo_vrootheight()
+        for x, y in ((left, top), (right - width, bottom - height)):
+            with self.subTest(x=x, y=y):
+                self.root.geometry(f"{width}x{height}+{x}+{y}")
+                self.root.update()
+                self.app.help_btn.invoke()
+                self.root.update()
+                window = self.app.help_window
+                self.assertGreaterEqual(window.winfo_x(), left)
+                self.assertGreaterEqual(window.winfo_y(), top)
+                self.assertLessEqual(window.winfo_x() + window.winfo_width(), right)
+                self.assertLessEqual(window.winfo_y() + window.winfo_height(), bottom)
+                window.destroy()
+
     def test_settings_keyboard_save_keeps_the_form_open_and_focused(self):
         dialog = SettingsDialog(self.root, self.app.config, self.app._network, self.app._save_config_fields,
                                 self.app._on_settings_saved, "general")

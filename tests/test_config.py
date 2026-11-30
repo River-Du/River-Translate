@@ -160,6 +160,13 @@ class ConfigSaveTests(unittest.TestCase):
         self.assertFalse(self.first.save_fields({"engines": original["engines"]}))
         self.assertEqual(self.path.read_bytes(), b"[")
 
+    def test_saving_equal_values_of_the_wrong_type_uses_the_configured_defaults(self):
+        self.assertTrue(self.first.save_fields({"auto_copy": True, "request_timeout_seconds": 45}))
+        self.assertTrue(self.first.save_fields({"auto_copy": 1, "request_timeout_seconds": 45.0}))
+        saved = self.second.load()
+        self.assertIs(saved["auto_copy"], False)
+        self.assertEqual(saved["request_timeout_seconds"], 30)
+
     def test_excessively_nested_config_falls_back_and_preserves_file(self):
         original = self.first.load()
         self.path.parent.mkdir(exist_ok=True)

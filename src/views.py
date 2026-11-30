@@ -15,7 +15,7 @@ from threading import Event
 from tkinter import font, ttk
 
 from src import updates
-from src.widgets import FONT, FONT_BOLD, WINDOW_WIDTH, StatusText, create_dialog, show_dialog, wrapping_label
+from src.widgets import FONT, FONT_BOLD, WINDOW_WIDTH, StatusText, create_dialog, show_dialog
 
 
 def _help_sections(app_name, version, author, release_date):
@@ -34,7 +34,7 @@ def _help_sections(app_name, version, author, release_date):
             "在设置的「AI 1」或「AI 2」页，可用「翻译要求」指定领域、风格或其他要求，例如「机械工程手册，用短句，保留型号和单位」。",
         ),
         "自动翻译": (
-            "勾选「自动翻译」，在停止输入 1 秒后自动开始翻译，无需手动点「翻译」。",
+            "勾选「自动翻译」，停止输入后就会开始翻译。默认等待 1 秒，可在「设置 → 通用」调整。",
             "勾选「复制即译」，在任意窗口选中文字，从右键菜单选「复制」或按 Ctrl+C，文字就会自动填入原文框并翻译。推荐试用！",
             "勾选「译后复制」，翻译成功后译文会自动放入剪贴板。若同时开启「复制即译」，翻译期间新复制的原文会优先保留并翻译。",
         ),
@@ -217,7 +217,8 @@ class HistoryDialog:
         footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
         footer.columnconfigure(0, weight=1)
 
-        self.status_label = wrapping_label(footer, width=11, text="正在读取历史…", foreground="gray")
+        self.status_label = ttk.Label(footer, width=11, text="正在读取历史…", foreground="gray")
+        self.status_label.bind("<Configure>", lambda event: event.widget.configure(wraplength=event.width))
         self.status_label.grid(row=0, column=0, sticky=tk.EW, padx=(0, 8))
         self.clear_history_btn = ttk.Button(footer, text="清空历史", width=0, command=self._clear)
         self.clear_history_btn.grid(row=0, column=1)
@@ -266,8 +267,7 @@ class HistoryDialog:
                 self._divider_offset = self.tree.column("source", "width") - event.x
             return "break"
         if double and region == "cell":
-            self._on_select()
-            return "break"
+            return self._on_select()
 
     def _resize_columns(self, event):
         if self._divider_offset is None:
@@ -335,6 +335,7 @@ class HistoryDialog:
         if row:
             self.callback(self.history[self.tree.index(row)])
             self.dialog.destroy()
+        return "break"  # 回填已处理按键，阻止 Treeview 再访问已关闭的控件。
 
     def _delete_selected(self, event=None):
         row = self._selected_row()

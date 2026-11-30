@@ -75,6 +75,13 @@ class TranslatorResponseTests(unittest.TestCase):
             [None, [], [42], [[42]], [[[42]]], [[[" "]]], [[["&nbsp;"]]]],
         )
 
+    def test_literal_url_parameters_survive_decoding_html_references(self):
+        url = "https://example.org/?id=7&notified=1&copyMode=plain"
+        self.check_responses(
+            "google", {}, [[[url + " &notdraft; &notin; &amp; &#38; &#x4E2D; &amp;lt;"]]],
+            url + " &notdraft; ∉ & & 中 &lt;", [],
+        )
+
     def test_google_cloud_translations(self):
         self.check_responses(
             "google", {"current_api": "cloud", "api_key": "test"},
@@ -116,7 +123,8 @@ class TranslatorResponseTests(unittest.TestCase):
                 self.assertEqual(send.call_args.args[0], base + "/v1/chat/completions" + query)
 
     def test_invalid_chat_endpoint_is_reported_before_sending(self):
-        for url in ("localhost:8000", "file:///service", "https://", "https://[::1"):
+        for url in ("localhost:8000", "file:///service", "https://", "https://[::1",
+                    "http://localhost:port", "http://localhost:65536", "http://localhost:0"):
             client = create_translator("ai2", {"engines": {"ai2": {"base_url": url, "model": "m"}}})
             with self.subTest(url=url), patch.object(client, "_request") as send:
                 with self.assertRaisesRegex(AuthError, "Base URL"):

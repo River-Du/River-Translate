@@ -85,16 +85,14 @@ def show_dialog(window, parent, width, height, *, modal=False):
     width, height = max(width, min_width), max(height, min_height)
     x = parent.winfo_rootx() + (parent.winfo_width() - width) // 2
     y = parent.winfo_rooty() + (parent.winfo_height() - height) // 2
+    # 使用虚拟桌面边界，保留左侧或上方副屏的负坐标。
+    left, top = window.winfo_vrootx(), window.winfo_vrooty()
+    x = max(left, min(x, left + window.winfo_vrootwidth() - width))
+    y = max(top, min(y, top + window.winfo_vrootheight() - height))
     window.geometry(f"{width}x{height}+{x}+{y}")
     window.deiconify()
     if modal:
         window.grab_set()
-
-
-def wrapping_label(parent, *, width=1, **options):
-    label = ttk.Label(parent, width=width, **options)
-    label.bind("<Configure>", lambda event: label.configure(wraplength=event.width))
-    return label
 
 
 def replace_text(widget, text, tags=()):
