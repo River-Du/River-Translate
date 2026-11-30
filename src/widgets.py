@@ -13,49 +13,19 @@ from tkinter import font, ttk
 from src.config import APP_ICON_PATH
 
 WINDOW_WIDTH = 600
-FONT = ("Microsoft YaHei UI", 11)
-FONT_BOLD = ("Microsoft YaHei UI", 11, "bold")
-FONT_BTN = ("Microsoft YaHei UI", 13, "bold")
+FONT = "TkDefaultFont"
+FONT_BOLD = "TkHeadingFont"
 
 FIELD_BORDER = "#B9C3CC"
 FIELD_FOCUS_BORDER = "#6487A6"
-CONTROL_FOREGROUND = "#343A40"
-DISABLED_FOREGROUND = "#898E93"
-CONTROL_HEIGHT = 36
 
 
 def setup_style(root):
-    style = ttk.Style(root)
-    for theme in ("vista", "clam", "default"):
-        if theme in style.theme_names():
-            style.theme_use(theme)
-            break
-    for control in ("TButton", "TCheckbutton", "TRadiobutton", "TCombobox"):
-        style.configure(control, font=FONT, foreground=CONTROL_FOREGROUND)
-        style.map(control, foreground=[("disabled", DISABLED_FOREGROUND)])
-    style.configure("TCheckbutton", padding=(2, 0))
-    extra = max(0, CONTROL_HEIGHT - font.Font(root=root, font=FONT).metrics("linespace") - 4)
-    top, bottom = extra // 2, extra - extra // 2
-    style.element_create("Compact.field", "from", "clam", "field")
-    for name, content, padx in (("Compact.TCombobox", "Combobox.textarea", 2),
-                                ("TButton", "Button.label", 4)):
-        style.layout(name, [
-            ("Compact.field", {"sticky": "nswe", "children": [
-                ("padding", {"sticky": "nswe", "children": [(content, {"sticky": "nswe"})]}),
-            ]}),
-        ])
-        style.configure(name, bordercolor=FIELD_BORDER, lightcolor="white", fieldbackground="white",
-                        padding=(padx, top, padx, bottom))
-        style.map(name, bordercolor=[("focus", FIELD_FOCUS_BORDER)])
-    style.configure("TButton", anchor=tk.CENTER, shiftrelief=0)
-    style.map("TButton", fieldbackground=[("!disabled", "pressed", "#B8D5EC"),
-                                          ("!disabled", "selected", "#C7DEEF"),
-                                          ("!disabled", "active", "#E9F3FB")])
-    style.map("Compact.TCombobox", fieldbackground=[("readonly", "white")])
-    style.configure("TLabel", font=FONT)
-    style.configure("TEntry", font=FONT)
-    root.option_add("*TCombobox*Listbox.font", FONT)
-    root.option_add("*TCombobox*Listbox.foreground", CONTROL_FOREGROUND)
+    ttk.Style(root).configure("Toolbutton", anchor=tk.CENTER)
+    ui_font = font.Font(root=root, name=FONT, exists=True)
+    reading_size = ui_font.actual("size") + 2
+    root.option_add("*Text.font", (ui_font.actual("family"), reading_size))
+    font.Font(root=root, name=FONT_BOLD, exists=True).configure(size=reading_size, weight="bold")
 
 
 def apply_window_icon(window):
@@ -138,7 +108,8 @@ class ChoiceBox(ttk.Combobox):
     """向用户显示名称，向调用方提供稳定的配置键。"""
 
     def __init__(self, parent, choices, selected, width, on_select):
-        super().__init__(parent, state="readonly", style="Compact.TCombobox", font=FONT, width=width)
+        # 沿用主题的输入框外观，保留完整边框和 Combobox 的弹出、选择行为。
+        super().__init__(parent, state="readonly", style="TEntry", font=FONT, width=width)
         self.set_choices(choices, selected)
 
         def notify_change(event):
@@ -170,7 +141,7 @@ def _add_text_box(pane, row, **options):
     field.grid(row=row, column=0, sticky="nsew")
     pane.rowconfigure(row, weight=1)
     # 正文与外框共用网格单元，拖动分隔条时一次布局即可同步移动和缩放正文。
-    text = tk.Text(pane, font=FONT, width=1, height=2, wrap=tk.WORD,
+    text = tk.Text(pane, width=1, height=2, wrap=tk.WORD,
                    borderwidth=0, highlightthickness=0, padx=4, **options)
     scrollbar = ttk.Scrollbar(pane, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)
@@ -189,12 +160,12 @@ class TextPanes(ttk.Frame):
         super().__init__(parent)
         self.columnconfigure(0, weight=1)
         self.input_header = ttk.Frame(self)
-        self.input_header.grid(row=0, column=0, sticky="ew", pady=(0, 2))
+        self.input_header.grid(row=0, column=0, sticky="ew", pady=(0, 4))
         self.input_text = _add_text_box(self, 1, undo=True, background="#FFFDF7")
         self.sash = ttk.Frame(self, height=10, cursor="sb_v_double_arrow")
         self.sash.grid(row=2, column=0, sticky="ew")
         self.output_header = ttk.Frame(self)
-        self.output_header.grid(row=3, column=0, sticky="ew", pady=(0, 2))
+        self.output_header.grid(row=3, column=0, sticky="ew", pady=(0, 4))
         self.notice = ttk.Label(self, foreground="#9A4300")
         self.output_text = _add_text_box(self, 5, state=tk.DISABLED, background="#F3F7FB")
 

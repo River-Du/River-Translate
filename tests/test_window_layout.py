@@ -28,6 +28,26 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.assertLessEqual(
             app.tgt_combo.winfo_rootx() + app.tgt_combo.winfo_width(), app.char_label.winfo_rootx()
         )
+        for combo in (app.engine_combo, app.src_combo, app.tgt_combo):
+            self.assertTrue(combo.instate(["readonly"]))
+            elements = {combo.identify(x, combo.winfo_height() // 2) for x in range(combo.winfo_width())}
+            self.assertFalse(any("arrow" in element for element in elements))
+        for combo in (app.src_combo, app.tgt_combo):
+            for index, label in enumerate(combo["values"]):
+                with self.subTest(label=label):
+                    combo.current(index)
+                    self.root.update_idletasks()
+                    self.assertEqual(combo.xview(), (0.0, 1.0))
+
+    def test_toolbar_buttons_align_and_the_pin_reflects_its_setting(self):
+        app = self.app
+        buttons = (app.topmost_btn, app.settings_btn, app.help_btn)
+        self.assertEqual(len({(b.winfo_rooty(), b.winfo_width(), b.winfo_height()) for b in buttons}), 1)
+        original = app.topmost_var.get()
+        for pinned in (not original, original):
+            app.topmost_btn.invoke()
+            self.assertEqual(app.topmost_var.get(), pinned)
+            self.assertEqual(app.topmost_btn.instate(["selected"]), pinned)
 
     def test_character_counter_keeps_narrow_window_width_across_engines(self):
         app = self.app

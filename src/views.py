@@ -65,7 +65,7 @@ def open_help(parent, app_name, version, tasks, close_app, *, author, release_da
     main.pack(fill=tk.BOTH, expand=True)
     footer = _UpdateFooter(main, version, tasks, close_app)
     footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
-    text = tk.Text(main, width=30, height=5, wrap=tk.CHAR, font=FONT, relief=tk.SOLID,
+    text = tk.Text(main, width=30, height=5, wrap=tk.CHAR, relief=tk.SOLID,
                    borderwidth=1, padx=8, pady=8)
     scrollbar = ttk.Scrollbar(main, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)

@@ -27,7 +27,7 @@ from src.translator import AuthError, TranslationRequest
 from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
 from src.widgets import (
-    FONT_BOLD, FONT_BTN, WINDOW_WIDTH, ChoiceBox, TextPanes, apply_window_icon, replace_text, setup_style,
+    FONT_BOLD, WINDOW_WIDTH, ChoiceBox, TextPanes, apply_window_icon, replace_text, setup_style,
 )
 
 APP_DISPLAY_NAME = "River Translate"
@@ -97,14 +97,14 @@ class TranslatorApp:
 
         # ---- 底部栏（先锚定到最底部，防止窗口缩小时被吞） ----
         bottom = ttk.Frame(main)
-        bottom.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
+        bottom.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
 
         self.translate_btn = tk.Button(bottom, text="翻译", width=8,
                                        command=self._on_translate_button,
-                                       bg="#0078D4", fg="white", font=FONT_BTN,
+                                       bg="#0078D4", fg="white", font=FONT_BOLD,
                                        activebackground="#106EBE", activeforeground="white",
                                        relief=tk.FLAT, padx=8, pady=3)
-        self.translate_btn.pack(side=tk.LEFT, padx=2, pady=2)
+        self.translate_btn.pack(side=tk.LEFT, fill=tk.Y, pady=2)
 
         opt_frame = ttk.Frame(bottom)
         opt_frame.pack(side=tk.RIGHT, padx=(8, 0))
@@ -129,25 +129,27 @@ class TranslatorApp:
 
         # ---- 引擎、设置和置顶 ----
         engine_frame = ttk.Frame(main)
-        engine_frame.pack(fill=tk.X, pady=(0, 8))
+        engine_frame.pack(fill=tk.X, pady=(0, 6))
+        engine_frame.columnconfigure(2, weight=1)
 
         engine_label = ttk.Label(engine_frame, text="引擎：")
-        engine_label.pack(side=tk.LEFT)
+        engine_label.grid(row=0, column=0, sticky=tk.W)
         self.engine_combo = ChoiceBox(engine_frame, engine_names(self.config), self.config["current_engine"],
                                       width=9, on_select=self._on_selection_change)
-        self.engine_combo.pack(side=tk.LEFT)
+        self.engine_combo.grid(row=0, column=1, sticky=tk.NS)
 
         self.topmost_var = tk.BooleanVar(self.root, value=self.config["always_on_top"])
         self.topmost_btn = ttk.Checkbutton(
-            engine_frame, text="📌", width=3, style="TButton",
+            engine_frame, text="📌", width=3, style="Toolbutton",
             variable=self.topmost_var, command=self._toggle_topmost,
         )
 
-        self.help_btn = ttk.Button(engine_frame, text="❔", width=3, command=self._open_help)
-        self.help_btn.pack(side=tk.RIGHT)
-        self.settings_btn = ttk.Button(engine_frame, text="⚙", width=3, command=self._open_settings)
-        self.settings_btn.pack(side=tk.RIGHT, padx=(0, 4))
-        self.topmost_btn.pack(side=tk.RIGHT, padx=(0, 6))
+        self.settings_btn = ttk.Button(engine_frame, text="⚙", width=3, style="Toolbutton",
+                                      command=self._open_settings)
+        self.help_btn = ttk.Button(engine_frame, text="❔", width=3, style="Toolbutton", command=self._open_help)
+        for column, button in enumerate((self.topmost_btn, self.settings_btn, self.help_btn), start=3):
+            engine_frame.columnconfigure(column, uniform="tools")
+            button.grid(row=0, column=column, sticky="nsew", padx=(4, 0))
 
         # ---- 分隔 ----
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))
@@ -160,15 +162,15 @@ class TranslatorApp:
         label_gap = max(0, engine_label.winfo_reqwidth() - input_label.winfo_reqwidth())
         input_label.pack(side=tk.LEFT, padx=(0, label_gap))
         self.src_combo = ChoiceBox(in_header, LANGUAGES, self.config["source_lang"],
-                                   width=7, on_select=self._on_selection_change)
-        self.src_combo.pack(side=tk.LEFT)
+                                   width=8, on_select=self._on_selection_change)
+        self.src_combo.pack(side=tk.LEFT, fill=tk.Y)
 
         self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
-        self.swap_btn.pack(side=tk.LEFT, padx=4)
+        self.swap_btn.pack(side=tk.LEFT, fill=tk.Y, padx=4)
 
         self.tgt_combo = ChoiceBox(in_header, TARGET_LANGUAGE_DISPLAY, self.config["target_lang"],
-                                   width=7, on_select=self._on_selection_change)
-        self.tgt_combo.pack(side=tk.LEFT)
+                                   width=8, on_select=self._on_selection_change)
+        self.tgt_combo.pack(side=tk.LEFT, fill=tk.Y)
 
         self.char_label = ttk.Label(in_header, width=11, anchor=tk.E, foreground="gray")
         self.char_label.pack(side=tk.RIGHT)
@@ -182,18 +184,11 @@ class TranslatorApp:
         out_header = self.editor.output_header
         ttk.Label(out_header, text="译文", font=FONT_BOLD).pack(side=tk.LEFT)
 
-        self.copy_btn = ttk.Button(
-            out_header, text="复制", width=5, command=self._do_copy, state=tk.DISABLED
-        )
-        self.copy_btn.pack(side=tk.RIGHT, padx=2)
-
+        self.copy_btn = ttk.Button(out_header, text="复制", width=5, command=self._do_copy, state=tk.DISABLED)
         self.clear_btn = ttk.Button(out_header, text="清空", width=5, command=self._do_clear)
-        self.clear_btn.pack(side=tk.RIGHT, padx=2)
-
-        self.history_btn = ttk.Button(
-            out_header, text="历史", width=5, command=self._open_history
-        )
-        self.history_btn.pack(side=tk.RIGHT, padx=2)
+        self.history_btn = ttk.Button(out_header, text="历史", width=5, command=self._open_history)
+        for button in (self.copy_btn, self.clear_btn, self.history_btn):
+            button.pack(side=tk.RIGHT, padx=(4, 0))
 
         self.output_text = self.editor.output_text
         self.output_text.tag_configure("error", foreground="#CC0000")
