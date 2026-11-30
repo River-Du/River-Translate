@@ -62,7 +62,7 @@ class OutputActionTests(TranslatorAppTestCase):
 
     def test_real_result_can_match_a_status_and_keeps_whitespace(self):
         request = self.start_translation("original")
-        result = "  翻译中...\n"
+        result = "  翻译中…\n"
         self.app.auto_copy_var.set(True)
         self.finish_translation(request, result)
         self.assertFalse(self.app.output_text.tag_ranges("loading"))

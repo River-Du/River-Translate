@@ -21,6 +21,8 @@ FONT_BOLD = "RiverHeadingFont"
 FIELD_BORDER = "#B9C3CC"
 ACCENT_BORDER = "#96AFC2"
 FIELD_FOCUS_BORDER = "#6487A6"
+WARNING_COLOR = "#9A4300"
+ERROR_COLOR = "#CC0000"
 
 
 def setup_style(root):
@@ -190,7 +192,7 @@ class TextPanes(ttk.Frame):
         self.sash.grid(row=2, column=0, sticky="ew")
         self.output_header = ttk.Frame(self)
         self.output_header.grid(row=3, column=0, sticky="ew", pady=(0, 4))
-        self.notice = ttk.Label(self, foreground="#9A4300")
+        self.notice = ttk.Label(self, foreground=WARNING_COLOR)
         self.output_text = add_scrollable_field(self, 5, tk.Text, state=tk.DISABLED,
                                                 background="#F3F7FB", **text_options)
 

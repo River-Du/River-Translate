@@ -3,7 +3,7 @@
 from tkinter import font, ttk
 
 from src.settings import SettingsDialog
-from src.widgets import FIELD_BORDER, FIELD_FOCUS_BORDER
+from src.widgets import ERROR_COLOR, FIELD_BORDER, FIELD_FOCUS_BORDER, WARNING_COLOR
 from tests.app_case import TranslatorAppTestCase
 
 
@@ -77,6 +77,40 @@ class WindowLayoutTests(TranslatorAppTestCase):
             app.topmost_btn.invoke()
             self.assertEqual(app.topmost_var.get(), pinned)
             self.assertEqual(app.topmost_btn.instate(["selected"]), pinned)
+
+    def test_footer_fits_one_row_and_stays_in_place_while_translating(self):
+        button = self.app.translate_btn
+        bar = button.master
+        options = [w for w in bar.winfo_children() if isinstance(w, ttk.Checkbutton)]
+        self.assertEqual([w.cget("text") for w in options], ["自动翻译", "复制即译", "译后复制"])
+        controls = [button, *options]
+        self.app.input_text.insert("1.0", "example")
+        width, height = self.root.minsize()
+        for window_width in (width, width + 200):
+            self.resize(height, window_width)
+            self.assertEqual(button.winfo_x(), 0)
+            self.assertEqual(options[-1].winfo_x() + options[-1].winfo_width(), bar.winfo_width())
+            for w in controls:
+                self.assertEqual(w.winfo_width(), w.winfo_reqwidth())
+                self.assertLessEqual(abs(2 * w.winfo_y() + w.winfo_height() - bar.winfo_height()), 1)
+            for left, right in zip(controls, controls[1:]):
+                self.assertLess(left.winfo_x() + left.winfo_width(), right.winfo_x())
+
+            layout = [w.winfo_geometry() for w in controls]
+            for label in ("终止", "翻译"):
+                button.invoke()
+                self.root.update()
+                self.assertEqual(button.cget("text"), label)
+                self.assertEqual([w.winfo_geometry() for w in controls], layout)
+
+    def test_character_counter_warns_before_the_limit_and_marks_overflow(self):
+        app = self.app
+        app.config["engines"][app.engine_combo.code]["max_chars"] = 100
+        for count, color in ((84, "gray"), (85, WARNING_COLOR), (100, WARNING_COLOR), (101, ERROR_COLOR)):
+            with self.subTest(count=count):
+                app.input_text.replace("1.0", "end-1c", "字" * count)
+                self.root.update()
+                self.assertEqual(str(app.char_label.cget("foreground")), color)
 
     def test_character_counter_keeps_narrow_window_width_across_engines(self):
         app = self.app

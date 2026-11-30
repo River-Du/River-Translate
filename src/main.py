@@ -27,7 +27,8 @@ from src.translator import AuthError, TranslationRequest
 from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
 from src.widgets import (
-    FONT_BOLD, WINDOW_WIDTH, ChoiceBox, TextPanes, apply_window_icon, replace_text, setup_style,
+    ERROR_COLOR, FONT_BOLD, WARNING_COLOR, WINDOW_WIDTH, ChoiceBox, TextPanes,
+    apply_window_icon, replace_text, setup_style,
 )
 
 APP_DISPLAY_NAME = "River Translate"
@@ -35,6 +36,8 @@ APP_VERSION = "V1.6.1"
 APP_AUTHOR = "River Du"
 APP_RELEASE_DATE = "2026-11-30"
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
+TRANSLATE_BUTTON_OPTIONS = {"text": "翻译", "bg": "#0078D4", "activebackground": "#106EBE"}
+STOP_BUTTON_OPTIONS = {"text": "终止", "bg": "#D83B01", "activebackground": "#A4262C"}
 
 
 @dataclass(frozen=True)
@@ -98,34 +101,29 @@ class TranslatorApp:
         # ---- 底部栏（先锚定到最底部，防止窗口缩小时被吞） ----
         bottom = ttk.Frame(main)
         bottom.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
+        bottom.columnconfigure(0, weight=1)
 
-        self.translate_btn = tk.Button(bottom, text="翻译", width=8,
-                                       command=self._on_translate_button,
-                                       bg="#0078D4", fg="white", font=FONT_BOLD,
-                                       activebackground="#106EBE", activeforeground="white",
-                                       relief=tk.FLAT, padx=8, pady=3)
-        self.translate_btn.pack(side=tk.LEFT, fill=tk.Y, pady=2)
+        self.translate_btn = tk.Button(
+            bottom, command=self._on_translate_button, font=FONT_BOLD, fg="white", activeforeground="white",
+            relief=tk.FLAT, borderwidth=0, padx="5p", pady=1, **TRANSLATE_BUTTON_OPTIONS,
+        )
+        self.translate_btn.grid(row=0, column=0, sticky=tk.W)
 
-        opt_frame = ttk.Frame(bottom)
-        opt_frame.pack(side=tk.RIGHT, padx=(8, 0))
-
+        self.auto_translate_var = tk.BooleanVar(self.root, value=self.config["auto_translate"])
         self.clipboard_translate_var = tk.BooleanVar(
             self.root, value=self.config["clipboard_translate"]
         )
-        ttk.Checkbutton(opt_frame, text="复制即译",
-                        variable=self.clipboard_translate_var,
-                        state=tk.NORMAL if self._clipboard.supported else tk.DISABLED,
-                        command=self._on_clipboard_translate_toggle).grid(row=0, column=0, sticky=tk.W)
-
-        self.auto_translate_var = tk.BooleanVar(self.root, value=self.config["auto_translate"])
-        ttk.Checkbutton(opt_frame, text="自动翻译",
-                        variable=self.auto_translate_var,
-                        command=self._on_auto_translate_toggle).grid(row=1, column=0, sticky=tk.W, pady=(2, 0))
-
         self.auto_copy_var = tk.BooleanVar(self.root, value=self.config["auto_copy"])
-        ttk.Checkbutton(opt_frame, text="译后复制",
-                        variable=self.auto_copy_var,
-                        command=self._save_config).grid(row=0, column=1, padx=(14, 0))
+        options = (
+            ttk.Checkbutton(bottom, text="自动翻译", variable=self.auto_translate_var,
+                            command=self._on_auto_translate_toggle),
+            ttk.Checkbutton(bottom, text="复制即译", variable=self.clipboard_translate_var,
+                            state=tk.NORMAL if self._clipboard.supported else tk.DISABLED,
+                            command=self._on_clipboard_translate_toggle),
+            ttk.Checkbutton(bottom, text="译后复制", variable=self.auto_copy_var, command=self._save_config),
+        )
+        for column, option in enumerate(options, start=1):
+            option.grid(row=0, column=column, padx=("3p", 0))
 
         # ---- 引擎、设置和置顶 ----
         engine_frame = ttk.Frame(main)
@@ -172,7 +170,7 @@ class TranslatorApp:
                                    width=8, on_select=self._on_selection_change)
         self.tgt_combo.pack(side=tk.LEFT, fill=tk.Y)
 
-        self.char_label = ttk.Label(in_header, width=11, anchor=tk.E, foreground="gray")
+        self.char_label = ttk.Label(in_header, width=11, anchor=tk.E)
         self.char_label.pack(side=tk.RIGHT)
 
         # ---- 输入框 ----
@@ -191,7 +189,7 @@ class TranslatorApp:
             button.pack(side=tk.RIGHT, padx=(4, 0))
 
         self.output_text = self.editor.output_text
-        self.output_text.tag_configure("error", foreground="#CC0000")
+        self.output_text.tag_configure("error", foreground=ERROR_COLOR)
         self.output_text.tag_configure("loading", foreground="#888888")
 
     # ========== 快捷键 ==========
@@ -258,9 +256,14 @@ class TranslatorApp:
             text = self.input_text.get("1.0", "end-1c")
         n = len(text)
         limit = self._get_max_chars()
+        color = "gray"
+        if n > limit:
+            color = ERROR_COLOR
+        elif n >= limit * 0.85:
+            color = WARNING_COLOR
         self.char_label.configure(
             text=f"{n}/{limit}" if n <= MAX_ENGINE_MAX_CHARS else f"超限/{limit}",
-            foreground="red" if n >= limit * 0.85 else "gray",
+            foreground=color,
         )
 
     def _cancel_auto_translate(self):
@@ -278,7 +281,7 @@ class TranslatorApp:
             return
         self._cancel_auto_translate()
         self._cancel_translation_state()
-        self._set_output_message("已终止翻译")
+        self._set_output_message("翻译已终止")
 
     def _on_auto_translate_toggle(self):
         self._save_config()
@@ -366,7 +369,7 @@ class TranslatorApp:
 
         request = TranslationRequest.from_config(text, self.config)
         self._set_active_request(request)
-        self._set_output_message("翻译中...")
+        self._set_output_message("翻译中…")
         self._network.submit(request.translate, on_done=partial(self._on_translated, request))
 
     def _on_translated(self, request, future):
@@ -425,11 +428,7 @@ class TranslatorApp:
         self.swap_btn.configure(state=controls)
         for combo in (self.engine_combo, self.src_combo, self.tgt_combo):
             combo.configure(state=tk.DISABLED if translating else "readonly")
-        if translating:
-            label, color, pressed = "终止翻译", "#D83B01", "#A4262C"
-        else:
-            label, color, pressed = "翻译", "#0078D4", "#106EBE"
-        self.translate_btn.configure(text=label, bg=color, activebackground=pressed)
+        self.translate_btn.configure(STOP_BUTTON_OPTIONS if translating else TRANSLATE_BUTTON_OPTIONS)
 
     def _set_output_message(self, msg, error=False):
         self._result_text = None

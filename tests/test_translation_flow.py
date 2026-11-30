@@ -62,7 +62,7 @@ class TranslationQueueTests(TranslatorAppTestCase):
         self.finish_translation(first, "old result")
         self.finish_translation(first, OSError("old error"))
         self.assertIs(self.app._active_request, second)
-        self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "翻译中...")
+        self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "翻译中…")
         self.finish_translation(second, "new result")
         self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "new result")
 
