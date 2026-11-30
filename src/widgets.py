@@ -8,13 +8,14 @@ ChoiceBox 将显示名称映射到稳定的引擎或语言编号。TextPanes 管
 """
 
 import tkinter as tk
-from tkinter import font, ttk
+from tkinter import ttk
 
 from src.config import APP_ICON_PATH
 
 WINDOW_WIDTH = 600
-FONT = "TkDefaultFont"
-FONT_BOLD = "TkHeadingFont"
+FONT = "RiverControlFont"
+FONT_TEXT = "RiverTextFont"
+FONT_BOLD = "RiverHeadingFont"
 
 FIELD_BORDER = "#B9C3CC"
 FIELD_FOCUS_BORDER = "#6487A6"
@@ -22,6 +23,17 @@ FIELD_FOCUS_BORDER = "#6487A6"
 
 def setup_style(root):
     style = ttk.Style(root)
+    # 以系统界面字体为基准，正文与标题比普通控件大一磅。
+    system_font = root.tk.splitlist(root.tk.call("font", "actual", "TkDefaultFont"))
+    control_size = int(root.tk.call("font", "actual", "TkDefaultFont", "-size")) + 1
+    reading_size = control_size + 1
+    root.tk.call("font", "create", FONT, *system_font, "-size", control_size)
+    root.tk.call("font", "create", FONT_TEXT, *system_font, "-size", reading_size)
+    root.tk.call("font", "create", FONT_BOLD, *system_font, "-size", reading_size, "-weight", "bold")
+    style.configure(".", font=FONT)
+    root.option_add("*TCombobox*Listbox.font", FONT)
+    root.option_add("*Text.font", FONT_TEXT)
+
     surface = style.lookup("TFrame", "background")
     style.element_create("Soft.field", "from", "clam", "field")
 
@@ -48,11 +60,6 @@ def setup_style(root):
         "Choice.TEntry", fieldbackground=fill, lightcolor=fill,
         bordercolor=[("disabled", FIELD_BORDER), ("focus", FIELD_FOCUS_BORDER), ("hover", FIELD_FOCUS_BORDER)],
     )
-
-    ui_font = font.Font(root=root, name=FONT, exists=True)
-    reading_size = ui_font.actual("size") + 2
-    root.option_add("*Text.font", (ui_font.actual("family"), reading_size))
-    font.Font(root=root, name=FONT_BOLD, exists=True).configure(size=reading_size, weight="bold")
 
 
 def apply_window_icon(window):

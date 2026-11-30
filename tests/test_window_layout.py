@@ -20,6 +20,15 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.root.update()
         return self.app.input_text.winfo_height(), self.app.output_text.winfo_height()
 
+    def test_controls_and_reading_text_use_adjacent_font_sizes(self):
+        def size(spec):
+            return font.Font(root=self.root, font=spec).actual("size")
+
+        control = size(ttk.Style(self.root).lookup("TButton", "font"))
+        self.assertEqual(size(self.app.src_combo.cget("font")), control)
+        for widget in (self.app.input_text, self.app.output_text, self.app.translate_btn):
+            self.assertEqual(size(widget.cget("font")), control + 1)
+
     def test_language_controls_align_and_fit_at_minimum_width(self):
         app = self.app
         width, height = self.root.minsize()
@@ -248,7 +257,8 @@ class WindowLayoutTests(TranslatorAppTestCase):
         status = footer.status
         narrow = status.winfo_width()
         line_height = status.winfo_height()
-        measure = font.Font(root=self.root, font="TkDefaultFont").measure
+        status_font = ttk.Style(status).lookup(status.winfo_class(), "font")
+        measure = font.Font(root=self.root, font=status_font).measure
         phrase = "更新失败，请检查网络连接后重试。"
         message = phrase * (narrow // measure(phrase) + 1)
         needed = measure(message)
