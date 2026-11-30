@@ -21,7 +21,7 @@ from src.config import (
 )
 from src.desktop import open_directory
 from src.translator import create_translator
-from src.widgets import FONT, StatusLabel, add_footer_button, create_dialog, show_dialog
+from src.widgets import DIALOG_PADDING, FONT, StatusLabel, add_footer_button, create_dialog, show_dialog
 
 
 class SettingsDialog:
@@ -71,18 +71,19 @@ class SettingsDialog:
     # ---------- UI ----------
 
     def _build_ui(self, config):
-        main = ttk.Frame(self.dialog, padding=12)
+        main = ttk.Frame(self.dialog, padding=DIALOG_PADDING)
         main.pack(fill=tk.BOTH, expand=True)
 
-        btn_frame = ttk.Frame(main)
-        btn_frame.pack(fill=tk.X, pady=(0, 4))
+        tab_bar = ttk.Frame(main)
+        tab_bar.pack(fill=tk.X)
 
-        for code in self.TABS:
-            tab = ttk.Radiobutton(btn_frame, text=self.TAB_LABELS[code], style="Toolbutton", padding=(3, 2),
+        for column, code in enumerate(self.TABS):
+            tab_bar.columnconfigure(column, weight=1, uniform="tabs")
+            tab = ttk.Radiobutton(tab_bar, text=self.TAB_LABELS[code], style="Toolbutton", padding=2,
                                   variable=self.active_tab, value=code, command=self._switch_tab)
-            tab.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=1)
+            tab.grid(row=0, column=column, sticky=tk.EW, padx=1)
 
-        ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(4, 5))
+        ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(8, 5))
 
         # 先创建表单，Tab 顺序从页签经过输入框，最后到达底部按钮。
         self.content_area = ttk.Frame(main)

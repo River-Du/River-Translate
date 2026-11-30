@@ -55,11 +55,13 @@ class WindowLayoutTests(TranslatorAppTestCase):
         style = ttk.Style(self.root)
         for combo in (self.app.engine_combo, self.app.src_combo, self.app.tgt_combo):
             name = combo.cget("style")
-            border = style.lookup(name, "bordercolor", ("readonly",))
-            for state in ("hover", "focus"):
-                with self.subTest(combo=combo, state=state):
-                    self.assertNotEqual(style.lookup(name, "bordercolor", ("readonly", state)), border)
-                    self.assertEqual(style.lookup(name, "bordercolor", ("disabled", state)), border)
+            with self.subTest(combo=combo):
+                border = style.lookup(name, "bordercolor", ("readonly",))
+                hover = style.lookup(name, "bordercolor", ("readonly", "hover"))
+                focus = style.lookup(name, "bordercolor", ("readonly", "focus"))
+                self.assertEqual(len({border, hover, focus}), 3)
+                self.assertEqual(style.lookup(name, "bordercolor", ("focus", "hover")), focus)
+                self.assertEqual(style.lookup(name, "bordercolor", ("disabled", "focus", "hover")), border)
 
     def test_toolbar_buttons_align_and_the_pin_reflects_its_setting(self):
         app = self.app
@@ -314,6 +316,10 @@ class WindowLayoutTests(TranslatorAppTestCase):
             expected = ["配置文件", "保存"] if tab == "general" else ["测试连接", "配置文件", "保存"]
             self.assertEqual([b.cget("text") for b in buttons], expected)
             self.assertEqual(len({b.winfo_width() for b in buttons}), 1)
+        tabs = dialog.content_area.master.winfo_children()[0].winfo_children()
+        widths = [tab.winfo_width() for tab in tabs]
+        self.assertLessEqual(max(widths) - min(widths), 1)
+        self.assertTrue(all(tab.winfo_width() >= tab.winfo_reqwidth() for tab in tabs))
         dialog._close()
 
         self.app._open_help()

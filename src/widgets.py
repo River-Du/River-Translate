@@ -13,11 +13,13 @@ from tkinter import ttk
 from src.config import APP_ICON_PATH
 
 WINDOW_WIDTH = 600
+DIALOG_PADDING = 12
 FONT = "RiverControlFont"
 FONT_TEXT = "RiverTextFont"
 FONT_BOLD = "RiverHeadingFont"
 
 FIELD_BORDER = "#B9C3CC"
+ACCENT_BORDER = "#96AFC2"
 FIELD_FOCUS_BORDER = "#6487A6"
 
 
@@ -43,14 +45,14 @@ def setup_style(root):
     style.configure("Toolbutton", anchor=tk.CENTER, fieldbackground=surface,
                     lightcolor=surface, bordercolor=surface)
     tool_colors = (
-        ("pressed", "#95C5EB", "#72A4CB"),
-        ("selected", "#ADD4F1", "#82AFD1"),
-        ("active", "#E5F2FC", "#C2DDED"),
+        ("pressed", "#B9D2E4", "#86A7C0"),
+        ("selected", "#CDDFEC", ACCENT_BORDER),
+        ("active", "#E8EFF4", "#C6D3DD"),
     )
     tool_fill = [("!disabled", state, color) for state, color, _ in tool_colors]
     style.map("Toolbutton", fieldbackground=tool_fill, lightcolor=tool_fill,
               bordercolor=[("!disabled", state, edge) for state, _, edge in tool_colors],
-              foreground=[("!disabled", state, "#173B56") for state, *_ in tool_colors])
+              foreground=[("!disabled", state, "#24455D") for state, *_ in tool_colors])
 
     padding = ("Entry.padding", {"children": [("Entry.textarea", {})]})
     style.layout("Choice.TEntry", [("Soft.field", {"children": [padding]})])
@@ -58,7 +60,7 @@ def setup_style(root):
     fill = [("disabled", surface), ("!disabled", style.lookup("Treeview", "background"))]
     style.map(
         "Choice.TEntry", fieldbackground=fill, lightcolor=fill,
-        bordercolor=[("disabled", FIELD_BORDER), ("focus", FIELD_FOCUS_BORDER), ("hover", FIELD_FOCUS_BORDER)],
+        bordercolor=[("disabled", FIELD_BORDER), ("focus", FIELD_FOCUS_BORDER), ("hover", ACCENT_BORDER)],
     )
 
 
@@ -180,7 +182,7 @@ class TextPanes(ttk.Frame):
 
     def __init__(self, parent):
         super().__init__(parent)
-        text_options = dict(width=1, height=2, wrap=tk.WORD, borderwidth=0, highlightthickness=0, padx=4)
+        text_options = dict(width=1, height=2, wrap=tk.WORD, borderwidth=0, highlightthickness=0, padx=6)
         self.input_header = ttk.Frame(self)
         self.input_header.grid(row=0, column=0, sticky="ew", pady=(0, 4))
         self.input_text = add_scrollable_field(self, 1, tk.Text, undo=True, background="#FFFDF7", **text_options)

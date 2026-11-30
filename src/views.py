@@ -16,7 +16,8 @@ from tkinter import font, ttk
 
 from src import updates
 from src.widgets import (
-    FONT, FONT_BOLD, StatusLabel, add_footer_button, add_scrollable_field, create_dialog, show_dialog,
+    DIALOG_PADDING, FONT, FONT_BOLD, StatusLabel, add_footer_button, add_scrollable_field,
+    create_dialog, show_dialog,
 )
 
 
@@ -63,7 +64,7 @@ def _help_sections(app_name, version, author, release_date):
 
 def open_help(parent, app_name, version, tasks, close_app, *, author, release_date, topmost=False):
     window = create_dialog(parent, f"帮助 · {app_name} {version}", topmost)
-    main = ttk.Frame(window, padding=14)
+    main = ttk.Frame(window, padding=DIALOG_PADDING)
     main.pack(fill=tk.BOTH, expand=True)
     footer = _UpdateFooter(main, version, tasks, close_app)
     footer.grid(row=1, column=0, sticky=tk.EW, pady=(8, 0))
@@ -210,11 +211,11 @@ class HistoryDialog:
             self.tree.column("time", width=width)
 
     def _build_ui(self):
-        main = ttk.Frame(self.dialog, padding=10)
+        main = ttk.Frame(self.dialog, padding=DIALOG_PADDING)
         main.pack(fill=tk.BOTH, expand=True)
 
         footer = ttk.Frame(main)
-        footer.grid(row=1, column=0, sticky=tk.EW, pady=(6, 0))
+        footer.grid(row=1, column=0, sticky=tk.EW, pady=(8, 0))
         footer.columnconfigure(0, weight=1)
 
         self.status_label = StatusLabel(footer)
