@@ -20,7 +20,7 @@ from src.config import (
 )
 from src.desktop import open_directory
 from src.translator import create_translator
-from src.widgets import FONT, WINDOW_WIDTH, create_dialog, show_dialog, wrapping_label
+from src.widgets import FONT, WINDOW_WIDTH, StatusText, create_dialog, show_dialog
 
 
 class SettingsDialog:
@@ -90,21 +90,26 @@ class SettingsDialog:
         # 先创建表单，Tab 顺序从页签经过输入框，最后到达底部按钮。
         self.content_area = ttk.Frame(main)
         self.tab_frames = {code: self._make_tab_frame(code, config) for code in self.TABS}
+        # 用所有表单的自然尺寸定下限，只有当前页参与布局和键盘导航。
+        self.content_area.update_idletasks()
+        forms = self.tab_frames.values()
+        self.content_area.configure(width=max(form.winfo_reqwidth() for form in forms),
+                                   height=max(form.winfo_reqheight() for form in forms))
+        self.content_area.pack_propagate(False)
 
         footer = ttk.Frame(main)
         footer.pack(side=tk.BOTTOM, fill=tk.X)
 
-        self.settings_status = wrapping_label(footer, foreground="gray")
-        self.settings_status.pack(fill=tk.X, pady=(12, 4))
-        self.settings_status.bind("<Configure>", self._fit_content, add="+")
+        self.settings_status = StatusText(footer)
+        self.settings_status.pack(fill=tk.X, pady=(6, 4))
 
         bottom = ttk.Frame(footer)
         bottom.pack(fill=tk.X)
 
-        bottom.columnconfigure(0, weight=1)
         button_width = 9
         self.test_btn = ttk.Button(bottom, text="测试连接", width=button_width, command=self._test_connection)
         self.test_btn.grid(row=0, column=0, sticky=tk.W)
+        bottom.columnconfigure(0, weight=1, minsize=self.test_btn.winfo_reqwidth())
         config_btn = ttk.Button(bottom, text="配置文件", width=button_width, command=self._open_data_folder)
         config_btn.grid(row=0, column=1, padx=(0, 6))
         self.save_btn = ttk.Button(bottom, text="保存", width=button_width, command=self._save)
@@ -171,11 +176,6 @@ class SettingsDialog:
         else:
             self.test_btn.grid()
         self._reset_feedback()
-        self.dialog.update_idletasks()
-        self._fit_content()
-
-    def _fit_content(self, event=None):
-        self.dialog.minsize(self.dialog.winfo_reqwidth(), self.dialog.winfo_reqheight())
 
     # ---------- 读取/写入 ----------
 
@@ -185,7 +185,7 @@ class SettingsDialog:
             open_directory(USER_DATA_DIR)
         except OSError as error:
             self._reset_feedback()
-            self.settings_status.configure(text=f"无法打开数据目录: {error}", foreground="red")
+            self.settings_status.set(f"无法打开数据目录: {error}", "red")
 
     def _form_values(self):
         return {key: variable.get() for key, variable in self._variables.items()}
@@ -221,7 +221,7 @@ class SettingsDialog:
         self._tested_client = None
         self.test_btn.state(["disabled"])
         self.save_btn.state(["disabled"])
-        self.settings_status.configure(text="正在保存配置…", foreground="gray")
+        self.settings_status.set("正在保存配置…", "gray")
         self._save_fields(fields, on_done=partial(self._on_saved, fields, self._form_values()))
 
     def _on_saved(self, fields, submitted, future):
@@ -230,10 +230,7 @@ class SettingsDialog:
         if self.active_tab.get() != "general":
             self.test_btn.state(["!disabled"])
         if not future.result():
-            self.settings_status.configure(
-                text="配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。",
-                foreground="red",
-            )
+            self.settings_status.set("配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。", "red")
             return
         self.callback(fields)
         # 恢复默认模型等规范化的值，同时保留写盘期间的新输入。
@@ -246,9 +243,9 @@ class SettingsDialog:
             self._saved[key] = saved
         self._changes = {key: value for key, value in self._form_values().items() if value != self._saved[key]}
         if self._changes:
-            self.settings_status.configure(text="已保存，当前还有未保存的修改", foreground="gray")
+            self.settings_status.set("已保存，当前还有未保存的修改", "gray")
         else:
-            self.settings_status.configure(text="保存成功", foreground="green")
+            self.settings_status.set("保存成功", "green")
 
     def _validate_engine_names(self, engines):
         used = set(BUILTIN_ENGINE_NAMES.values())
@@ -273,7 +270,7 @@ class SettingsDialog:
         if self.active_tab.get() != tab:
             self.active_tab.set(tab)
             self._switch_tab()
-        self.settings_status.configure(text=message, foreground="red")
+        self.settings_status.set(message, "red")
         entry.focus_set()
         entry.selection_range(0, tk.END)
 
@@ -301,7 +298,7 @@ class SettingsDialog:
         self._tested_client = None
         if not self._saving:
             self.test_btn.state(["disabled" if self.active_tab.get() == "general" else "!disabled"])
-            self.settings_status.configure(text="设置尚未保存" if self._changes else "", foreground="gray")
+            self.settings_status.set("设置尚未保存" if self._changes else "", "gray")
 
     # ---------- 测试连接 ----------
 
@@ -319,7 +316,7 @@ class SettingsDialog:
             name = self.API_OPTIONS[code][fields["current_api"]][0]
         config = {"request_timeout_seconds": timeout, "engines": {code: fields}}
         self._tested_client = client = create_translator(code, config)
-        self.settings_status.configure(text=f"正在测试 {name}…", foreground="gray")
+        self.settings_status.set(f"正在测试 {name}…", "gray")
         self.test_btn.state(["disabled"])
         self._tasks.submit(client.translate, "hello", "auto", "zh",
                            on_done=partial(self._show_test_result, client, name))
@@ -338,5 +335,5 @@ class SettingsDialog:
         if len(message) > limit:
             message = message[:limit] + "…"
         unsaved = "（设置尚未保存）" if self._changes else ""
-        self.settings_status.configure(text=f"{name} {label}{unsaved}: {message}", foreground=color)
+        self.settings_status.set(f"{name} {label}{unsaved}: {message}", color)
         self.test_btn.state(["!disabled"])

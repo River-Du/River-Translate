@@ -15,7 +15,7 @@ from threading import Event
 from tkinter import font, ttk
 
 from src import updates
-from src.widgets import FONT, FONT_BOLD, WINDOW_WIDTH, create_dialog, show_dialog, wrapping_label
+from src.widgets import FONT, FONT_BOLD, WINDOW_WIDTH, StatusText, create_dialog, show_dialog, wrapping_label
 
 
 def _help_sections(app_name, version, author, release_date):
@@ -65,7 +65,8 @@ def open_help(parent, app_name, version, tasks, close_app, *, author, release_da
     main.pack(fill=tk.BOTH, expand=True)
     footer = _UpdateFooter(main, version, tasks, close_app)
     footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
-    text = tk.Text(main, wrap=tk.CHAR, font=FONT, relief=tk.SOLID, borderwidth=1, padx=8, pady=8)
+    text = tk.Text(main, width=30, height=5, wrap=tk.CHAR, font=FONT, relief=tk.SOLID,
+                   borderwidth=1, padx=8, pady=8)
     scrollbar = ttk.Scrollbar(main, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)
     scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
@@ -94,7 +95,7 @@ class _UpdateFooter(ttk.Frame):
         self.tasks = tasks
         self.close_app = close_app
         self.cancelled = None
-        self.status = wrapping_label(self)
+        self.status = StatusText(self)
         self.action = ttk.Button(self, text="检查更新", width=0, command=self._check)
         self.secondary = ttk.Button(self, text="主页", width=0, command=self._cancel_or_open_home)
         self.action.pack(side=tk.RIGHT)
@@ -107,7 +108,7 @@ class _UpdateFooter(ttk.Frame):
             self.cancelled.set()
 
     def _check(self):
-        self.status.configure(text="正在检查…")
+        self.status.set("正在检查…")
         self.action.configure(state=tk.DISABLED)
         self.tasks.submit(updates.latest_update, self.version, on_done=self._checked)
 
@@ -118,10 +119,10 @@ class _UpdateFooter(ttk.Frame):
         try:
             release = future.result()
         except Exception:
-            self.status.configure(text="检查失败，可重试或打开项目主页。")
+            self.status.set("检查失败，可重试或打开项目主页。")
             return
         if release is None:
-            self.status.configure(text=f"当前版本 {self.version}，暂无更新。")
+            self.status.set(f"当前版本 {self.version}，暂无更新。")
             return
         tag = release["tag_name"]
         install = updates.onedir_install()
@@ -132,13 +133,13 @@ class _UpdateFooter(ttk.Frame):
             self.secondary.pack_forget()
             release_url = f"{updates.RELEASES_URL}/tag/{tag}"
             self.action.configure(text="打开下载页", command=lambda: self._open_url(release_url))
-        self.status.configure(text=f"{tag} 暂无可校验的目录版" if install and not package else f"发现新版本 {tag}")
+        self.status.set(f"{tag} 暂无可校验的目录版" if install and not package else f"发现新版本 {tag}")
 
     def _cancel_or_open_home(self):
         if self.cancelled is not None:
             self.cancelled.set()
             self.secondary.configure(state=tk.DISABLED)
-            self.status.configure(text="正在取消…")
+            self.status.set("正在取消…")
             return
         self._open_url(updates.PROJECT_URL)
 
@@ -148,12 +149,12 @@ class _UpdateFooter(ttk.Frame):
                 return
         except (OSError, webbrowser.Error):
             pass
-        self.status.configure(text="无法打开浏览器，请稍后重试。")
+        self.status.set("无法打开浏览器，请稍后重试。")
 
     def _download(self, package, install):
         self.cancelled = stop = Event()
         self.secondary.configure(text="取消更新")
-        self.status.configure(text="正在连接下载服务器…")
+        self.status.set("正在连接下载服务器…")
         self.winfo_toplevel().grab_set()
 
         progress = deque(maxlen=1)
@@ -161,7 +162,7 @@ class _UpdateFooter(ttk.Frame):
 
         def show_progress():
             if progress and not stop.is_set():
-                self.status.configure(text=progress.pop())
+                self.status.set(progress.pop())
 
         self.tasks.submit(updates.start_update, package, install, stop, progress.append,
                           on_done=self._finish, on_poll=show_progress, daemon=False)
@@ -180,7 +181,7 @@ class _UpdateFooter(ttk.Frame):
                 return
         if self.winfo_exists():
             self.winfo_toplevel().grab_release()
-            self.status.configure(text="已取消更新。" if cancelled else message)
+            self.status.set("已取消更新。" if cancelled else message)
             self.secondary.configure(text="主页", state=tk.NORMAL)
             self.action.configure(text="重新下载", state=tk.NORMAL)
 
@@ -196,16 +197,16 @@ class HistoryDialog:
 
         self.dialog = create_dialog(parent, "翻译历史", topmost)
         self._build_ui()
-        self.dialog.update_idletasks()
-        self._update_minimum_size()
         show_dialog(self.dialog, parent, WINDOW_WIDTH, 440, modal=True)
+        self._minimum_size = self.dialog.minsize()
         self._tasks.submit(self.history_mgr.get_all, raise_on_error=True, on_done=self._loaded)
 
     def _update_minimum_size(self):
         source = self.tree.column("source")
         shrinkable = source["width"] - source["minwidth"]
         width = self.dialog.winfo_width() - shrinkable
-        self.dialog.minsize(max(400, self.dialog.winfo_reqwidth(), width), 280)
+        min_width, min_height = self._minimum_size
+        self.dialog.minsize(max(min_width, width), min_height)
 
     def _build_ui(self):
         main = ttk.Frame(self.dialog, padding=10)
@@ -234,7 +235,7 @@ class HistoryDialog:
         lf = ttk.Frame(main)
         lf.pack(fill=tk.BOTH, expand=True)
 
-        self.tree = ttk.Treeview(lf, columns=("source", "time"), show="headings",
+        self.tree = ttk.Treeview(lf, columns=("source", "time"), show="headings", height=4,
                                  selectmode="browse", style="History.Treeview")
         self.tree.heading("source", text="原文", anchor=tk.W)
         self.tree.heading("time", text="时间")

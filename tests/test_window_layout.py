@@ -184,7 +184,7 @@ class WindowLayoutTests(TranslatorAppTestCase):
         entry.event_generate("<Control-s>")
         self.wait_for(lambda: self.app.history_mgr.max_items == 0)
         self.assertEqual(self.root.focus_get(), entry)
-        self.assertEqual(dialog.settings_status.cget("text"), "保存成功")
+        self.assertEqual(dialog.settings_status.get(), "保存成功")
         dialog._close()
 
     def test_dialogs_fit_their_controls_at_large_display_scaling(self):
@@ -193,11 +193,14 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.root.tk.call("tk", "scaling", 2.667)
         dialog = SettingsDialog(self.root, self.app.config, self.app._network, self.app._save_config_fields,
                                 self.app._on_settings_saved, "general")
-        for tab in ("general", "deepl", "ai1"):
+        minimum = dialog.dialog.minsize()
+        dialog.dialog.geometry("%dx%d" % minimum)
+        for tab in (*dialog.TABS, "general"):
             dialog.active_tab.set(tab)
             dialog._switch_tab()
-            dialog.dialog.geometry("%dx%d" % dialog.dialog.minsize())
             self.root.update()
+            self.assertEqual(dialog.dialog.minsize(), minimum)
+            self.assertEqual((dialog.dialog.winfo_width(), dialog.dialog.winfo_height()), minimum)
             frame = dialog.tab_frames[tab]
             self.assertGreaterEqual(frame.winfo_height(), frame.winfo_reqheight())
             self.assertGreaterEqual(frame.winfo_width(), frame.winfo_reqwidth())
@@ -210,12 +213,23 @@ class WindowLayoutTests(TranslatorAppTestCase):
 
         self.app._open_help()
         help_window = self.app.help_window
-        help_window.geometry("400x300")
+        help_window.geometry("1x1")
         self.root.update()
         controls = help_window.winfo_children()[0].winfo_children()
         self.assertCountEqual([w.winfo_class() for w in controls], ["Text", "TScrollbar", "TFrame"])
         self.assertTrue(all(w.winfo_ismapped() for w in controls))
         self.assertTrue(all(help_window.resizable()))
+        guide = next(w for w in controls if w.winfo_class() == "Text")
+        footer = next(w for w in controls if w.winfo_class() == "TFrame")
+        footer.action.configure(text="下载并重启")
+        footer.secondary.configure(text="取消更新")
+        footer.status.set("更新失败：" + "目录中的文件正在使用。" * 20)
+        self.root.update()
+        self.assertEqual((help_window.winfo_width(), help_window.winfo_height()), help_window.minsize())
+        self.assertGreaterEqual(guide.winfo_height(), guide.winfo_reqheight())
+        self.assertLess(footer.status.text.yview()[1], 1)
+        for button in (footer.action, footer.secondary):
+            self.assertGreaterEqual(button.winfo_width(), button.winfo_reqwidth())
         help_window.tk.call(help_window.protocol("WM_DELETE_WINDOW"))
         self.assertFalse(help_window.winfo_exists())
         self.app.help_btn.invoke()

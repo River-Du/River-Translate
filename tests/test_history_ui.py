@@ -75,6 +75,7 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.assertTrue(dialog.delete_btn.instate(["disabled"]))
 
     def test_footer_keeps_count_on_one_line_and_wraps_long_messages(self):
+        self.assertTrue(self.app.history_mgr.add({"source_text": "saved"}))
         dialog = self.show_history()
         window = dialog.dialog
         window.geometry("{}x{}".format(*window.minsize()))
@@ -87,9 +88,11 @@ class HistoryWindowTests(TranslatorAppTestCase):
         status.configure(text="共 200/200 条")
         window.update()
         self.assertEqual(status.winfo_height(), count_height)
-        status.configure(text="删除失败，请检查历史文件和目录权限。" * 2)
+        status.configure(text="删除失败，请检查历史文件和目录权限")
         window.update()
         self.assertGreater(status.winfo_height(), count_height)
+        _, y, _, height = dialog.tree.bbox(dialog.tree.get_children()[0])
+        self.assertLessEqual(y + height, dialog.tree.winfo_height())
         self.assertEqual([button.winfo_x() for button in buttons], positions)
         controls = (status, *buttons)
         for left, right in zip(controls, controls[1:]):

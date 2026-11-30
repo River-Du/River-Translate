@@ -69,7 +69,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             button.invoke()
             self.run_job()
             self.app.root.update()
-            self.assertIn("更新失败", status.cget("text"))
+            self.assertIn("更新失败", status.get())
             self.assertIs(start.call_args.args[0], select.return_value)
             close.assert_not_called()
             self.assertEqual(button.cget("text"), "重新下载")
@@ -78,7 +78,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             self.run_job()
             secondary.invoke()  # 助手已经就绪，主线程尚未确认安装。
             self.app.root.update()
-            self.assertIn("已取消", status.cget("text"))
+            self.assertIn("已取消", status.get())
             self.assertEqual(secondary.cget("text"), "主页")
             browser.assert_called_once_with(PROJECT_URL)
             start.return_value.assert_called_once_with(False)
@@ -116,13 +116,13 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
                 self.assertTrue(button.instate(["disabled"]))
                 self.run_job()
                 self.app.root.update()
-                self.assertIn(expected, status.cget("text"))
+                self.assertIn(expected, status.get())
                 self.assertTrue(button.instate(["!disabled"]))
             browser.assert_not_called()
             self.assertEqual(button.cget("text"), "打开下载页")
             button.invoke()
             browser.assert_called_once_with(RELEASES_URL + "/tag/v2.0")
-            self.assertIn("无法打开浏览器", status.cget("text"))
+            self.assertIn("无法打开浏览器", status.get())
 
     def test_manual_build_only_offers_release_page(self):
         with patch("src.updates.latest_update", return_value={"tag_name": "v2.0"}), \
@@ -134,7 +134,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             self.app.root.update()
             select.assert_not_called()
             self.assertFalse(button.master.secondary.winfo_manager())
-            self.assertIn("v2.0", status.cget("text"))
+            self.assertIn("v2.0", status.get())
             button.invoke()
             browser.assert_called_once_with(RELEASES_URL + "/tag/v2.0")
 
@@ -144,7 +144,7 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
             button.invoke()
             self.run_job()
             self.app.root.update()
-            self.assertIn("检查失败", status.cget("text"))
+            self.assertIn("检查失败", status.get())
             page = button.master.secondary
             self.assertEqual(page.cget("text"), "主页")
             self.assertTrue(page.winfo_manager())
