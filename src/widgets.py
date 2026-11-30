@@ -22,15 +22,28 @@ FIELD_FOCUS_BORDER = "#6487A6"
 
 def setup_style(root):
     style = ttk.Style(root)
-    style.configure("Toolbutton", anchor=tk.CENTER)
+    surface = style.lookup("TFrame", "background")
+    style.element_create("Soft.field", "from", "clam", "field")
 
-    # clam 的通用输入框边框四边完整，可单独复用在无箭头下拉框上。
-    style.element_create("Choice.field", "from", "clam", "field")
+    # 底色与焦点分层，让主题继续绘制键盘焦点并按字体决定按钮大小。
+    tool_padding = ("Toolbutton.padding", {"children": [("Toolbutton.label", {})]})
+    style.layout("Toolbutton", [("Soft.field", {}), ("Toolbutton.focus", {"children": [tool_padding]})])
+    style.configure("Toolbutton", anchor=tk.CENTER, fieldbackground=surface,
+                    lightcolor=surface, bordercolor=surface)
+    tool_colors = (
+        ("pressed", "#95C5EB", "#72A4CB"),
+        ("selected", "#ADD4F1", "#82AFD1"),
+        ("active", "#E5F2FC", "#C2DDED"),
+    )
+    tool_fill = [("!disabled", state, color) for state, color, _ in tool_colors]
+    style.map("Toolbutton", fieldbackground=tool_fill, lightcolor=tool_fill,
+              bordercolor=[("!disabled", state, edge) for state, _, edge in tool_colors],
+              foreground=[("!disabled", state, "#173B56") for state, *_ in tool_colors])
+
     padding = ("Entry.padding", {"children": [("Entry.textarea", {})]})
-    style.layout("Choice.TEntry", [("Choice.field", {"children": [padding]})])
+    style.layout("Choice.TEntry", [("Soft.field", {"children": [padding]})])
     style.configure("Choice.TEntry", padding=(3, 1), bordercolor=FIELD_BORDER)
-    fill = [("disabled", style.lookup("TFrame", "background")),
-            ("!disabled", style.lookup("Treeview", "background"))]
+    fill = [("disabled", surface), ("!disabled", style.lookup("Treeview", "background"))]
     style.map(
         "Choice.TEntry", fieldbackground=fill, lightcolor=fill,
         bordercolor=[("disabled", FIELD_BORDER), ("focus", FIELD_FOCUS_BORDER), ("hover", FIELD_FOCUS_BORDER)],
@@ -138,21 +151,21 @@ class ChoiceBox(ttk.Combobox):
         return self._codes[max(self.current(), 0)]
 
 
-def _add_text_box(pane, row, **options):
-    field = tk.Frame(pane, background=FIELD_BORDER, borderwidth=1)
+def add_scrollable_field(parent, row, widget_type, **options):
+    """将正文控件和滚动条放入同一个会随焦点变色的细边框。"""
+    field = tk.Frame(parent, background=FIELD_BORDER, borderwidth=1)
     field.grid(row=row, column=0, sticky="nsew")
-    pane.rowconfigure(row, weight=1)
-    # 正文与外框共用网格单元，拖动分隔条时一次布局即可同步移动和缩放正文。
-    text = tk.Text(pane, width=1, height=2, wrap=tk.WORD,
-                   borderwidth=0, highlightthickness=0, padx=4, **options)
-    scrollbar = ttk.Scrollbar(pane, command=text.yview)
-    text.configure(yscrollcommand=scrollbar.set)
-    text.grid(row=row, column=0, sticky="nsew", padx=(1, 1 + scrollbar.winfo_reqwidth()), pady=1)
-    # 滚动条相对外框定位，与正文同属 pane，避免拖动时先随外框位移再改变高度。
+    parent.columnconfigure(0, weight=1)
+    parent.rowconfigure(row, weight=1)
+    # 正文和滚动条与外框同级，拖动分隔条时 Tk 在一次布局中移动并缩放它们。
+    widget = widget_type(parent, **options)
+    scrollbar = ttk.Scrollbar(parent, command=widget.yview)
+    widget.configure(yscrollcommand=scrollbar.set)
+    widget.grid(row=row, column=0, sticky="nsew", padx=(1, 1 + scrollbar.winfo_reqwidth()), pady=1)
     scrollbar.place(in_=field, relx=1, anchor=tk.NE, relheight=1)
-    text.bind("<FocusIn>", lambda _: field.configure(background=FIELD_FOCUS_BORDER))
-    text.bind("<FocusOut>", lambda _: field.configure(background=FIELD_BORDER))
-    return text
+    widget.bind("<FocusIn>", lambda _: field.configure(background=FIELD_FOCUS_BORDER))
+    widget.bind("<FocusOut>", lambda _: field.configure(background=FIELD_BORDER))
+    return widget
 
 
 class TextPanes(ttk.Frame):
@@ -160,16 +173,17 @@ class TextPanes(ttk.Frame):
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.columnconfigure(0, weight=1)
+        text_options = dict(width=1, height=2, wrap=tk.WORD, borderwidth=0, highlightthickness=0, padx=4)
         self.input_header = ttk.Frame(self)
         self.input_header.grid(row=0, column=0, sticky="ew", pady=(0, 4))
-        self.input_text = _add_text_box(self, 1, undo=True, background="#FFFDF7")
+        self.input_text = add_scrollable_field(self, 1, tk.Text, undo=True, background="#FFFDF7", **text_options)
         self.sash = ttk.Frame(self, height=10, cursor="sb_v_double_arrow")
         self.sash.grid(row=2, column=0, sticky="ew")
         self.output_header = ttk.Frame(self)
         self.output_header.grid(row=3, column=0, sticky="ew", pady=(0, 4))
         self.notice = ttk.Label(self, foreground="#9A4300")
-        self.output_text = _add_text_box(self, 5, state=tk.DISABLED, background="#F3F7FB")
+        self.output_text = add_scrollable_field(self, 5, tk.Text, state=tk.DISABLED,
+                                                background="#F3F7FB", **text_options)
 
         self._split_difference = 0
         self._pane_min_height = 0

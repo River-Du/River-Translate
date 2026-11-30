@@ -157,7 +157,7 @@ class HistoryWindowTests(TranslatorAppTestCase):
         window = dialog.dialog
         tree = dialog.tree
         item, = tree.get_children()
-        scrollbar, = [w for w in tree.master.winfo_children() if w != tree]
+        scrollbar, = [w for w in tree.master.winfo_children() if w.winfo_class() == "TScrollbar"]
         initial = window.winfo_width()
         smallest = window.minsize()[0]
         source_min = tree.column("source", "minwidth")

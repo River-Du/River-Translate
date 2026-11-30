@@ -3,6 +3,7 @@
 from tkinter import font, ttk
 
 from src.settings import SettingsDialog
+from src.widgets import FIELD_BORDER, FIELD_FOCUS_BORDER
 from tests.app_case import TranslatorAppTestCase
 
 
@@ -55,6 +56,11 @@ class WindowLayoutTests(TranslatorAppTestCase):
         app = self.app
         buttons = (app.topmost_btn, app.settings_btn, app.help_btn)
         self.assertEqual(len({(b.winfo_rooty(), b.winfo_width(), b.winfo_height()) for b in buttons}), 1)
+        style = ttk.Style(self.root)
+        name = app.topmost_btn.cget("style")
+        selected = style.lookup(name, "fieldbackground", ("selected",))
+        self.assertNotEqual(selected, style.lookup(name, "fieldbackground", ("active",)))
+        self.assertEqual(selected, style.lookup(name, "fieldbackground", ("active", "selected")))
         original = app.topmost_var.get()
         for pinned in (not original, original):
             app.topmost_btn.invoke()
@@ -192,11 +198,19 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.root.update()
         window = self.app.help_window
         guide, = [w for w in window.winfo_children()[0].winfo_children() if w.winfo_class() == "Text"]
+        field, = [w for w in guide.master.grid_slaves(row=0) if w != guide]
+        scrollbar, = field.place_slaves()
         self.assertEqual(self.root.focus_get(), guide)
+        self.assertEqual(field.cget("background"), FIELD_FOCUS_BORDER)
+        self.assertEqual(guide.winfo_rootx(), field.winfo_rootx() + 1)
+        self.assertEqual(scrollbar.winfo_rootx() + scrollbar.winfo_width(),
+                         field.winfo_rootx() + field.winfo_width() - 1)
         guide.event_generate("<Down>")
         self.root.update()
         self.assertEqual(guide.yview()[0], 0)
         self.app.input_text.focus_force()
+        self.root.update()
+        self.assertEqual(field.cget("background"), FIELD_BORDER)
         self.app.help_btn.invoke()
         self.root.update()
         self.assertEqual(self.root.focus_get(), guide)
@@ -297,7 +311,6 @@ class WindowLayoutTests(TranslatorAppTestCase):
         help_window.geometry("1x1")
         self.root.update()
         controls = help_window.winfo_children()[0].winfo_children()
-        self.assertCountEqual([w.winfo_class() for w in controls], ["Text", "TScrollbar", "TFrame"])
         self.assertTrue(all(w.winfo_ismapped() for w in controls))
         self.assertTrue(all(help_window.resizable()))
         guide = next(w for w in controls if w.winfo_class() == "Text")

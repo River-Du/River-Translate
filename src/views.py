@@ -15,7 +15,9 @@ from threading import Event
 from tkinter import font, ttk
 
 from src import updates
-from src.widgets import FONT, FONT_BOLD, StatusLabel, add_footer_button, create_dialog, show_dialog
+from src.widgets import (
+    FONT, FONT_BOLD, StatusLabel, add_footer_button, add_scrollable_field, create_dialog, show_dialog,
+)
 
 
 def _help_sections(app_name, version, author, release_date):
@@ -64,13 +66,9 @@ def open_help(parent, app_name, version, tasks, close_app, *, author, release_da
     main = ttk.Frame(window, padding=14)
     main.pack(fill=tk.BOTH, expand=True)
     footer = _UpdateFooter(main, version, tasks, close_app)
-    footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
-    text = tk.Text(main, width=1, height=5, wrap=tk.CHAR, relief=tk.SOLID,
-                   borderwidth=1, padx=8, pady=8)
-    scrollbar = ttk.Scrollbar(main, command=text.yview)
-    text.configure(yscrollcommand=scrollbar.set)
-    scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-    text.pack(fill=tk.BOTH, expand=True)
+    footer.grid(row=1, column=0, sticky=tk.EW, pady=(8, 0))
+    text = add_scrollable_field(main, 0, tk.Text, width=1, height=5, wrap=tk.CHAR,
+                                borderwidth=0, highlightthickness=0, padx=8, pady=8)
     text.tag_configure("heading", font=FONT_BOLD, spacing1=8, spacing3=2)
     indent = "15p"
     text.tag_configure("item", tabs=(indent,), lmargin2=indent, spacing3=2)
@@ -215,9 +213,8 @@ class HistoryDialog:
         main = ttk.Frame(self.dialog, padding=10)
         main.pack(fill=tk.BOTH, expand=True)
 
-        # 底部栏先锚定，窗口缩小时优先保留状态和操作按钮。
         footer = ttk.Frame(main)
-        footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
+        footer.grid(row=1, column=0, sticky=tk.EW, pady=(6, 0))
         footer.columnconfigure(0, weight=1)
 
         self.status_label = StatusLabel(footer)
@@ -227,27 +224,20 @@ class HistoryDialog:
         self.delete_btn = add_footer_button(footer, 2, "删除", self._delete_selected)
         self.restore_btn = add_footer_button(footer, 3, "回填", self._on_select)
 
-        # Treeview 样式：增高行 + 字体
         table_font = font.Font(root=self.dialog, font=FONT)
         style = ttk.Style(self.dialog)
+        # 表格与滚动条共用外框，表格自身只绘制内容区和表头。
+        style.layout("History.Treeview", [("Treeview.treearea", {})])
         style.configure("History.Treeview", font=FONT, rowheight=table_font.metrics("linespace") + 6)
         style.configure("History.Treeview.Heading", font=FONT_BOLD)
 
-        lf = ttk.Frame(main)
-        lf.pack(fill=tk.BOTH, expand=True)
-
-        self.tree = ttk.Treeview(lf, columns=("source", "time"), show="headings", height=4,
-                                 selectmode="browse", style="History.Treeview")
+        self.tree = add_scrollable_field(main, 0, ttk.Treeview, columns=("source", "time"), show="headings",
+                                         height=4, selectmode="browse", style="History.Treeview")
         self.tree.heading("source", text="原文", anchor=tk.W)
         self.tree.heading("time", text="时间")
         time_width = table_font.measure("00-00 00:00") + 16
         self.tree.column("source", width=80, minwidth=80)
         self.tree.column("time", width=time_width, minwidth=time_width, stretch=False, anchor=tk.CENTER)
-
-        sb = ttk.Scrollbar(lf, orient=tk.VERTICAL, command=self.tree.yview)
-        self.tree.configure(yscrollcommand=sb.set)
-        sb.pack(side=tk.RIGHT, fill=tk.Y)
-        self.tree.pack(fill=tk.BOTH, expand=True)
 
         self.tree.bind("<ButtonPress-1>", self._on_tree_press)
         self.tree.bind("<Double-Button-1>", lambda event: self._on_tree_press(event, double=True))
