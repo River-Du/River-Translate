@@ -1,5 +1,7 @@
 """在真实 Tk 窗口中调整尺寸和拖动分隔条，检查控件对齐、两框等量伸缩、两行最小高度和高缩放布局。"""
 
+from tkinter import ttk
+
 from src.settings import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
 
@@ -38,6 +40,16 @@ class WindowLayoutTests(TranslatorAppTestCase):
                     combo.current(index)
                     self.root.update_idletasks()
                     self.assertEqual(combo.xview(), (0.0, 1.0))
+
+    def test_choice_borders_highlight_only_while_enabled(self):
+        style = ttk.Style(self.root)
+        for combo in (self.app.engine_combo, self.app.src_combo, self.app.tgt_combo):
+            name = combo.cget("style")
+            border = style.lookup(name, "bordercolor", ("readonly",))
+            for state in ("hover", "focus"):
+                with self.subTest(combo=combo, state=state):
+                    self.assertNotEqual(style.lookup(name, "bordercolor", ("readonly", state)), border)
+                    self.assertEqual(style.lookup(name, "bordercolor", ("disabled", state)), border)
 
     def test_toolbar_buttons_align_and_the_pin_reflects_its_setting(self):
         app = self.app

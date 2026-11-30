@@ -21,7 +21,21 @@ FIELD_FOCUS_BORDER = "#6487A6"
 
 
 def setup_style(root):
-    ttk.Style(root).configure("Toolbutton", anchor=tk.CENTER)
+    style = ttk.Style(root)
+    style.configure("Toolbutton", anchor=tk.CENTER)
+
+    # clam 的通用输入框边框四边完整，可单独复用在无箭头下拉框上。
+    style.element_create("Choice.field", "from", "clam", "field")
+    padding = ("Entry.padding", {"children": [("Entry.textarea", {})]})
+    style.layout("Choice.TEntry", [("Choice.field", {"children": [padding]})])
+    style.configure("Choice.TEntry", padding=(3, 1), bordercolor=FIELD_BORDER)
+    fill = [("disabled", style.lookup("TFrame", "background")),
+            ("!disabled", style.lookup("Treeview", "background"))]
+    style.map(
+        "Choice.TEntry", fieldbackground=fill, lightcolor=fill,
+        bordercolor=[("disabled", FIELD_BORDER), ("focus", FIELD_FOCUS_BORDER), ("hover", FIELD_FOCUS_BORDER)],
+    )
+
     ui_font = font.Font(root=root, name=FONT, exists=True)
     reading_size = ui_font.actual("size") + 2
     root.option_add("*Text.font", (ui_font.actual("family"), reading_size))
@@ -108,8 +122,7 @@ class ChoiceBox(ttk.Combobox):
     """向用户显示名称，向调用方提供稳定的配置键。"""
 
     def __init__(self, parent, choices, selected, width, on_select):
-        # 沿用主题的输入框外观，保留完整边框和 Combobox 的弹出、选择行为。
-        super().__init__(parent, state="readonly", style="TEntry", font=FONT, width=width)
+        super().__init__(parent, state="readonly", style="Choice.TEntry", font=FONT, width=width)
         self.set_choices(choices, selected)
 
         def notify_change(event):
