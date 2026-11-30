@@ -40,28 +40,16 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.assertLessEqual(
             app.tgt_combo.winfo_rootx() + app.tgt_combo.winfo_width(), app.char_label.winfo_rootx()
         )
+        style = ttk.Style(self.root)
+        native_layout = style.layout("TCombobox")
         for combo in (app.engine_combo, app.src_combo, app.tgt_combo):
             self.assertTrue(combo.instate(["readonly"]))
-            elements = {combo.identify(x, combo.winfo_height() // 2) for x in range(combo.winfo_width())}
-            self.assertFalse(any("arrow" in element for element in elements))
-        for combo in (app.src_combo, app.tgt_combo):
+            self.assertEqual(style.layout(combo.cget("style") or combo.winfo_class()), native_layout)
             for index, label in enumerate(combo["values"]):
                 with self.subTest(label=label):
                     combo.current(index)
                     self.root.update_idletasks()
                     self.assertEqual(combo.xview(), (0.0, 1.0))
-
-    def test_choice_borders_highlight_only_while_enabled(self):
-        style = ttk.Style(self.root)
-        for combo in (self.app.engine_combo, self.app.src_combo, self.app.tgt_combo):
-            name = combo.cget("style")
-            with self.subTest(combo=combo):
-                border = style.lookup(name, "bordercolor", ("readonly",))
-                hover = style.lookup(name, "bordercolor", ("readonly", "hover"))
-                focus = style.lookup(name, "bordercolor", ("readonly", "focus"))
-                self.assertEqual(len({border, hover, focus}), 3)
-                self.assertEqual(style.lookup(name, "bordercolor", ("focus", "hover")), focus)
-                self.assertEqual(style.lookup(name, "bordercolor", ("disabled", "focus", "hover")), border)
 
     def test_toolbar_buttons_align_and_the_pin_reflects_its_setting(self):
         app = self.app
@@ -110,12 +98,28 @@ class WindowLayoutTests(TranslatorAppTestCase):
             with self.subTest(count=count):
                 app.input_text.replace("1.0", "end-1c", "字" * count)
                 self.root.update()
+                self.assertEqual(app.char_label.cget("text"), str(count))
                 self.assertEqual(str(app.char_label.cget("foreground")), color)
+
+    def test_pasting_over_the_maximum_shows_the_full_count_in_a_narrow_window(self):
+        app = self.app
+        width, height = self.root.minsize()
+        self.resize(height, width)
+        app.input_text.insert("1.0", ("x" * 99 + "\n") * 1000)
+        self.root.update()
+        self.assertEqual(app.char_label.cget("text"), "100000")
+        self.assertGreaterEqual(app.char_label.winfo_width(), app.char_label.winfo_reqwidth())
+        self.assertEqual(app.tgt_combo.xview(), (0.0, 1.0))
+        app.clear_btn.invoke()
+        self.root.update()
+        self.assertEqual(app.char_label.cget("text"), "0")
+        self.assertEqual(self.root.minsize(), (width, height))
 
     def test_character_counter_keeps_narrow_window_width_across_engines(self):
         app = self.app
         minimum = self.root.minsize()
         self.resize(minimum[1], minimum[0])
+        app.input_text.insert("1.0", "x" * 101)
         width = app.char_label.winfo_width()
         engines = app.config["engines"]
         for index, fields in enumerate(engines.values()):
@@ -125,7 +129,9 @@ class WindowLayoutTests(TranslatorAppTestCase):
             app.engine_combo.current(index)
             app.engine_combo.event_generate("<<ComboboxSelected>>")
             self.root.update()
-            self.assertEqual(app.char_label.cget("text"), f"0/{fields['max_chars']}")
+            self.assertEqual(app.char_label.cget("text"), "101")
+            color = ERROR_COLOR if fields["max_chars"] == 100 else "gray"
+            self.assertEqual(str(app.char_label.cget("foreground")), color)
             self.assertEqual(app.char_label.winfo_width(), width)
             self.assertEqual(self.root.winfo_width(), minimum[0])
             self.assertEqual(self.root.minsize(), minimum)
@@ -351,9 +357,11 @@ class WindowLayoutTests(TranslatorAppTestCase):
             self.assertEqual([b.cget("text") for b in buttons], expected)
             self.assertEqual(len({b.winfo_width() for b in buttons}), 1)
         tabs = dialog.content_area.master.winfo_children()[0].winfo_children()
+        self.assertTrue(all(tab.winfo_width() >= tab.winfo_reqwidth() for tab in tabs))
+        dialog.dialog.geometry(f"{max(minimum[0], dialog.dialog.winfo_reqwidth())}x{minimum[1]}")
+        self.root.update()
         widths = [tab.winfo_width() for tab in tabs]
         self.assertLessEqual(max(widths) - min(widths), 1)
-        self.assertTrue(all(tab.winfo_width() >= tab.winfo_reqwidth() for tab in tabs))
         dialog._close()
 
         self.app._open_help()

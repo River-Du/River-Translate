@@ -19,7 +19,7 @@ from tkinter import ttk
 if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import LANGUAGES, MAX_ENGINE_MAX_CHARS, ConfigManager, HistoryManager, engine_names
+from src.config import LANGUAGES, ConfigManager, HistoryManager, engine_names
 from src.desktop import ClipboardMonitor, configure_windows_process
 from src.settings import SettingsDialog
 from src.tasks import WindowTasks
@@ -164,14 +164,15 @@ class TranslatorApp:
         self.src_combo.pack(side=tk.LEFT, fill=tk.Y)
 
         self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
-        self.swap_btn.pack(side=tk.LEFT, fill=tk.Y, padx=4)
+        self.swap_btn.pack(side=tk.LEFT, fill=tk.Y, padx="2p")
 
         self.tgt_combo = ChoiceBox(in_header, TARGET_LANGUAGE_DISPLAY, self.config["target_lang"],
                                    width=8, on_select=self._on_selection_change)
         self.tgt_combo.pack(side=tk.LEFT, fill=tk.Y)
 
-        self.char_label = ttk.Label(in_header, width=11, anchor=tk.E)
-        self.char_label.pack(side=tk.RIGHT)
+        # 负宽度预留五位数字，超长原文可以显示更多位数。
+        self.char_label = ttk.Label(in_header, width=-5, anchor=tk.E)
+        self.char_label.pack(side=tk.RIGHT, padx=("2p", 0))
 
         # ---- 输入框 ----
         self.input_text = self.editor.input_text
@@ -261,10 +262,10 @@ class TranslatorApp:
             color = ERROR_COLOR
         elif n >= limit * 0.85:
             color = WARNING_COLOR
-        self.char_label.configure(
-            text=f"{n}/{limit}" if n <= MAX_ENGINE_MAX_CHARS else f"超限/{limit}",
-            foreground=color,
-        )
+        previous_width = self.char_label.winfo_reqwidth()
+        self.char_label.configure(text=str(n), foreground=color)
+        if self.char_label.winfo_reqwidth() != previous_width:
+            self.editor.update_minimum_size()
 
     def _cancel_auto_translate(self):
         if self._auto_translate_job is not None:

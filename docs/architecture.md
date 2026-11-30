@@ -12,7 +12,7 @@
 | [src/translator.py](../src/translator.py) | 解析“自动中英”目标，将语言编号转换为各服务所需的参数，发送请求并解析响应。谷歌、百度、DeepL 各有客户端，两个 AI 槽位共用 OpenAI 兼容客户端。 |
 | [src/config.py](../src/config.py) | 定义数据路径、配置默认值和语言。多接口引擎的编号、名称和密钥字段由设置页与校验逻辑共用。`ConfigManager` 按字段合并保存，`HistoryManager` 负责历史去重、条数限制和删除。两个 JSON 文件分别加锁并原子写入。 |
 | [src/tasks.py](../src/tasks.py) | 将后台操作和 Tk 回调连接起来。不同网络请求可独立完成，配置和历史各自按提交顺序读写。窗口关闭时移除界面回调，文件队列继续处理已接收的操作。 |
-| [src/widgets.py](../src/widgets.py) | 管理控件样式、图标和对话框布局。普通控件比系统界面字号大 1 磅，正文和标题再大 1 磅。工具按钮和设置页签共用状态配色，原文、译文、帮助正文和历史表格共用带滚动条的细边框。子窗口沿用主窗口的默认宽度和最小宽度，底栏共用单行提示和等宽按钮。`ChoiceBox` 将无箭头下拉框的显示名称映射到稳定编号。`TextPanes` 管理分隔条、等量伸缩和两行最小高度。 |
+| [src/widgets.py](../src/widgets.py) | 管理控件样式、图标和对话框布局。普通控件比系统界面字号大 1 磅，正文和标题再大 1 磅。工具按钮和设置页签共用状态配色，原文、译文、帮助正文和历史表格共用带滚动条的细边框。子窗口沿用主窗口的默认宽度和最小宽度，底栏共用单行提示和等宽按钮。`ChoiceBox` 在原生下拉框上将引擎和语言名称映射到稳定编号。`TextPanes` 管理分隔条、等量伸缩和两行最小高度。 |
 | [src/settings.py](../src/settings.py) | 管理页签表单和未保存提示，按所有表单所需的最大宽高预留空间。连接测试使用当前页的参数和请求超时。保存时校验全部页签，写盘成功后将提交的快照交给主窗口，保留期间的新输入。 |
 | [src/views.py](../src/views.py) | 历史窗口支持预览、回填、单条删除和清空。拖动表头分隔线可调整时间列宽度。窗口缩窄到原文列的最小宽度后，时间列也会收窄，拉宽窗口即可恢复。帮助窗口显示使用指南，底栏提供项目主页、更新检查、下载进度和取消操作。 |
 | [src/desktop.py](../src/desktop.py) | 配置 Windows DPI 感知和任务栏标识，调用系统文件管理器打开目录。剪贴板监听器按序号识别新的复制操作，主窗口在写入译文前也用它检查是否有新原文待处理。 |
@@ -44,7 +44,7 @@
 | [tests/test_settings_persistence.py](../tests/test_settings_persistence.py) | 对照表单、主窗口和磁盘配置，检查保存期间的新编辑、失败重试及过期连接测试的反馈，同时验证设置打开时的自动翻译和剪贴板行为。 |
 | [tests/test_history.py](../tests/test_history.py) | 验证历史文件的并发读写、去重、上限、暂停记录、单条删除与清空，覆盖旧记录、只读目录和损坏文件。 |
 | [tests/test_history_ui.py](../tests/test_history_ui.py) | 验证删除选中记录、拖动表头和缩放窗口。检查文件被锁定时窗口仍能响应、写入失败提示属于对应译文，以及关闭窗口后的写入。 |
-| [tests/test_window_layout.py](../tests/test_window_layout.py) | 在 Tk 窗口中实际调整尺寸，检查控件对齐、字数栏固定宽度、分隔条两端的等量伸缩、两行最小高度及高显示缩放下的布局。 |
+| [tests/test_window_layout.py](../tests/test_window_layout.py) | 在 Tk 窗口中实际调整尺寸，检查原生下拉框、字数提示、单行底栏、分隔条两端的等量伸缩、两行最小高度及高显示缩放下的布局。 |
 | [tests/test_updates.py](../tests/test_updates.py) | 核对帮助页的软件信息，验证正式版标签比较、手动下载入口、重试、取消和安装交接。 |
 | [tests/test_windows_update.py](../tests/test_windows_update.py) | 在临时目录检验目录版识别、附件选择、校验与解压、取消后的清理及启动确认。Windows 专用用例还验证与 PowerShell 助手的交接。 |
 | [tests/test_imports.py](../tests/test_imports.py) | 在新解释器中先导入配置和翻译模块，再导入主窗口，核对导入的类对象和 Python 模块搜索路径。 |

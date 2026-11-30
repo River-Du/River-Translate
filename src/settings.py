@@ -78,10 +78,10 @@ class SettingsDialog:
         tab_bar.pack(fill=tk.X)
 
         for column, code in enumerate(self.TABS):
-            tab_bar.columnconfigure(column, weight=1, uniform="tabs")
             tab = ttk.Radiobutton(tab_bar, text=self.TAB_LABELS[code], style="Toolbutton", padding=2,
                                   variable=self.active_tab, value=code, command=self._switch_tab)
             tab.grid(row=0, column=column, sticky=tk.EW, padx=1)
+            tab_bar.columnconfigure(column, weight=1, uniform="tabs", minsize=tab.winfo_reqwidth() + 2)
 
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(8, 5))
 
@@ -146,7 +146,7 @@ class SettingsDialog:
         row = form.grid_size()[1]
         ttk.Label(form, text=f"{label}:").grid(row=row, column=0, sticky=tk.W, padx=(0, 8))
         variable = self._variables[tab, field] = tk.StringVar(form, value=value)
-        entry = ttk.Entry(form, font=FONT, textvariable=variable, show="*" if secret else "")
+        entry = ttk.Entry(form, width=12, font=FONT, textvariable=variable, show="*" if secret else "")
         self.entries[tab, field] = entry
         entry.grid(row=row, column=1, sticky=tk.EW, pady=2)
         if unit:

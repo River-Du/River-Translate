@@ -28,7 +28,7 @@ class TranslationQueueTests(TranslatorAppTestCase):
             with self.subTest(message=message):
                 self.assertIsNone(self.start_translation(text))
                 self.app.root.update()
-                self.assertEqual(self.app.char_label.cget("text"), f"{len(text)}/100")
+                self.assertEqual(self.app.char_label.cget("text"), str(len(text)))
                 self.assertIn(message, self.app.output_text.get("1.0", "end-1c"))
                 self.workers.assert_not_called()
 

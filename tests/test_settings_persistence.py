@@ -167,7 +167,8 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.assertIsNone(self.app._auto_translate_job)
         self.workers.assert_not_called()
         self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "你好")
-        self.assertEqual(self.app.char_label.cget("text"), "5/800")
+        self.assertEqual(self.app.char_label.cget("text"), "5")
+        self.assertEqual(self.app.config["engines"]["google"]["max_chars"], 800)
 
         self.app.input_text.insert(tk.END, "!")
         with patch.object(self.app.root, "after", wraps=self.app.root.after) as after:

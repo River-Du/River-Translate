@@ -19,7 +19,6 @@ FONT_TEXT = "RiverTextFont"
 FONT_BOLD = "RiverHeadingFont"
 
 FIELD_BORDER = "#B9C3CC"
-ACCENT_BORDER = "#96AFC2"
 FIELD_FOCUS_BORDER = "#6487A6"
 WARNING_COLOR = "#9A4300"
 ERROR_COLOR = "#CC0000"
@@ -48,22 +47,13 @@ def setup_style(root):
                     lightcolor=surface, bordercolor=surface)
     tool_colors = (
         ("pressed", "#B9D2E4", "#86A7C0"),
-        ("selected", "#CDDFEC", ACCENT_BORDER),
+        ("selected", "#CDDFEC", "#96AFC2"),
         ("active", "#E8EFF4", "#C6D3DD"),
     )
     tool_fill = [("!disabled", state, color) for state, color, _ in tool_colors]
     style.map("Toolbutton", fieldbackground=tool_fill, lightcolor=tool_fill,
               bordercolor=[("!disabled", state, edge) for state, _, edge in tool_colors],
               foreground=[("!disabled", state, "#24455D") for state, *_ in tool_colors])
-
-    padding = ("Entry.padding", {"children": [("Entry.textarea", {})]})
-    style.layout("Choice.TEntry", [("Soft.field", {"children": [padding]})])
-    style.configure("Choice.TEntry", padding=(3, 1), bordercolor=FIELD_BORDER)
-    fill = [("disabled", surface), ("!disabled", style.lookup("Treeview", "background"))]
-    style.map(
-        "Choice.TEntry", fieldbackground=fill, lightcolor=fill,
-        bordercolor=[("disabled", FIELD_BORDER), ("focus", FIELD_FOCUS_BORDER), ("hover", ACCENT_BORDER)],
-    )
 
 
 def apply_window_icon(window):
@@ -135,7 +125,7 @@ class ChoiceBox(ttk.Combobox):
     """向用户显示名称，向调用方提供稳定的配置键。"""
 
     def __init__(self, parent, choices, selected, width, on_select):
-        super().__init__(parent, state="readonly", style="Choice.TEntry", font=FONT, width=width)
+        super().__init__(parent, state="readonly", font=FONT, width=width)
         self.set_choices(choices, selected)
 
         def notify_change(event):
