@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs
 from unittest.mock import patch
 
-from src.translator import AuthError, NetworkError, ParseError, create_translator
+from src.translator import AuthError, NetworkError, ParseError, QuotaError, TranslationError, create_translator
 
 
 class TranslatorResponseTests(unittest.TestCase):
@@ -38,6 +38,43 @@ class TranslatorResponseTests(unittest.TestCase):
             with self.assertRaisesRegex(AuthError, "invalid key"):
                 create_translator("google", {}).translate("hello", "en", "zh")
         self.assertTrue(body.closed)
+
+    def test_http_errors_use_the_status_for_web_pages_and_keep_service_messages(self):
+        client = create_translator("google", {})
+        cases = (
+            (429, "text/html; charset=utf-8", b"<!DOCTYPE html><title>Verification</title>",
+             QuotaError, "请求频率受限，请稍后再试"),
+            (403, "", b" \n<HTML>Forbidden</HTML>", AuthError, "服务拒绝访问"),
+            (503, "Text/HTML; charset=UTF-8", b"Gateway\n<html>Unavailable</html>",
+             NetworkError, "翻译服务暂时不可用，请稍后再试"),
+            (404, "application/xhtml+xml", b"<html>Missing</html>", TranslationError, "请求失败"),
+            (429, "application/json", b'{"error":{"message":"Daily limit reached"}}', QuotaError, "Daily limit reached"),
+            (429, "application/json", b'{"message":"<!DOCTYPE html><html>Verify</html>"}',
+             QuotaError, "请求频率受限，请稍后再试"),
+            (403, "text/html", b'{"message":"Model access denied"}', AuthError, "Model access denied"),
+            (502, "text/plain", b"Upstream connection refused", NetworkError, "Upstream connection refused"),
+        )
+        for code, content_type, body, exception, message in cases:
+            headers = {"Content-Type": content_type} if content_type else {}
+            error = HTTPError("https://example.invalid", code, "", headers, io.BytesIO(body))
+            with self.subTest(code=code, body=body), patch("urllib.request.urlopen", side_effect=error):
+                with self.assertRaises(exception) as raised:
+                    client.translate("hello", "auto", "zh")
+                self.assertEqual(str(raised.exception), f"HTTP {code}: {message}")
+
+    def test_deepl_quota_and_rate_limit_codes_belong_to_deepl(self):
+        deepl = create_translator("deepl", {"engines": {"deepl": {"api_key_free": "test"}}})
+        google = create_translator("google", {})
+        for client, code, exception, hint in (
+            (deepl, 456, QuotaError, "使用限额"),
+            (deepl, 529, QuotaError, "请求频率受限"),
+            (google, 456, TranslationError, "请求失败"),
+            (google, 529, NetworkError, "翻译服务暂时不可用"),
+        ):
+            error = HTTPError("https://example.invalid", code, "", {}, io.BytesIO())
+            with self.subTest(client=type(client).__name__, code=code), patch("urllib.request.urlopen", side_effect=error):
+                with self.assertRaisesRegex(exception, f"HTTP {code}: .*{hint}"):
+                    client.translate("hello", "auto", "zh")
 
     def test_cloud_key_is_sent_only_with_the_initial_request(self):
         config = {"engines": {"google": {"current_api": "cloud", "api_key": "test"}}}

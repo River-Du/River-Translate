@@ -157,6 +157,12 @@ def _map_language(mapping, language, role):
 # ============================================================
 class BaseTranslator(ABC):
     timeout = DEFAULT_REQUEST_TIMEOUT_SECONDS
+    _HTTP_ERRORS = {
+        401: (AuthError, "身份验证失败，请检查认证信息"),
+        403: (AuthError, "服务拒绝访问"),
+        408: (NetworkError, "请求超时"),
+        429: (QuotaError, "请求频率受限，请稍后再试"),
+    }
 
     @abstractmethod
     def translate(self, text, source_lang, target_lang):
@@ -184,7 +190,7 @@ class BaseTranslator(ABC):
                     err_body = e.read().decode("utf-8-sig", errors="replace")
             except (OSError, http.client.HTTPException, ValueError):
                 err_body = ""
-            self._handle_http_error(e.code, err_body)
+            self._handle_http_error(e.code, err_body, (e.headers or {}).get("Content-Type", ""))
         except urllib.error.URLError as e:
             reason = e.reason
             reason_text = str(reason).lower()
@@ -207,42 +213,49 @@ class BaseTranslator(ABC):
         except (TypeError, UnicodeError, ValueError) as e:
             raise TranslationError("请求地址或参数格式异常") from e
 
-    def _handle_http_error(self, code, body):
-        msg = self._extract_error_message(body)
-        if code in (401, 403):
-            raise AuthError(msg or "API 密钥无效或权限不足")
-        if code in (429, 456, 529):
-            raise QuotaError(msg or "请求过于频繁或配额不足，请稍后再试")
-        if code == 408:
-            raise NetworkError(msg or "请求超时")
-        if 500 <= code < 600:
-            raise NetworkError(msg or "翻译服务暂时不可用，请稍后再试")
-        raise TranslationError(f"HTTP {code}: {msg or '无错误详情'}")
+    def _handle_http_error(self, code, body, content_type):
+        if code in self._HTTP_ERRORS:
+            error, hint = self._HTTP_ERRORS[code]
+        elif 500 <= code < 600:
+            error, hint = NetworkError, "翻译服务暂时不可用，请稍后再试"
+        else:
+            error, hint = TranslationError, "请求失败"
+        detail = self._extract_error_message(body, content_type)
+        raise error(f"HTTP {code}: {detail or hint}")
 
-    def _extract_error_message(self, body):
+    def _extract_error_message(self, body, content_type):
         if not body:
             return ""
         try:
             err = json.loads(body)
         except json.JSONDecodeError:
             err = None
-        if not isinstance(err, dict):
-            return body[:200].strip()
-
-        error = err.get("error")
-        if isinstance(error, dict):
-            msg = error.get("message") or error.get("error_msg")
-        elif isinstance(error, str):
-            msg = error
+        if isinstance(err, dict):
+            error = err.get("error")
+            if isinstance(error, str):
+                msg = error
+            else:
+                fields = error if isinstance(error, dict) else err
+                msg = fields.get("message") or fields.get("error_msg")
         else:
-            msg = err.get("message") or err.get("error_msg")
-        return str(msg).strip() if msg is not None else ""
+            media_type = content_type.partition(";")[0].strip().lower()
+            if media_type in ("text/html", "application/xhtml+xml"):
+                return ""
+            msg = body.strip()[:200]
+        detail = str(msg).strip() if msg is not None else ""
+        return "" if re.match(r"<(?:!doctype\s+html|html)\b", detail, re.I) else detail
 
 
 # ============================================================
 #  DeepL 翻译器（免费/付费接口各自独立 API Key）
 # ============================================================
 class DeepLTranslator(BaseTranslator):
+    _HTTP_ERRORS = {
+        **BaseTranslator._HTTP_ERRORS,
+        456: (QuotaError, "已达到 DeepL 使用限额，请检查账户用量"),
+        529: BaseTranslator._HTTP_ERRORS[429],
+    }
+
     def __init__(self, config):
         self.current_api = coerce_engine_api_mode("deepl", config.get("current_api"))
         self.api_key = str(config.get(f"api_key_{self.current_api}") or "")
