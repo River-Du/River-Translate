@@ -37,6 +37,17 @@ def setup_style(root):
     root.option_add("*TCombobox*Listbox.font", FONT)
     root.option_add("*Text.font", FONT_TEXT)
 
+    # 只读框聚焦时沿用普通配色。ttk 会替换整张状态表，因此保留主题的其余规则。
+    readonly = ("readonly",)
+    foreground = style.lookup("TCombobox", "foreground", readonly)
+    background = (style.lookup("TCombobox", "fieldbackground", readonly)
+                  or style.lookup("TCombobox", "selectbackground", readonly))
+    for option, color in (("foreground", foreground), ("fieldbackground", background), ("focusfill", background)):
+        rules = style.map("TCombobox", option)
+        if any("focus" in rule[:-1] for rule in rules):
+            focused = ("!disabled", "readonly", "focus", color)
+            style.map("Choice.TCombobox", **{option: [focused, *rules]})
+
     surface = style.lookup("TFrame", "background")
     style.element_create("Soft.field", "from", "clam", "field")
 
@@ -125,7 +136,7 @@ class ChoiceBox(ttk.Combobox):
     """向用户显示名称，向调用方提供稳定的配置键。"""
 
     def __init__(self, parent, choices, selected, width, on_select):
-        super().__init__(parent, state="readonly", font=FONT, width=width)
+        super().__init__(parent, state="readonly", style="Choice.TCombobox", font=FONT, width=width)
         self.set_choices(choices, selected)
 
         def notify_change(event):

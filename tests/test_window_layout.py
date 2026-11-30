@@ -51,6 +51,26 @@ class WindowLayoutTests(TranslatorAppTestCase):
                     self.root.update_idletasks()
                     self.assertEqual(combo.xview(), (0.0, 1.0))
 
+    def test_selecting_a_choice_keeps_keyboard_focus_and_normal_colors(self):
+        lookup = ttk.Style(self.root).lookup
+        native = "TCombobox"
+        readonly = ("readonly",)
+        field = lookup(native, "fieldbackground", readonly) or lookup(native, "selectbackground", readonly)
+        for combo in (self.app.engine_combo, self.app.src_combo, self.app.tgt_combo):
+            with self.subTest(combo=combo):
+                combo.focus_force()
+                combo.current(1)
+                combo.event_generate("<<ComboboxSelected>>")
+                self.root.update()
+                self.assertTrue(combo.instate(["readonly", "focus"]))
+                name = combo.cget("style") or native
+                self.assertEqual(lookup(name, "foreground", combo.state()),
+                                 lookup(native, "foreground", readonly))
+                for option in ("focusfill", "fieldbackground"):
+                    self.assertIn(lookup(name, option, combo.state()), ("", field))
+                self.assertEqual(lookup(name, "foreground", ("disabled",)),
+                                 lookup(native, "foreground", ("disabled",)))
+
     def test_toolbar_buttons_align_and_the_pin_reflects_its_setting(self):
         app = self.app
         buttons = (app.topmost_btn, app.settings_btn, app.help_btn)
