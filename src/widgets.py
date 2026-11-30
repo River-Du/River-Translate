@@ -61,12 +61,12 @@ def create_dialog(parent, title, topmost):
     return window
 
 
-def show_dialog(window, parent, width, height, *, modal=False):
-    """以控件所需尺寸为下限，在父窗口中央打开对话框。"""
+def show_dialog(window, parent, height, *, modal=False):
+    """沿用主窗口的最小宽度，按内容定最小高度，在父窗口中央打开。"""
     window.update_idletasks()
-    min_width, min_height = window.winfo_reqwidth(), window.winfo_reqheight()
+    min_width, min_height = parent.minsize()[0], window.winfo_reqheight()
     window.minsize(min_width, min_height)
-    width, height = max(width, min_width), max(height, min_height)
+    width, height = max(WINDOW_WIDTH, min_width), max(height, min_height)
     x = parent.winfo_rootx() + (parent.winfo_width() - width) // 2
     y = parent.winfo_rooty() + (parent.winfo_height() - height) // 2
     # 使用虚拟桌面边界，保留左侧或上方副屏的负坐标。
@@ -86,36 +86,25 @@ def replace_text(widget, text, tags=()):
     widget.yview_moveto(0)
 
 
-class StatusText(ttk.Frame):
-    """固定显示两行的只读提示，较长时可滚动查看。"""
+def add_footer_button(parent, column, text, command, *, min_chars=7):
+    """同一底栏的按钮按最长标题等宽，随主题字体定高。"""
+    button = ttk.Button(parent, text=text, command=command, width=-min_chars)
+    parent.columnconfigure(column, uniform="actions")
+    button.grid(row=0, column=column, sticky=tk.EW, padx=(4, 0) if column else (0, 4))
+    return button
+
+
+class StatusLabel(ttk.Label):
+    """保留完整提示，让 Tk 按可用宽度从右侧裁剪。"""
 
     def __init__(self, parent):
-        super().__init__(parent)
-        style = ttk.Style(self)
-        self.text = tk.Text(self, width=1, height=2, font=FONT, wrap=tk.WORD, state=tk.DISABLED,
-                            borderwidth=0, highlightthickness=0, takefocus=False, cursor="arrow",
-                            background=style.lookup("TFrame", "background") or None,
-                            foreground=style.lookup("TLabel", "foreground") or None)
-        scrollbar = ttk.Scrollbar(self, command=self.text.yview, takefocus=True)
-        # 正文决定高度，始终为滚动条留出同样的宽度。
-        self.text.pack(fill=tk.X, padx=(0, scrollbar.winfo_reqwidth()))
-
-        def on_scroll(first, last):
-            scrollbar.set(first, last)
-            if float(first) > 0 or float(last) < 1:
-                scrollbar.place(relx=1, anchor=tk.NE, relheight=1)
-            else:
-                scrollbar.place_forget()
-
-        self.text.configure(yscrollcommand=on_scroll)
+        super().__init__(parent, width=1, anchor=tk.W)
 
     def set(self, message, foreground=None):
-        self.text.configure(state=tk.NORMAL, foreground=foreground)
-        replace_text(self.text, message)
-        self.text.configure(state=tk.DISABLED)
+        self.configure(text=" ".join(message.splitlines()), foreground=foreground)
 
     def get(self):
-        return self.text.get("1.0", "end-1c")
+        return self.cget("text")
 
 
 class ChoiceBox(ttk.Combobox):

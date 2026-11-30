@@ -89,23 +89,27 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "译文")
         self.assertEqual(errors, [])
 
-    def test_footer_keeps_count_on_one_line_and_wraps_long_messages(self):
+    def test_footer_clips_long_messages_without_moving_the_table_or_buttons(self):
         self.assertTrue(self.app.history_mgr.add({"source_text": "saved"}))
         dialog = self.show_history()
         window = dialog.dialog
+        self.assertEqual(window.minsize()[0], self.app.root.minsize()[0])
         window.geometry("{}x{}".format(*window.minsize()))
         window.update()
         status = dialog.status_label
         buttons = (dialog.clear_history_btn, dialog.delete_btn, dialog.restore_btn)
         positions = [button.winfo_x() for button in buttons]
         count_height = status.winfo_height()
+        tree_height = dialog.tree.winfo_height()
 
-        status.configure(text="共 200/200 条")
+        status.set("共 200/200 条")
         window.update()
         self.assertEqual(status.winfo_height(), count_height)
-        status.configure(text="删除失败，请检查历史文件和目录权限")
+        status.set("删除失败，请检查历史文件和目录权限", "red")
         window.update()
-        self.assertGreater(status.winfo_height(), count_height)
+        self.assertEqual(status.winfo_height(), count_height)
+        self.assertEqual(dialog.tree.winfo_height(), tree_height)
+        self.assertEqual(len({button.winfo_width() for button in buttons}), 1)
         _, y, _, height = dialog.tree.bbox(dialog.tree.get_children()[0])
         self.assertLessEqual(y + height, dialog.tree.winfo_height())
         self.assertEqual([button.winfo_x() for button in buttons], positions)
@@ -113,7 +117,8 @@ class HistoryWindowTests(TranslatorAppTestCase):
         for left, right in zip(controls, controls[1:]):
             self.assertLess(left.winfo_x() + left.winfo_width(), right.winfo_x())
         self.assertEqual(positions[-1] + buttons[-1].winfo_width(), status.master.winfo_width())
-        self.assertTrue(status.winfo_y() <= buttons[0].winfo_y() < status.winfo_y() + status.winfo_height())
+        self.assertLessEqual(abs((2 * status.winfo_y() + count_height)
+                                 - (2 * buttons[0].winfo_y() + buttons[0].winfo_height())), 1)
 
     def test_resizing_history_columns_preserves_selection_without_restoring(self):
         self.assertTrue(self.app.history_mgr.add({"source_text": "saved"}))
@@ -158,19 +163,8 @@ class HistoryWindowTests(TranslatorAppTestCase):
         source_min = tree.column("source", "minwidth")
         source_width = tree.column("source", "width")
 
-        def check_resize(requested, expected):
-            x, _, time_width, _ = tree.bbox(item, "time")
-            right_gap = window.winfo_width() - x
-            window.geometry(f"{requested}x320")
-            self.app.root.update()
-            x, _, width, _ = tree.bbox(item, "time")
-            self.assertEqual(window.winfo_width(), expected)
-            self.assertEqual((width, expected - x), (time_width, right_gap))
-            self.assertTrue(scrollbar.winfo_ismapped())
-            self.assertEqual(tree.xview(), (0.0, 1.0))
-
         # 默认列宽、手动拖到原文最窄，以及把时间列调回原宽。
-        for target, lower_bound in ((source_width, smallest), (source_min, initial), (source_width, smallest)):
+        for target in (source_width, source_min, source_width):
             delta = target - tree.column("source", "width")
             if delta:
                 x, row_y, _, _ = tree.bbox(item, "time")
@@ -179,9 +173,18 @@ class HistoryWindowTests(TranslatorAppTestCase):
                 tree.event_generate("<ButtonRelease-1>", x=x + delta, y=row_y // 2)
                 self.app.root.update()
                 self.assertEqual(tree.column("source", "width"), target)
-            check_resize(initial + 180, initial + 180)
-            check_resize(smallest, lower_bound)
-            check_resize(initial, initial)
+            preferred = tree.column("time", "width")
+            x, _, width, _ = tree.bbox(item, "time")
+            right_gap = initial - x - width
+            for size in (initial + 180, smallest, smallest + 25, initial):
+                window.geometry(f"{size}x320")
+                self.app.root.update()
+                x, _, width, _ = tree.bbox(item, "time")
+                self.assertEqual(window.winfo_width(), size)
+                self.assertEqual(width, preferred - max(0, initial - size - (target - source_min)))
+                self.assertEqual(size - x - width, right_gap)
+                self.assertTrue(scrollbar.winfo_ismapped())
+                self.assertEqual(tree.xview(), (0.0, 1.0))
 
     def test_locked_history_keeps_ui_responsive_and_operations_in_order(self):
         store = self.app.history_mgr

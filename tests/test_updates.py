@@ -129,11 +129,17 @@ class UpdateFeedbackTests(TranslatorAppTestCase):
              patch("src.updates.onedir_install", return_value=None), \
              patch("src.updates.select_package") as select, patch("src.views.webbrowser.open") as browser:
             status, button = self.open_help_footer()
+            self.app.root.attributes("-alpha", 0)
+            self.app.help_window.attributes("-alpha", 0)
+            self.app.root.deiconify()
+            self.app.root.update()
+            initial_width = status.winfo_width()
             button.invoke()
             self.run_job()
             self.app.root.update()
             select.assert_not_called()
             self.assertFalse(button.master.secondary.winfo_manager())
+            self.assertGreater(status.winfo_width(), initial_width)
             self.assertIn("v2.0", status.get())
             button.invoke()
             browser.assert_called_once_with(RELEASES_URL + "/tag/v2.0")

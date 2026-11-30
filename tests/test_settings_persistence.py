@@ -176,8 +176,9 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
 
     @patch("src.translator.OpenAITranslator.translate")
     def test_repeated_connections_at_minimum_size_keep_the_form_and_buttons_still(self, translate):
-        error = OSError("服务端返回了较长的说明。" * 6 + "请核对地址。")
-        translate.side_effect = [error, "测试通过 " * 5, error]
+        detail = "服务端返回了较长的说明。" * 10 + "\r\n请核对地址。"
+        success = "测试连接返回了完整译文。" * 4
+        translate.side_effect = [OSError(detail), success, OSError(detail)]
         self.app.root.attributes("-alpha", 0)
         self.app.root.deiconify()
         dialog = self.open_settings(tab="ai1")
@@ -185,10 +186,10 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         window.attributes("-alpha", 0)
         window.deiconify()
         minimum = window.minsize()
+        self.assertEqual(minimum[0], self.app.root.minsize()[0])
         window.geometry("%dx%d" % minimum)
         frame = dialog.tab_frames["ai1"]
         status = dialog.settings_status
-        scrollbar, = [w for w in status.winfo_children() if w.winfo_class() == "TScrollbar"]
 
         def layout():
             window.update()
@@ -198,23 +199,15 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.assertGreaterEqual(frame.winfo_height(), frame.winfo_reqheight())
         self.assertLessEqual(frame.winfo_rooty() + frame.winfo_height(), status.winfo_rooty())
         self.assertLessEqual(status.winfo_rooty() + status.winfo_height(), dialog.save_btn.winfo_rooty())
-        for failed in (True, False, True):
+        failure = "AI 1 连接失败: " + detail.replace("\r\n", " ")
+        for expected in (failure, "AI 1 连接成功: " + success, failure):
             dialog.test_btn.invoke()
             self.assertEqual(layout(), original)
-            self.assertEqual(status.text.yview()[0], 0)
             self.run_job()
             self.wait_for(lambda: dialog.test_btn.instate(["!disabled"]))
-            self.wait_for(lambda: bool(scrollbar.winfo_ismapped()) == failed)
             self.assertEqual(window.minsize(), minimum)
             self.assertEqual(layout(), original)
-            if failed:
-                self.assertTrue(status.get().endswith("请核对地址。"))
-                self.assertLess(status.text.yview()[1], 1)
-                status.text.yview_moveto(1)
-                window.update()
-                self.assertIsNotNone(status.text.dlineinfo("end-2c"))
-            else:
-                self.assertIn("连接成功", status.get())
+            self.assertEqual(status.get(), expected)
 
     def test_opening_settings_discards_pending_auto_translation(self):
         app = self.app

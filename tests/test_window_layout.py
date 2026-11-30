@@ -1,6 +1,6 @@
 """在真实 Tk 窗口中调整尺寸和拖动分隔条，检查控件对齐、两框等量伸缩、两行最小高度和高缩放布局。"""
 
-from tkinter import ttk
+from tkinter import font, ttk
 
 from src.settings import SettingsDialog
 from tests.app_case import TranslatorAppTestCase
@@ -221,6 +221,38 @@ class WindowLayoutTests(TranslatorAppTestCase):
                 self.assertLessEqual(window.winfo_y() + window.winfo_height(), bottom)
                 window.destroy()
 
+    def test_widening_help_reveals_the_message_with_equal_width_update_buttons(self):
+        self.app.help_btn.invoke()
+        window = self.app.help_window
+        width, height = window.minsize()
+        self.assertEqual(width, self.root.minsize()[0])
+        window.update_idletasks()
+        self.assertEqual(window.winfo_width(), self.root.winfo_width())
+        window.geometry(f"{width}x{height}")
+        self.root.update()
+        footer = next(w for w in window.winfo_children()[0].winfo_children() if w.winfo_class() == "TFrame")
+        status = footer.status
+        narrow = status.winfo_width()
+        line_height = status.winfo_height()
+        measure = font.Font(root=self.root, font="TkDefaultFont").measure
+        phrase = "更新失败，请检查网络连接后重试。"
+        message = phrase * (narrow // measure(phrase) + 1)
+        needed = measure(message)
+        self.assertLess(narrow, needed)
+        button_width = footer.action.winfo_width()
+        status.set(message)
+        for action, secondary in (("下载并重启", "主页"), ("重新下载", "取消更新")):
+            footer.action.configure(text=action)
+            footer.secondary.configure(text=secondary)
+            self.root.update()
+            self.assertEqual([b.winfo_width() for b in (footer.action, footer.secondary)], [button_width] * 2)
+            self.assertEqual(status.winfo_width(), narrow)
+        window.geometry(f"{width + needed - narrow + 16}x{height}")
+        self.root.update()
+        self.assertGreater(status.winfo_width(), needed)
+        self.assertEqual(status.winfo_height(), line_height)
+        self.assertEqual(status.get(), message)
+
     def test_settings_keyboard_save_keeps_the_form_open_and_focused(self):
         dialog = SettingsDialog(self.root, self.app.config, self.app._network, self.app._save_config_fields,
                                 self.app._on_settings_saved, "general")
@@ -270,13 +302,15 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.assertTrue(all(help_window.resizable()))
         guide = next(w for w in controls if w.winfo_class() == "Text")
         footer = next(w for w in controls if w.winfo_class() == "TFrame")
+        heights = (guide.winfo_height(), footer.status.winfo_height())
         footer.action.configure(text="下载并重启")
         footer.secondary.configure(text="取消更新")
-        footer.status.set("更新失败：" + "目录中的文件正在使用。" * 20)
+        footer.status.set("更新失败：\n" + "目录中的文件正在使用。" * 20)
         self.root.update()
         self.assertEqual((help_window.winfo_width(), help_window.winfo_height()), help_window.minsize())
         self.assertGreaterEqual(guide.winfo_height(), guide.winfo_reqheight())
-        self.assertLess(footer.status.text.yview()[1], 1)
+        self.assertEqual((guide.winfo_height(), footer.status.winfo_height()), heights)
+        self.assertNotIn("\n", footer.status.get())
         for button in (footer.action, footer.secondary):
             self.assertGreaterEqual(button.winfo_width(), button.winfo_reqwidth())
         help_window.tk.call(help_window.protocol("WM_DELETE_WINDOW"))

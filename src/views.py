@@ -15,7 +15,7 @@ from threading import Event
 from tkinter import font, ttk
 
 from src import updates
-from src.widgets import FONT, FONT_BOLD, WINDOW_WIDTH, StatusText, create_dialog, show_dialog
+from src.widgets import FONT, FONT_BOLD, StatusLabel, add_footer_button, create_dialog, show_dialog
 
 
 def _help_sections(app_name, version, author, release_date):
@@ -65,7 +65,7 @@ def open_help(parent, app_name, version, tasks, close_app, *, author, release_da
     main.pack(fill=tk.BOTH, expand=True)
     footer = _UpdateFooter(main, version, tasks, close_app)
     footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
-    text = tk.Text(main, width=30, height=5, wrap=tk.CHAR, relief=tk.SOLID,
+    text = tk.Text(main, width=1, height=5, wrap=tk.CHAR, relief=tk.SOLID,
                    borderwidth=1, padx=8, pady=8)
     scrollbar = ttk.Scrollbar(main, command=text.yview)
     text.configure(yscrollcommand=scrollbar.set)
@@ -83,7 +83,7 @@ def open_help(parent, app_name, version, tasks, close_app, *, author, release_da
                 text.insert(tk.END, f"{number}.\t{item}\n", "item")
     text.mark_set(tk.INSERT, "1.0")
     text.configure(state=tk.DISABLED)
-    show_dialog(window, parent, 560, 520)
+    show_dialog(window, parent, 520)
     text.focus_set()
     return window
 
@@ -95,12 +95,11 @@ class _UpdateFooter(ttk.Frame):
         self.tasks = tasks
         self.close_app = close_app
         self.cancelled = None
-        self.status = StatusText(self)
-        self.action = ttk.Button(self, text="检查更新", width=0, command=self._check)
-        self.secondary = ttk.Button(self, text="主页", width=0, command=self._cancel_or_open_home)
-        self.action.pack(side=tk.RIGHT)
-        self.secondary.pack(side=tk.RIGHT, padx=(0, 4))
-        self.status.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.columnconfigure(0, weight=1)
+        self.status = StatusLabel(self)
+        self.status.grid(row=0, column=0, sticky=tk.EW, padx=(0, 4))
+        self.secondary = add_footer_button(self, 1, "主页", self._cancel_or_open_home)
+        self.action = add_footer_button(self, 2, "检查更新", self._check, min_chars=10)
         self.bind("<Destroy>", self._on_destroy)
 
     def _on_destroy(self, event):
@@ -130,7 +129,8 @@ class _UpdateFooter(ttk.Frame):
         if package:
             self.action.configure(text="下载并重启", command=lambda: self._download(package, install))
         else:
-            self.secondary.pack_forget()
+            self.secondary.grid_remove()
+            self.columnconfigure(1, uniform="")
             release_url = f"{updates.RELEASES_URL}/tag/{tag}"
             self.action.configure(text="打开下载页", command=lambda: self._open_url(release_url))
         self.status.set(f"{tag} 暂无可校验的目录版" if install and not package else f"发现新版本 {tag}")
@@ -191,22 +191,25 @@ class HistoryDialog:
         self.history = []
         self._busy = True
         self._divider_offset = None
+        self._time_column_preference = None
         self.history_mgr = history_mgr
         self._tasks = tasks
         self.callback = callback
 
         self.dialog = create_dialog(parent, "翻译历史", topmost)
         self._build_ui()
-        show_dialog(self.dialog, parent, WINDOW_WIDTH, 440, modal=True)
-        self._minimum_size = self.dialog.minsize()
+        show_dialog(self.dialog, parent, 440, modal=True)
         self._tasks.submit(self.history_mgr.get_all, raise_on_error=True, on_done=self._loaded)
 
-    def _update_minimum_size(self):
-        source = self.tree.column("source")
-        shrinkable = source["width"] - source["minwidth"]
-        width = self.dialog.winfo_width() - shrinkable
-        min_width, min_height = self._minimum_size
-        self.dialog.minsize(max(min_width, width), min_height)
+    def _fit_time_column(self, event):
+        if self._time_column_preference is None:
+            return
+        # 原文缩到最窄后才压缩时间列；窗口变宽时恢复上次拖出的宽度。
+        preferred, reserved = self._time_column_preference
+        timestamp = self.tree.column("time")
+        width = max(timestamp["minwidth"], min(preferred, event.width - reserved))
+        if width != timestamp["width"]:
+            self.tree.column("time", width=width)
 
     def _build_ui(self):
         main = ttk.Frame(self.dialog, padding=10)
@@ -217,15 +220,12 @@ class HistoryDialog:
         footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
         footer.columnconfigure(0, weight=1)
 
-        self.status_label = ttk.Label(footer, width=11, text="正在读取历史…", foreground="gray")
-        self.status_label.bind("<Configure>", lambda event: event.widget.configure(wraplength=event.width))
-        self.status_label.grid(row=0, column=0, sticky=tk.EW, padx=(0, 8))
-        self.clear_history_btn = ttk.Button(footer, text="清空历史", width=0, command=self._clear)
-        self.clear_history_btn.grid(row=0, column=1)
-        self.delete_btn = ttk.Button(footer, text="删除", width=4, command=self._delete_selected)
-        self.delete_btn.grid(row=0, column=2, padx=(8, 4))
-        self.restore_btn = ttk.Button(footer, text="回填", width=4, command=self._on_select)
-        self.restore_btn.grid(row=0, column=3)
+        self.status_label = StatusLabel(footer)
+        self.status_label.set("正在读取历史…", "gray")
+        self.status_label.grid(row=0, column=0, sticky=tk.EW, padx=(0, 4))
+        self.clear_history_btn = add_footer_button(footer, 1, "清空历史", self._clear)
+        self.delete_btn = add_footer_button(footer, 2, "删除", self._delete_selected)
+        self.restore_btn = add_footer_button(footer, 3, "回填", self._on_select)
 
         # Treeview 样式：增高行 + 字体
         table_font = font.Font(root=self.dialog, font=FONT)
@@ -253,6 +253,7 @@ class HistoryDialog:
         self.tree.bind("<Double-Button-1>", lambda event: self._on_tree_press(event, double=True))
         self.tree.bind("<B1-Motion>", self._resize_columns)
         self.tree.bind("<ButtonRelease-1>", self._resize_columns)
+        self.tree.bind("<Configure>", self._fit_time_column)
         self.tree.bind("<Return>", self._on_select)
         self.tree.bind("<Delete>", self._delete_selected)
         self.tree.bind("<<TreeviewSelect>>", self._refresh_buttons)
@@ -277,12 +278,14 @@ class HistoryDialog:
         width = max(source["minwidth"], min(event.x + self._divider_offset, total - timestamp["minwidth"]))
         # 在 Tk 绘制前分配两列宽度，抵达边界后的鼠标移动无需重绘。
         if width != source["width"]:
+            time_width = total - width
+            border = self.tree.winfo_width() - total
+            self._time_column_preference = time_width, source["minwidth"] + border
             self.tree.column("source", width=width)
-            self.tree.column("time", width=total - width)
+            self.tree.column("time", width=time_width)
         if event.type == tk.EventType.Motion:
             return "break"
         self._divider_offset = None  # 松开后由 Tk 恢复指针。
-        self._update_minimum_size()
 
     def _loaded(self, future, error_message="无法读取 history.json", select=None):
         if not self.dialog.winfo_exists():
@@ -291,7 +294,7 @@ class HistoryDialog:
         try:
             entries = future.result()
         except (OSError, ValueError):
-            self.status_label.configure(text=error_message, foreground="red")
+            self.status_label.set(error_message, "red")
             self._refresh_buttons()
             return
         self._show_entries(entries, select)
@@ -310,7 +313,7 @@ class HistoryDialog:
                 select = None
         limit = self.history_mgr.max_items
         status = f"共 {len(entries)}/{limit} 条" if limit else f"共 {len(entries)} 条（已暂停记录）"
-        self.status_label.configure(text=status, foreground="gray")
+        self.status_label.set(status, "gray")
         self._refresh_buttons()
 
     def _preview(self, text, limit=120):
@@ -361,14 +364,14 @@ class HistoryDialog:
             return
         self._busy = False
         if not future.result():
-            self.status_label.configure(text="清空失败，请检查数据目录写入权限", foreground="red")
+            self.status_label.set("清空失败，请检查数据目录写入权限", "red")
             self._refresh_buttons()
             return
         self._show_entries([])
 
     def _set_busy(self, message):
         self._busy = True
-        self.status_label.configure(text=message, foreground="gray")
+        self.status_label.set(message, "gray")
         self._refresh_buttons()
 
     def _refresh_buttons(self, event=None):

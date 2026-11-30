@@ -21,7 +21,7 @@ from src.config import (
 )
 from src.desktop import open_directory
 from src.translator import create_translator
-from src.widgets import FONT, WINDOW_WIDTH, StatusText, create_dialog, show_dialog
+from src.widgets import FONT, StatusLabel, add_footer_button, create_dialog, show_dialog
 
 
 class SettingsDialog:
@@ -61,7 +61,7 @@ class SettingsDialog:
 
         self._build_ui(config)
         self.dialog.bind("<Control-s>", self._save)
-        show_dialog(self.dialog, parent, WINDOW_WIDTH, 420, modal=True)
+        show_dialog(self.dialog, parent, 420, modal=True)
 
     def _close(self):
         if not self._saving:
@@ -78,9 +78,9 @@ class SettingsDialog:
         btn_frame.pack(fill=tk.X, pady=(0, 4))
 
         for code in self.TABS:
-            ttk.Radiobutton(btn_frame, text=self.TAB_LABELS[code],
-                            variable=self.active_tab, value=code,
-                            command=self._switch_tab).pack(side=tk.LEFT, padx=6)
+            tab = ttk.Radiobutton(btn_frame, text=self.TAB_LABELS[code], style="Toolbutton", padding=(3, 2),
+                                  variable=self.active_tab, value=code, command=self._switch_tab)
+            tab.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=1)
 
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(4, 5))
 
@@ -94,23 +94,14 @@ class SettingsDialog:
                                    height=max(form.winfo_reqheight() for form in forms))
         self.content_area.pack_propagate(False)
 
-        footer = ttk.Frame(main)
-        footer.pack(side=tk.BOTTOM, fill=tk.X)
-
-        self.settings_status = StatusText(footer)
-        self.settings_status.pack(fill=tk.X, pady=(6, 4))
-
-        bottom = ttk.Frame(footer)
-        bottom.pack(fill=tk.X)
-
-        button_width = 9
-        self.test_btn = ttk.Button(bottom, text="测试连接", width=button_width, command=self._test_connection)
-        self.test_btn.grid(row=0, column=0, sticky=tk.W)
-        bottom.columnconfigure(0, weight=1, minsize=self.test_btn.winfo_reqwidth())
-        config_btn = ttk.Button(bottom, text="配置文件", width=button_width, command=self._open_data_folder)
-        config_btn.grid(row=0, column=1, padx=(0, 6))
-        self.save_btn = ttk.Button(bottom, text="保存", width=button_width, command=self._save)
-        self.save_btn.grid(row=0, column=2)
+        bottom = ttk.Frame(main)
+        bottom.pack(side=tk.BOTTOM, fill=tk.X)
+        self.test_btn = add_footer_button(bottom, 0, "测试连接", self._test_connection)
+        bottom.columnconfigure(1, weight=1)
+        add_footer_button(bottom, 2, "配置文件", self._open_data_folder)
+        self.save_btn = add_footer_button(bottom, 3, "保存", self._save)
+        self.settings_status = StatusLabel(main)
+        self.settings_status.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 4))
         self.content_area.pack(fill=tk.BOTH, expand=True)
 
         self._saved = self._form_values()
@@ -325,12 +316,9 @@ class SettingsDialog:
             message = future.result()
         except Exception as error:
             message = str(error)
-            label, color, limit = "连接失败", "red", 100
+            label, color = "连接失败", "red"
         else:
-            label, color, limit = "连接成功", "green", 30
-        message = " ".join(message.split())
-        if len(message) > limit:
-            message = message[:limit] + "…"
+            label, color = "连接成功", "green"
         unsaved = "（设置尚未保存）" if self._changes else ""
         self.settings_status.set(f"{name} {label}{unsaved}: {message}", color)
         self.test_btn.state(["!disabled"])
