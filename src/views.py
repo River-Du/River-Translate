@@ -259,7 +259,14 @@ class HistoryDialog:
                 self._divider_offset = self.tree.column("source", "width") - event.x
             return "break"
         if double and region == "cell":
-            return self._on_select()
+            row = self.tree.identify_row(event.y)
+            if row and row in self.tree.selection():
+                return self._on_select()
+            # Tk 可能把相邻两行边缘的两次点击算作双击，此时只选中第二行。
+            if row:
+                self.tree.focus(row)
+                self.tree.selection_set(row)
+            return "break"
 
     def _resize_columns(self, event):
         if self._divider_offset is None:

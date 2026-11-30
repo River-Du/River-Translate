@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from src.config import ConfigManager, engine_names, parse_config_int
+from src.config import DEFAULT_CONFIG, ConfigManager, engine_names, parse_config_int
 
 
 def save_peer_model(path, ready):
@@ -80,6 +80,21 @@ class ConfigSaveTests(unittest.TestCase):
         for engine in ("baidu", "google"):
             self.assertEqual(loaded["engines"][engine], defaults["engines"][engine])
         self.assertEqual(loaded["engines"]["ai1"]["model"], "custom")
+
+    def test_hand_edited_engine_fields_follow_the_form_defaults_and_whitespace_rules(self):
+        self.path.parent.mkdir()
+        self.path.write_text(json.dumps({"engines": {
+            "deepl": {"current_api": " pro ", "api_key_pro": " test-key\n"},
+            "ai1": {"model": "  ", "domain": "  保留  型号和单位  "},
+        }}), encoding="utf-8")
+        config = self.first.load()
+        engines = config["engines"]
+        self.assertEqual(engines["deepl"]["current_api"], "pro")
+        self.assertEqual(engines["deepl"]["api_key_pro"], "test-key")
+        self.assertEqual(engines["ai1"]["model"], DEFAULT_CONFIG["engines"]["ai1"]["model"])
+        self.assertEqual(engines["ai1"]["domain"], "保留  型号和单位")
+        self.assertTrue(self.first.save(config))
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), config)
 
     def test_startup_save_adds_auto_translate_delay_to_older_config(self):
         config = self.first.load()

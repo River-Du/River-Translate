@@ -49,7 +49,8 @@ class EngineDefinitionTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "config.json"
             for code, alternative in (("google", "cloud"), ("deepl", "pro")):
-                cases = ((alternative, alternative), ("free", "free"), ([], "free"), ("old", "free"))
+                cases = ((alternative, alternative), (f" {alternative} ", alternative),
+                         ("free", "free"), ([], "free"), ("old", "free"))
                 for raw, expected in cases:
                     with self.subTest(engine=code, raw=raw):
                         config = {"engines": {code: {"current_api": raw}}}

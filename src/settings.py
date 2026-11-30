@@ -17,6 +17,7 @@ from src.config import (
     DEFAULT_CONFIG,
     ENGINE_API_OPTIONS,
     USER_DATA_DIR,
+    normalize_config_text,
     parse_config_int,
 )
 from src.desktop import open_directory
@@ -197,8 +198,10 @@ class SettingsDialog:
             return {**fields, "engines": engines}
 
     def _collect_engine_values(self, code):
-        return {field: self._variables[code, field].get().strip() or default
-                for field, default in DEFAULT_CONFIG["engines"][code].items() if field != "max_chars"}
+        return {
+            field: normalize_config_text(self._variables[code, field].get(), default)
+            for field, default in DEFAULT_CONFIG["engines"][code].items() if field != "max_chars"
+        }
 
     def _save(self, event=None):
         if self._saving:

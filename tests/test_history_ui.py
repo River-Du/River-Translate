@@ -89,6 +89,33 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "译文")
         self.assertEqual(errors, [])
 
+    def test_two_quick_clicks_across_a_row_boundary_only_select_the_second_row(self):
+        for source in ("older", "newer"):
+            self.assertTrue(self.app.history_mgr.add({"source_text": source}))
+        self.app.input_text.insert("1.0", "draft")
+        dialog = self.show_history()
+        tree = dialog.tree
+        first, second = tree.get_children()
+        x, y, _, height = tree.bbox(first, "source")
+        boundary = next(i for i in range(y, y + height + 2) if tree.identify_row(i) == second)
+
+        def click(row_y, time):
+            tree.event_generate("<ButtonPress-1>", x=x + 5, y=row_y, time=time)
+            if tree.winfo_exists():
+                tree.event_generate("<ButtonRelease-1>", x=x + 5, y=row_y, time=time + 10)
+            self.app.root.update()
+
+        click(boundary - 1, 1000)
+        click(boundary, 1100)
+        self.assertTrue(dialog.dialog.winfo_exists())
+        self.assertEqual(tree.selection(), (second,))
+        self.assertEqual(tree.focus(), second)
+        self.assertEqual(self.app.input_text.get("1.0", "end-1c"), "draft")
+        click(boundary, 3000)
+        click(boundary, 3100)
+        self.assertFalse(dialog.dialog.winfo_exists())
+        self.assertEqual(self.app.input_text.get("1.0", "end-1c"), "older")
+
     def test_footer_clips_long_messages_without_moving_the_table_or_buttons(self):
         self.assertTrue(self.app.history_mgr.add({"source_text": "saved"}))
         dialog = self.show_history()

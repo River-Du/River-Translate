@@ -8,6 +8,21 @@ from src.desktop import ClipboardMonitor
 
 
 class ClipboardMonitorTests(unittest.TestCase):
+    def test_first_copy_is_delivered_when_the_initial_sequence_is_unavailable(self):
+        root, on_text = Mock(), Mock()
+        monitor = ClipboardMonitor(root, on_text)
+        with patch.object(monitor, "supported", True), \
+             patch.object(monitor, "_current_sequence", side_effect=[None, None, 1, 1]), \
+             patch.object(monitor, "_read_text", return_value="first copy") as read:
+            monitor.configure(500)
+            tick = root.after.call_args.args[1]
+            tick()
+            read.assert_not_called()
+            tick()
+            tick()
+        read.assert_called_once_with()
+        on_text.assert_called_once_with("first copy")
+
     def test_retries_busy_text_and_skips_nontext_and_own_copies(self):
         root, on_text = Mock(), Mock()
         monitor = ClipboardMonitor(root, on_text)

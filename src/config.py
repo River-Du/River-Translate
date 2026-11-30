@@ -110,8 +110,14 @@ def _int_in_range(value, min_value, max_value):
     return type(value) is int and value >= min_value and (max_value is None or value <= max_value)
 
 
+def normalize_config_text(value, default):
+    """配置文件和设置表单都忽略两端空白，留空时使用字段默认值。"""
+    return (value.strip() or default) if isinstance(value, str) else default
+
+
 def _coerce_choice(value, choices, default):
-    return value if isinstance(value, str) and value in choices else default
+    value = normalize_config_text(value, default)
+    return value if value in choices else default
 
 
 def coerce_config_int(field, value):
@@ -153,6 +159,8 @@ def _with_defaults(values, defaults):
         value = values.get(key, default)
         if isinstance(default, dict):
             value = _with_defaults(value, default)
+        elif isinstance(default, str):
+            value = normalize_config_text(value, default)
         elif type(value) is not type(default):
             value = default
         result[key] = value
@@ -178,7 +186,7 @@ def normalize_config(loaded):
             fields["current_api"] = coerce_engine_api_mode(engine, fields["current_api"])
         if engine in AI_ENGINE_CODES:
             default = DEFAULT_CONFIG["engines"][engine]["name"]
-            name = fields["name"].strip() or default
+            name = fields["name"]
             if name in used_names:
                 name = default
                 suffix = 2

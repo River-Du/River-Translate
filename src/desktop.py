@@ -80,13 +80,10 @@ class ClipboardMonitor:
         sequence = self.pending_sequence()
         if sequence is None:
             return
-        if self._sequence is not None:
-            try:
-                text = self._read_text()
-            except tk.TclError:
-                return  # 文本暂被占用，下次轮询重试同一序号。
-        else:
-            text = None
+        try:
+            text = self._read_text()
+        except tk.TclError:
+            return  # 文本暂被占用，下次轮询重试同一序号。
         self._sequence = sequence
         if text is not None:
             self.on_text(text)
