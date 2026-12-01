@@ -310,7 +310,7 @@ class BaiduTranslator(BaseTranslator):
             raise ParseError("百度翻译响应格式异常")
         try:
             parts = (item["dst"] for item in translations)
-            translated = "\n".join(part for part in parts if part is not None and part != "")
+            translated = "\n".join(part for part in parts if part is not None)
         except (KeyError, TypeError):
             raise ParseError("百度翻译响应格式异常") from None
         return _translation_text(translated, "未获得翻译结果")

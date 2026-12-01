@@ -232,7 +232,7 @@ class TranslatorApp:
 
     def _on_input_change(self, *, auto_translate=True):
         self.input_text.edit_modified(False)
-        text = self.input_text.get("1.0", "end-1c")
+        text = self.editor.source_text
         self._update_char_count(text)
         self._cancel_auto_translate()
         if self._pending is not None and self._pending.text == text:
@@ -253,7 +253,7 @@ class TranslatorApp:
 
     def _update_char_count(self, text=None):
         if text is None:
-            text = self.input_text.get("1.0", "end-1c")
+            text = self.editor.source_text
         n = len(text)
         limit = self._get_max_chars()
         color = "gray"
@@ -277,8 +277,6 @@ class TranslatorApp:
             self._set_active_request(None)
 
     def _terminate_translation(self):
-        if self._active_request is None:
-            return
         self._cancel_auto_translate()
         self._cancel_translation_state()
         self._show_output("翻译已终止", tag="status")
@@ -303,7 +301,7 @@ class TranslatorApp:
     def _translate_clipboard_text(self, text):
         if not text.strip():
             return
-        if text != self.input_text.get("1.0", "end-1c"):
+        if text != self.editor.source_text:
             replace_text(self.input_text, text)
             self._on_input_change(auto_translate=False)
         elif text == self._translated_source:
@@ -351,7 +349,7 @@ class TranslatorApp:
 
     def _do_translate(self, *, automatic=False):
         self._cancel_auto_translate()
-        text = self.input_text.get("1.0", "end-1c")
+        text = self.editor.source_text
         self._pending = None
         if self._active_request is not None:
             if text.strip() and text != self._active_request.text:
@@ -375,7 +373,7 @@ class TranslatorApp:
     def _on_translated(self, request, future):
         if request is not self._active_request:
             return
-        if request.text != self.input_text.get("1.0", "end-1c"):
+        if request.text != self.editor.source_text:
             self._show_output("输入内容已更改，已忽略本次翻译结果", tag="status")
         else:
             try:
@@ -417,7 +415,7 @@ class TranslatorApp:
     def _run_pending_translation(self, pending):
         if self._pending is pending:
             self._pending = None
-            if pending.text == self.input_text.get("1.0", "end-1c"):
+            if pending.text == self.editor.source_text:
                 self._do_translate()
 
     def _set_active_request(self, request):

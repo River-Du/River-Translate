@@ -44,7 +44,6 @@ class SettingsDialog:
         "ai1": "AI 1",
         "ai2": "AI 2",
     }
-    API_OPTIONS = ENGINE_API_OPTIONS
 
     def __init__(self, parent, config, tasks, save_fields, callback, initial_tab=None, topmost=False):
         self._tasks = tasks
@@ -52,7 +51,6 @@ class SettingsDialog:
         self.callback = callback
         self.entries = {}
         self._variables = {}
-        self._changes = {}
         self._saving = False
         self._tested_client = None
 
@@ -67,7 +65,6 @@ class SettingsDialog:
 
     def _close(self):
         if not self._saving:
-            self._tested_client = None
             self.dialog.destroy()
 
     # ---------- UI ----------
@@ -92,11 +89,13 @@ class SettingsDialog:
         self.settings_status.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 4))
         self.notebook.pack(fill=tk.BOTH, expand=True)
 
-        self._saved = self._form_values()
+        self._draft = {key: variable.get() for key, variable in self._variables.items()}
+        self._saved = self._draft.copy()
+        # 所有字段共用一个写入通知，关闭窗口时 Tk 会释放注册的 Python 回调。
         on_edit = self.dialog.register(self._on_field_edit)
-        for (tab, field), entry in self.entries.items():
-            entry.configure(validate="key", validatecommand=(on_edit, tab, field, "%P"))
-        for code in self.API_OPTIONS:
+        for (tab, field), variable in self._variables.items():
+            self.dialog.tk.call("trace", "add", "variable", variable, "write", (on_edit, tab, field))
+        for code in ENGINE_API_OPTIONS:
             self._on_api_mode_change(code)
         self._sync_tab()
         self.notebook.bind("<<NotebookTabChanged>>", self._sync_tab)
@@ -110,11 +109,10 @@ class SettingsDialog:
             return form
 
         cfg = config["engines"][code]
-        if code in self.API_OPTIONS:
+        if code in ENGINE_API_OPTIONS:
             mode = self._variables[code, "current_api"] = tk.StringVar(form, value=cfg["current_api"])
-            for value, (label, key_field) in self.API_OPTIONS[code].items():
-                radio = ttk.Radiobutton(form, text=label, variable=mode, value=value,
-                                        command=partial(self._on_api_mode_change, code))
+            for value, (label, key_field) in ENGINE_API_OPTIONS[code].items():
+                radio = ttk.Radiobutton(form, text=label, variable=mode, value=value)
                 radio.grid(row=form.grid_size()[1], column=0, columnspan=2, sticky=tk.W, pady=(5, 2))
                 if key_field:
                     self._add_entry(form, code, key_field, "API Key", cfg[key_field], secret=True)
@@ -162,9 +160,6 @@ class SettingsDialog:
             self._reset_feedback()
             self.settings_status.set(f"无法打开数据目录: {error}", ERROR_COLOR)
 
-    def _form_values(self):
-        return {key: variable.get() for key, variable in self._variables.items()}
-
     def _collect_values(self):
         """从所有页签读取一次保存所需的完整快照。"""
         fields = {}
@@ -188,7 +183,7 @@ class SettingsDialog:
 
     def _collect_engine_values(self, code):
         return {
-            field: normalize_config_text(self._variables[code, field].get(), default)
+            field: normalize_config_text(self._draft[code, field], default)
             for field, default in DEFAULT_CONFIG["engines"][code].items() if field != "max_chars"
         }
 
@@ -203,7 +198,7 @@ class SettingsDialog:
         self.test_btn.state(["disabled"])
         self.save_btn.state(["disabled"])
         self.settings_status.set("正在保存配置…")
-        self._save_fields(fields, on_done=partial(self._on_saved, fields, self._form_values()))
+        self._save_fields(fields, on_done=partial(self._on_saved, fields, self._draft.copy()))
 
     def _on_saved(self, fields, submitted, future):
         self._saving = False
@@ -222,29 +217,23 @@ class SettingsDialog:
             return
         self.callback(fields)
         # 恢复默认模型等规范化的值，同时保留写盘期间的新输入。
-        self._changes.clear()
-        for key, variable in self._variables.items():
+        for key, original in submitted.items():
             tab, field = key
             section = fields if tab == "general" else fields["engines"][tab]
             saved = str(section[field])
             self._saved[key] = saved
-            current = variable.get()
-            if current != saved:
-                if current == submitted[key]:
-                    variable.set(saved)
-                else:
-                    self._changes[key] = current
-        if self._changes:
+            if original != saved and self._draft[key] == original:
+                self._variables[key].set(saved)
+        if self._draft != self._saved:
             self.settings_status.set("已保存，当前还有未保存的修改")
         else:
             self.settings_status.set("保存成功", SUCCESS_COLOR)
 
     def _read_config_int(self, tab, field, label):
-        entry = self.entries[tab, field]
         try:
-            return parse_config_int(field, entry.get())
+            return parse_config_int(field, self._draft[tab, field])
         except ValueError as error:
-            self._show_input_error(entry, f"{label}请输入{error}")
+            self._show_input_error(self.entries[tab, field], f"{label}请输入{error}")
 
     def _show_input_error(self, entry, message):
         self.notebook.select(entry.master)
@@ -256,28 +245,25 @@ class SettingsDialog:
     # ---------- 表单反馈 ----------
 
     def _on_api_mode_change(self, code):
-        mode = self._variables[code, "current_api"].get()
-        for value, (_, field) in self.API_OPTIONS[code].items():
+        mode = self._draft[code, "current_api"]
+        for value, (_, field) in ENGINE_API_OPTIONS[code].items():
             if field:
                 self.entries[code, field].state(["!disabled" if value == mode else "disabled"])
-        self._on_field_edit(code, "current_api", mode)
 
-    def _on_field_edit(self, tab, field, value):
+    def _on_field_edit(self, tab, field, *_):
         key = (tab, field)
-        if value == self._changes.get(key, self._saved[key]):
-            return True
-        if value == self._saved[key]:
-            self._changes.pop(key, None)
-        else:
-            self._changes[key] = value
-        self._reset_feedback()
-        return True  # ttk.Entry 在接受本次编辑前提供新值。
+        value = self._variables[key].get()
+        if value != self._draft[key]:
+            self._draft[key] = value
+            if field == "current_api":
+                self._on_api_mode_change(tab)
+            self._reset_feedback()
 
     def _reset_feedback(self):
         self._tested_client = None
         if not self._saving:
             self.test_btn.state(["disabled" if self._active_tab == "general" else "!disabled"])
-            self.settings_status.set("设置尚未保存" if self._changes else "")
+            self.settings_status.set("设置尚未保存" if self._draft != self._saved else "")
 
     # ---------- 测试连接 ----------
 
@@ -291,8 +277,8 @@ class SettingsDialog:
             return
         fields = self._collect_engine_values(code)
         name = self.TAB_LABELS[code]
-        if code in self.API_OPTIONS:
-            name = self.API_OPTIONS[code][fields["current_api"]][0]
+        if code in ENGINE_API_OPTIONS:
+            name = ENGINE_API_OPTIONS[code][fields["current_api"]][0]
         config = {"request_timeout_seconds": timeout, "engines": {code: fields}}
         self._tested_client = client = create_translator(code, config)
         self.settings_status.set(f"正在测试 {name}…")
@@ -310,6 +296,6 @@ class SettingsDialog:
             label, color = "连接失败", ERROR_COLOR
         else:
             label, color = "连接成功", SUCCESS_COLOR
-        unsaved = "（设置尚未保存）" if self._changes else ""
+        unsaved = "（设置尚未保存）" if self._draft != self._saved else ""
         self.settings_status.set(f"{name} {label}{unsaved}: {message}", color)
         self.test_btn.state(["!disabled"])

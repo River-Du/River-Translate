@@ -15,6 +15,7 @@ import tempfile
 import time
 from contextlib import contextmanager
 from itertools import islice
+from operator import itemgetter
 from pathlib import Path
 
 if getattr(sys, "frozen", False):
@@ -63,7 +64,6 @@ ENGINE_API_OPTIONS = {
     "google": {"free": ("谷歌免费接口", None), "cloud": ("Google Cloud", "api_key")},
     "deepl": {"free": ("DeepL Free", "api_key_free"), "pro": ("DeepL Pro", "api_key_pro")},
 }
-ENGINE_API_MODES = {engine: tuple(options) for engine, options in ENGINE_API_OPTIONS.items()}
 
 DEFAULT_CONFIG = {
     "current_engine": "google",
@@ -148,7 +148,7 @@ def engine_names(config):
 
 def coerce_engine_api_mode(engine, value):
     default = DEFAULT_CONFIG["engines"][engine]["current_api"]
-    return _coerce_choice(value, ENGINE_API_MODES[engine], default)
+    return _coerce_choice(value, ENGINE_API_OPTIONS[engine], default)
 
 
 def _normalize_fields(values, defaults):
@@ -199,7 +199,7 @@ def normalize_config(loaded, *, repair_names=True):
     for field, choices in (("current_engine", config["engines"]), ("source_lang", LANGUAGES),
                            ("target_lang", LANGUAGES)):
         config[field] = _coerce_choice(config[field], choices, DEFAULT_CONFIG[field])
-    for engine in ENGINE_API_MODES:
+    for engine in ENGINE_API_OPTIONS:
         fields = config["engines"][engine]
         fields["current_api"] = coerce_engine_api_mode(engine, fields["current_api"])
     check_provider_names(config["engines"], repair=repair_names)
@@ -229,9 +229,10 @@ class ConfigManager:
     def load(self):
         try:
             with _json_lock(self.path, reading=True):
-                config = normalize_config(self._read_file())
+                stored = self._read_file()
         except (OSError, ValueError):
-            config = copy.deepcopy(DEFAULT_CONFIG)
+            stored = None
+        config = normalize_config(stored)
         self._last_local = copy.deepcopy(config)
         return config
 
@@ -299,6 +300,7 @@ class ConfigManager:
 
 HISTORY_DEDUPE_FIELDS = ("source_text", "source_lang", "target_lang", "engine")
 HISTORY_STRING_FIELDS = (*HISTORY_DEDUPE_FIELDS, "target_text", "time")
+_history_key = itemgetter(*HISTORY_DEDUPE_FIELDS)
 
 
 class HistoryManager:
@@ -311,7 +313,8 @@ class HistoryManager:
     def get_all(self, *, raise_on_error=False):
         try:
             with _json_lock(self.path, reading=True):
-                return self._visible_entries(self._read())
+                records = self._read()
+            return self._visible_entries(records)
         except FileNotFoundError:
             return []
         except (OSError, ValueError):
@@ -325,11 +328,11 @@ class HistoryManager:
             return False
         if self.max_items == 0:
             return True  # 暂停记录，保留已有历史。
-        dedupe_key = self._dedupe_key(normalized)
+        dedupe_key = _history_key(normalized)
         try:
             with _json_lock(self.path):
                 entries = self._normalized_entries(self._read())
-                older = (item for item in entries if self._dedupe_key(item) != dedupe_key)
+                older = (item for item in entries if _history_key(item) != dedupe_key)
                 _write_json(self.path, [normalized, *islice(older, self.max_items - 1)])
             return True
         except (OSError, ValueError):
@@ -347,7 +350,7 @@ class HistoryManager:
                     del records[index]
                     _write_json(self.path, records)
                     break
-            return self._visible_entries(records)
+        return self._visible_entries(records)
 
     def clear(self):
         try:
@@ -385,10 +388,6 @@ class HistoryManager:
         if normalized["source_text"].strip() or normalized["target_text"].strip():
             return normalized
         return None
-
-    @staticmethod
-    def _dedupe_key(entry):
-        return tuple(entry[field] for field in HISTORY_DEDUPE_FIELDS)
 
 
 @contextmanager

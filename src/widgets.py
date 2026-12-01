@@ -115,9 +115,6 @@ class StatusLabel(ttk.Label):
     def set(self, message, foreground=""):
         self.configure(text=" ".join(message.splitlines()), foreground=foreground)
 
-    def get(self):
-        return self.cget("text")
-
 
 class ChoiceBox(ttk.Combobox):
     """向用户显示名称，向调用方提供稳定的配置键。"""
@@ -191,6 +188,11 @@ class TextPanes(ttk.Frame):
             self.sash.bind(f"<ButtonPress-{button}>", self._start_sash_drag)
             self.sash.bind(f"<B{button}-Motion>", self._drag_text_sash)
             self.sash.bind(f"<ButtonRelease-{button}>", self._drag_text_sash)
+
+    @property
+    def source_text(self):
+        """保留用户输入的换行，只排除 Tk 自动附加的最后一个换行。"""
+        return self.input_text.get("1.0", "end-1c")
 
     def set_notice(self, message=""):
         if message:
