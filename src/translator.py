@@ -34,9 +34,6 @@ LANG_DEEPL = {
     "fr": "FR", "de": "DE", "ru": "RU", "es": "ES", "ar": "AR",
 }
 
-LANG_DEEPL_TARGET = {code: value for code, value in LANG_DEEPL.items() if value is not None}
-LANG_DEEPL_TARGET["en"] = "EN-US"
-
 LANG_BAIDU = {
     "auto": "auto", "zh": "zh", "en": "en", "ja": "jp", "ko": "kor",
     "fr": "fra", "de": "de", "ru": "ru", "es": "spa", "ar": "ara",
@@ -139,20 +136,13 @@ def _first_translation(data, field, format_error):
     return _translation_text(value, format_error)
 
 
-def _validate_language_pair(source_language, target_language):
-    if not isinstance(source_language, str) or source_language not in LANGUAGES:
+def _validate_language_pair(source_language, target_language, supported=LANGUAGES):
+    if not isinstance(source_language, str) or source_language not in supported:
         raise TranslationError(f"不支持的源语言: {source_language}")
     if target_language == "auto":
         raise TranslationError("目标语言必须解析为具体语言")
-    if not isinstance(target_language, str) or target_language not in LANGUAGES:
+    if not isinstance(target_language, str) or target_language not in supported:
         raise TranslationError(f"不支持的目标语言: {target_language}")
-
-
-def _map_language(mapping, language, role):
-    try:
-        return mapping[language]
-    except (KeyError, TypeError):
-        raise TranslationError(f"{role}语言尚未被当前引擎支持: {language}") from None
 
 
 class BaseTranslator(ABC):
@@ -260,16 +250,16 @@ class DeepLTranslator(BaseTranslator):
     def translate(self, text, source_lang, target_lang):
         if not self.api_key:
             raise AuthError("请先配置 DeepL API 密钥")
-        _validate_language_pair(source_lang, target_lang)
+        _validate_language_pair(source_lang, target_lang, LANG_DEEPL)
 
         host = "api-free.deepl.com" if self.current_api == "free" else "api.deepl.com"
         url = f"https://{host}/v2/translate"
 
         params = {
             "text": [text],
-            "target_lang": _map_language(LANG_DEEPL_TARGET, target_lang, "目标"),
+            "target_lang": "EN-US" if target_lang == "en" else LANG_DEEPL[target_lang],
         }
-        src = _map_language(LANG_DEEPL, source_lang, "源")
+        src = LANG_DEEPL[source_lang]
         if src:
             params["source_lang"] = src
 
@@ -285,19 +275,16 @@ class BaiduTranslator(BaseTranslator):
     def translate(self, text, source_lang, target_lang):
         if not self.app_id or not self.secret_key:
             raise AuthError("请先配置百度翻译 AppID 和 SecretKey")
-        _validate_language_pair(source_lang, target_lang)
+        _validate_language_pair(source_lang, target_lang, LANG_BAIDU)
 
         url = "https://fanyi-api.baidu.com/api/trans/vip/translate"
 
         salt = str(random.randint(32768, 65536))
-        src = _map_language(LANG_BAIDU, source_lang, "源")
-        tgt = _map_language(LANG_BAIDU, target_lang, "目标")
-
         sign_raw = self.app_id + text + salt + self.secret_key
         sign = hashlib.md5(sign_raw.encode("utf-8")).hexdigest()
 
         params = {
-            "q": text, "from": src, "to": tgt,
+            "q": text, "from": LANG_BAIDU[source_lang], "to": LANG_BAIDU[target_lang],
             "appid": self.app_id, "salt": salt, "sign": sign,
         }
 

@@ -59,6 +59,15 @@ class ClipboardMonitor:
         if self._interval:
             self._sequence = self._current_sequence()
 
+    def copy(self, text):
+        """写入译文并记下这次复制，避免再次触发翻译。"""
+        try:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
+        except tk.TclError:
+            return
+        self.mark_current()
+
     def pending_sequence(self):
         """返回监听期间尚未处理的剪贴板序号。"""
         if self._interval:

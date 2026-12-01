@@ -275,13 +275,15 @@ class HistoryDialog:
         self.status_label.set(status, "gray")
         self._refresh_buttons()
 
-    def _preview(self, text, limit=120):
-        text = " ".join(text.split())
-        if len(text) <= limit:
-            return text
-        return text[:limit - 3] + "..."
+    @staticmethod
+    def _preview(text):
+        limit = 120
+        # 前 limit 个词已足够填满摘要，跳过 split 留在最后一项的长篇余文。
+        preview = " ".join(text.split(None, limit)[:limit])
+        return preview if len(preview) <= limit else preview[:limit - 3] + "..."
 
-    def _format_time(self, value):
+    @staticmethod
+    def _format_time(value):
         try:
             return datetime.fromisoformat(value).strftime("%m-%d %H:%M")
         except ValueError:

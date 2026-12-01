@@ -75,7 +75,8 @@ class TranslatorApp:
         self._settings_window = None
         self.help_window = None
         self._pending = None
-        self._result_text = None
+        self._translated_source = None
+        self._result_text = ""
 
         # 建 UI
         setup_style(self.root)
@@ -189,7 +190,7 @@ class TranslatorApp:
 
         self.output_text = self.editor.output_text
         self.output_text.tag_configure("error", foreground=ERROR_COLOR)
-        self.output_text.tag_configure("loading", foreground="#888888")
+        self.output_text.tag_configure("status", foreground="#888888")
 
     # ========== 快捷键 ==========
 
@@ -222,6 +223,7 @@ class TranslatorApp:
     # ========== 语言/引擎切换 ==========
 
     def _on_selection_change(self):
+        self._translated_source = None
         self._save_config()
         self._on_input_change()
 
@@ -280,7 +282,7 @@ class TranslatorApp:
             return
         self._cancel_auto_translate()
         self._cancel_translation_state()
-        self._set_output_message("翻译已终止")
+        self._show_output("翻译已终止", tag="status")
 
     def _on_auto_translate_toggle(self):
         self._save_config()
@@ -302,11 +304,11 @@ class TranslatorApp:
     def _translate_clipboard_text(self, text):
         if not text.strip():
             return
-        if text == self.input_text.get("1.0", "end-1c"):
+        if text != self.input_text.get("1.0", "end-1c"):
+            replace_text(self.input_text, text)
+            self._on_input_change(auto_translate=False)
+        elif text == self._translated_source:
             return
-
-        replace_text(self.input_text, text)
-        self._on_input_change(auto_translate=False)
         self._do_translate()
 
     def _get_max_chars(self):
@@ -355,33 +357,33 @@ class TranslatorApp:
             return
 
         if not text.strip():
-            self._set_output_message("请输入要翻译的文本", error=True)
+            self._show_output("请输入要翻译的文本", tag="error")
             return
 
         max_chars = self._get_max_chars()
         if len(text) > max_chars:
-            self._set_output_message(f"文本过长（{len(text)}/{max_chars}），请精简后重试", error=True)
+            self._show_output(f"文本过长（{len(text)}/{max_chars}），请精简后重试", tag="error")
             return
 
         request = TranslationRequest.from_config(text, self.config)
         self._set_active_request(request)
-        self._set_output_message("翻译中…")
+        self._show_output("翻译中…", tag="status")
         self._network.submit(request.translate, on_done=partial(self._on_translated, request))
 
     def _on_translated(self, request, future):
         if request is not self._active_request:
             return
         if request.text != self.input_text.get("1.0", "end-1c"):
-            self._set_output_message("输入内容已更改，已忽略本次翻译结果")
+            self._show_output("输入内容已更改，已忽略本次翻译结果", tag="status")
         else:
             try:
                 result = future.result()
             except AuthError as error:
-                self._set_output_message(str(error) or "请先配置 API 密钥", error=True)
+                self._show_output(str(error) or "请先配置 API 密钥", tag="error")
             except Exception as error:
-                self._set_output_message(f"错误: {error}", error=True)
+                self._show_output(f"错误: {error}", tag="error")
             else:
-                self._set_result(result)
+                self._show_output(result, source=request.text)
                 if self.auto_copy_var.get() and self._clipboard.pending_sequence() is None:
                     self._do_copy()
                 if self.history_mgr.max_items:
@@ -424,19 +426,13 @@ class TranslatorApp:
             control.state(state)
         self.translate_btn.configure(STOP_BUTTON_OPTIONS if translating else TRANSLATE_BUTTON_OPTIONS)
 
-    def _set_output_message(self, msg, error=False):
-        self._result_text = None
-        tag = "error" if error else "loading"
-        self._replace_output(msg, tag=tag)
-
-    def _set_result(self, text):
-        self._result_text = text if text.strip() else None
-        self._replace_output(text)
-
-    def _replace_output(self, text, tag=None):
+    def _show_output(self, text, *, source=None, tag=None):
+        """显示译文或提示。记录译文对应的原文，供复制、交换和剪贴板去重使用。"""
+        self._result_text = text if source is not None and text.strip() else ""
+        self._translated_source = source if self._result_text else None
         self._history_save = None
         self.editor.set_notice()
-        self.copy_btn.configure(state=tk.NORMAL if self._result_text is not None else tk.DISABLED)
+        self.copy_btn.state(["!disabled" if self._result_text else "disabled"])
         self.output_text.configure(state=tk.NORMAL)
         replace_text(self.output_text, text, (tag,) if tag else ())
         self.output_text.configure(state=tk.DISABLED)
@@ -451,27 +447,19 @@ class TranslatorApp:
         self.src_combo.select(tgt)
         self.tgt_combo.select(src)
 
-        if self._result_text is not None:
+        if self._result_text:
             replace_text(self.input_text, self._result_text)
-        self._set_result("")
+        self._show_output("")
         self._on_selection_change()
 
     def _do_copy(self):
-        if self._result_text is not None:
-            self._copy_to_clipboard(self._result_text)
-
-    def _copy_to_clipboard(self, text):
-        try:
-            self.root.clipboard_clear()
-            self.root.clipboard_append(text)
-        except tk.TclError:
-            return
-        self._clipboard.mark_current()
+        if self._result_text:
+            self._clipboard.copy(self._result_text)
 
     def _do_clear(self):
         self._cancel_translation_state()
         self.input_text.delete("1.0", tk.END)
-        self._set_result("")
+        self._show_output("")
         self._on_input_change(auto_translate=False)
 
     # ========== 设置弹窗 ==========
@@ -510,13 +498,17 @@ class TranslatorApp:
         )
 
     def _on_settings_saved(self, fields):
+        engine = self.config["current_engine"]
+        previous_settings = self.config["engines"][engine]
         self.config.update(fields)
+        if self.config["engines"][engine] != previous_settings:
+            self._translated_source = None
         limit = self.config["history_max_items"]
         if limit != self.history_mgr.max_items:
             # 已排队的操作继续使用提交时的上限。
             self.history_mgr = HistoryManager(self.history_mgr.path, max_items=limit)
 
-        self.engine_combo.set_choices(engine_names(self.config), self.config["current_engine"])
+        self.engine_combo.set_choices(engine_names(self.config), engine)
         self._update_char_count()
 
     # ========== 历史弹窗 ==========
@@ -535,8 +527,9 @@ class TranslatorApp:
         self.engine_combo.select(entry.get("engine"))
         self.src_combo.select(entry.get("source_lang"))
         self.tgt_combo.select(entry.get("target_lang"))
-        replace_text(self.input_text, entry.get("source_text", ""))
-        self._set_result(entry.get("target_text", ""))
+        source = entry.get("source_text", "")
+        replace_text(self.input_text, source)
+        self._show_output(entry.get("target_text", ""), source=source)
 
         self._save_config()
         self._on_input_change(auto_translate=False)
