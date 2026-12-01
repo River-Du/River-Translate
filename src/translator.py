@@ -29,9 +29,6 @@ from src.config import (
     coerce_engine_api_mode,
 )
 
-# ============================================================
-#  API 语言代码映射
-# ============================================================
 LANG_DEEPL = {
     "auto": None, "zh": "ZH", "en": "EN", "ja": "JA", "ko": "KO",
     "fr": "FR", "de": "DE", "ru": "RU", "es": "ES", "ar": "AR",
@@ -52,13 +49,9 @@ CJK_CHARACTER_NAME_PREFIXES = (
 
 CJK_CODEPOINT_RANGES = (
     (0x3400, 0x4DBF),
-    (0x4E00, 0x9FFF),
     (0xF900, 0xFAFF),
     (0x20000, 0x2A6DF),
-    (0x2A700, 0x2B73F),
-    (0x2B740, 0x2B81F),
-    (0x2B820, 0x2CEAF),
-    (0x2CEB0, 0x2EBEF),
+    (0x2A700, 0x2EBEF),
     (0x30000, 0x3134F),
 )
 
@@ -85,8 +78,10 @@ def resolve_target_language(target_language: str, text: str) -> str:
 
 def is_chinese_character(character: str) -> bool:
     """判断单个字符是否为 CJK 汉字，并兼容旧版 Python 的 Unicode 数据库。"""
-    if len(character) != 1:
+    if len(character) != 1 or character < "\u3400":
         return False
+    if "\u4e00" <= character <= "\u9fff":
+        return True
     name = unicodedata.name(character, "")
     if name:
         return name.startswith(CJK_CHARACTER_NAME_PREFIXES)
@@ -94,9 +89,6 @@ def is_chinese_character(character: str) -> bool:
     return any(start <= codepoint <= end for start, end in CJK_CODEPOINT_RANGES)
 
 
-# ============================================================
-#  异常类
-# ============================================================
 class TranslationError(Exception):
     pass
 
@@ -136,6 +128,17 @@ def _translation_text(value, error_message):
     raise ParseError(error_message)
 
 
+def _first_translation(data, field, format_error):
+    """DeepL 和 Google Cloud 都在 translations 数组的第一项返回译文。"""
+    try:
+        value = data["translations"][0][field]
+    except IndexError:
+        raise ParseError("未获得翻译结果") from None
+    except (KeyError, TypeError):
+        raise ParseError(format_error) from None
+    return _translation_text(value, format_error)
+
+
 def _validate_language_pair(source_language, target_language):
     if not isinstance(source_language, str) or source_language not in LANGUAGES:
         raise TranslationError(f"不支持的源语言: {source_language}")
@@ -152,9 +155,6 @@ def _map_language(mapping, language, role):
         raise TranslationError(f"{role}语言尚未被当前引擎支持: {language}") from None
 
 
-# ============================================================
-#  基础翻译器
-# ============================================================
 class BaseTranslator(ABC):
     timeout = DEFAULT_REQUEST_TIMEOUT_SECONDS
     _HTTP_ERRORS = {
@@ -246,9 +246,6 @@ class BaseTranslator(ABC):
         return "" if re.match(r"<(?:!doctype\s+html|html)\b", detail, re.I) else detail
 
 
-# ============================================================
-#  DeepL 翻译器（免费/付费接口各自独立 API Key）
-# ============================================================
 class DeepLTranslator(BaseTranslator):
     _HTTP_ERRORS = {
         **BaseTranslator._HTTP_ERRORS,
@@ -277,22 +274,9 @@ class DeepLTranslator(BaseTranslator):
             params["source_lang"] = src
 
         result = self._request(url, params, {"Authorization": f"DeepL-Auth-Key {self.api_key}"})
-        if not isinstance(result, dict):
-            raise ParseError("DeepL API 响应格式异常")
-        translations = result.get("translations", [])
-        if not isinstance(translations, list) or not translations:
-            raise ParseError("未获得翻译结果")
-
-        try:
-            translated = translations[0]["text"]
-        except (KeyError, TypeError):
-            raise ParseError("DeepL API 响应格式异常")
-        return _translation_text(translated, "DeepL API 响应格式异常")
+        return _first_translation(result, "text", "DeepL API 响应格式异常")
 
 
-# ============================================================
-#  百度翻译器
-# ============================================================
 class BaiduTranslator(BaseTranslator):
     def __init__(self, config):
         self.app_id = str(config.get("app_id") or "")
@@ -337,25 +321,14 @@ class BaiduTranslator(BaseTranslator):
         translations = result.get("trans_result", [])
         if not isinstance(translations, list):
             raise ParseError("百度翻译响应格式异常")
-        if not translations:
-            raise ParseError("未获得翻译结果")
-
-        parts = []
-        for item in translations:
-            if not isinstance(item, dict):
-                raise ParseError("百度翻译响应格式异常")
-            part = item.get("dst", "")
-            if part is None or part == "":
-                continue
-            if not isinstance(part, str):
-                raise ParseError("百度翻译响应格式异常")
-            parts.append(part)
-        return _translation_text("\n".join(parts), "百度翻译响应格式异常")
+        try:
+            parts = (item["dst"] for item in translations)
+            translated = "\n".join(part for part in parts if part is not None and part != "")
+        except (KeyError, TypeError):
+            raise ParseError("百度翻译响应格式异常") from None
+        return _translation_text(translated, "未获得翻译结果")
 
 
-# ============================================================
-#  OpenAI 格式翻译器（兼容 OpenAI / Ollama / vLLM 等）
-# ============================================================
 class OpenAITranslator(BaseTranslator):
     def __init__(self, config):
         self.api_key = str(config.get("api_key") or "")
@@ -418,9 +391,6 @@ class OpenAITranslator(BaseTranslator):
         return url._replace(path=path, fragment="").geturl()
 
 
-# ============================================================
-#  谷歌翻译器（免费公共接口 / Cloud Translation API）
-# ============================================================
 class GoogleTranslator(BaseTranslator):
     def __init__(self, config):
         self.api_key = str(config.get("api_key") or "")
@@ -447,9 +417,9 @@ class GoogleTranslator(BaseTranslator):
             raise ParseError("Google 免费接口响应格式异常")
         translation_parts = []
         for item in segments:
-            if not item:
+            if item is None or item == []:
                 continue
-            if not isinstance(item, (list, tuple)):
+            if not isinstance(item, list):
                 raise ParseError("Google 免费接口响应格式异常")
             part = item[0]
             if part is None or part == "":
@@ -470,19 +440,10 @@ class GoogleTranslator(BaseTranslator):
 
         result = self._request(url, body, {"X-Goog-Api-Key": self.api_key})
 
-        try:
-            translations = result["data"]["translations"]
-            if not translations:
-                raise ParseError("未获得翻译结果")
-            translated = translations[0]["translatedText"]
-        except (KeyError, IndexError, TypeError):
-            raise ParseError("Google Cloud API 响应格式异常，请检查 API Key")
-        return _translation_text(translated, "Google Cloud API 响应格式异常，请检查 API Key")
+        data = result.get("data") if isinstance(result, dict) else None
+        return _first_translation(data, "translatedText", "Google Cloud API 响应格式异常")
 
 
-# ============================================================
-#  工厂
-# ============================================================
 ENGINES = {
     "google": GoogleTranslator,
     "baidu": BaiduTranslator,

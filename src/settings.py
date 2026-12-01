@@ -238,14 +238,18 @@ class SettingsDialog:
             return
         self.callback(fields)
         # 恢复默认模型等规范化的值，同时保留写盘期间的新输入。
+        self._changes.clear()
         for key, variable in self._variables.items():
             tab, field = key
             section = fields if tab == "general" else fields["engines"][tab]
             saved = str(section[field])
-            if submitted[key] != saved and variable.get() == submitted[key]:
-                variable.set(saved)
             self._saved[key] = saved
-        self._changes = {key: value for key, value in self._form_values().items() if value != self._saved[key]}
+            current = variable.get()
+            if current != saved:
+                if current == submitted[key]:
+                    variable.set(saved)
+                else:
+                    self._changes[key] = current
         if self._changes:
             self.settings_status.set("已保存，当前还有未保存的修改", "gray")
         else:

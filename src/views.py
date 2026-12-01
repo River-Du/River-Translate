@@ -225,7 +225,7 @@ class HistoryDialog:
         self.delete_btn = add_footer_button(footer, 2, "删除", self._delete_selected)
         self.restore_btn = add_footer_button(footer, 3, "回填", self._on_select)
 
-        table_font = font.Font(root=self.dialog, font=FONT)
+        table_font = font.Font(root=self.dialog, name=FONT, exists=True)
         style = ttk.Style(self.dialog)
         # 表格与滚动条共用外框，表格自身只绘制内容区和表头。
         style.layout("History.Treeview", [("Treeview.treearea", {})])

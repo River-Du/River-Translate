@@ -122,9 +122,9 @@ def _coerce_choice(value, choices, default):
 
 def coerce_config_int(field, value):
     default, min_value, max_value = INT_FIELD_SPECS[field]
-    if _int_in_range(value, min_value, max_value):
-        return value
-    return default
+    if field == "max_chars" and type(value) is int:
+        value = min(value, max_value)  # 旧配置可能使用了更高的引擎字数上限。
+    return value if _int_in_range(value, min_value, max_value) else default
 
 
 def parse_config_int(field, value):
@@ -151,16 +151,18 @@ def coerce_engine_api_mode(engine, value):
     return _coerce_choice(value, ENGINE_API_MODES[engine], default)
 
 
-def _with_defaults(values, defaults):
+def _normalize_fields(values, defaults):
     if not isinstance(values, dict):
         return copy.deepcopy(defaults)
     result = {}
     for key, default in defaults.items():
         value = values.get(key, default)
         if isinstance(default, dict):
-            value = _with_defaults(value, default)
+            value = _normalize_fields(value, default)
         elif isinstance(default, str):
             value = normalize_config_text(value, default)
+        elif type(default) is int:
+            value = coerce_config_int(key, value)
         elif type(value) is not type(default):
             value = default
         result[key] = value
@@ -192,27 +194,22 @@ def check_provider_names(engines, *, repair=False):
 
 
 def normalize_config(loaded, *, repair_names=True):
-    """按默认结构和类型读取配置，再校验数值范围和可选项。"""
-    config = _with_defaults(loaded, DEFAULT_CONFIG)
-    for field in CONFIG_INT_FIELDS:
-        config[field] = coerce_config_int(field, config[field])
-    config["current_engine"] = _coerce_choice(
-        config["current_engine"], DEFAULT_CONFIG["engines"], DEFAULT_CONFIG["current_engine"]
-    )
-    for field in ("source_lang", "target_lang"):
-        config[field] = _coerce_choice(config[field], LANGUAGES, DEFAULT_CONFIG[field])
-
-    for engine, fields in config["engines"].items():
-        limit = min(fields["max_chars"], MAX_ENGINE_MAX_CHARS)
-        fields["max_chars"] = coerce_config_int("max_chars", limit)
-        if engine in ENGINE_API_MODES:
-            fields["current_api"] = coerce_engine_api_mode(engine, fields["current_api"])
+    """按默认结构读取配置，校验字段值、引擎选项和 Provider 名称。"""
+    config = _normalize_fields(loaded, DEFAULT_CONFIG)
+    for field, choices in (("current_engine", config["engines"]), ("source_lang", LANGUAGES),
+                           ("target_lang", LANGUAGES)):
+        config[field] = _coerce_choice(config[field], choices, DEFAULT_CONFIG[field])
+    for engine in ENGINE_API_MODES:
+        fields = config["engines"][engine]
+        fields["current_api"] = coerce_engine_api_mode(engine, fields["current_api"])
     check_provider_names(config["engines"], repair=repair_names)
     return config
 
 
 def _same_config(left, right):
     # JSON 的 true、1、1.0 在 Python 中相等，配置字段的类型却不同。
+    if left is right:
+        return True
     if type(left) is not type(right):
         return False
     if isinstance(left, dict):
@@ -250,12 +247,13 @@ class ConfigManager:
             with _json_lock(self.path):
                 stored = self._read_file()
                 if stored is not None and self._last_local is not None:
-                    stored = normalize_config(stored)
-                    self._apply_changes(stored, self._last_local, config)
+                    merged = normalize_config(stored)
+                    self._apply_changes(merged, self._last_local, config)
                 else:
-                    stored = config
-                latest = normalize_config(stored, repair_names=False)
-                _write_json(self.path, latest)
+                    merged = config
+                latest = normalize_config(merged, repair_names=False)
+                if not _same_config(stored, latest):
+                    _write_json(self.path, latest)
         except (OSError, ValueError):
             if raise_on_error:
                 raise

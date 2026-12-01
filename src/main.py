@@ -196,8 +196,8 @@ class TranslatorApp:
     def _on_global_clear(self, event=None):
         if self._active_request is not None:
             self._terminate_translation()
-            return "break"
-        self._do_clear()
+        else:
+            self._do_clear()
         return "break"
 
     def _on_input_enter(self, event):
@@ -419,11 +419,9 @@ class TranslatorApp:
     def _set_active_request(self, request):
         self._active_request = request
         translating = request is not None
-        controls = tk.DISABLED if translating else tk.NORMAL
-        self.settings_btn.configure(state=controls)
-        self.swap_btn.configure(state=controls)
-        for combo in (self.engine_combo, self.src_combo, self.tgt_combo):
-            combo.configure(state=tk.DISABLED if translating else "readonly")
+        state = ["disabled" if translating else "!disabled"]
+        for control in (self.settings_btn, self.swap_btn, self.engine_combo, self.src_combo, self.tgt_combo):
+            control.state(state)
         self.translate_btn.configure(STOP_BUTTON_OPTIONS if translating else TRANSLATE_BUTTON_OPTIONS)
 
     def _set_output_message(self, msg, error=False):
@@ -549,9 +547,6 @@ class TranslatorApp:
         self.root.mainloop()
 
 
-# ============================================================
-#  入口
-# ============================================================
 if __name__ == "__main__":
     app = TranslatorApp()
     app.run()

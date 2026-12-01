@@ -68,8 +68,6 @@ def setup_style(root):
 
 
 def apply_window_icon(window):
-    if not APP_ICON_PATH.exists():
-        return
     try:
         window.iconbitmap(str(APP_ICON_PATH))
     except tk.TclError:
