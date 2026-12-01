@@ -301,7 +301,7 @@ class HistoryDialog:
         self.history = entries
         self.tree.delete(*self.tree.get_children())
         for entry in entries:
-            preview = self._preview(entry)
+            preview = self._preview(entry["source_text"]) or "—"
             timestamp = self._format_time(entry["time"])
             row = self.tree.insert("", "end", values=(preview, timestamp))
             if entry == select:
@@ -314,10 +314,8 @@ class HistoryDialog:
         self.status_label.set(status, "gray")
         self._refresh_buttons()
 
-    def _preview(self, entry, limit=120):
-        text = " ".join(entry["source_text"].split())
-        if not text:
-            text = "（仅译文）" + " ".join(entry["target_text"].split())
+    def _preview(self, text, limit=120):
+        text = " ".join(text.split())
         if len(text) <= limit:
             return text
         return text[:limit - 3] + "..."

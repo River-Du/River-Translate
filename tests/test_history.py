@@ -60,19 +60,19 @@ class HistorySaveTests(unittest.TestCase):
         self.assertEqual([item["source_text"] for item in self.store.get_all()], ["new", "recovered"])
 
     def test_limit_counts_only_valid_records_in_older_history(self):
-        records = [None, {}, {"time": "2026-11-30", "source_text": " \n"}, {"source_text": 1},
-                   [], {"target_text": "  旧译文\n"}, {"source_text": "older"}]
+        records = [None, {}, {"time": "2026-11-30", "source_text": " \n"}, [],
+                   {"source_text": "旧原文", "target_text": ""}, {"target_text": "  已有译文\n"}, {"source_text": "older"}]
         self.path.write_text(json.dumps(records), encoding="utf-8")
         before = self.path.read_bytes()
         limited = HistoryManager(self.path, max_items=2)
         entries = limited.get_all(raise_on_error=True)
         self.assertEqual([(e["source_text"], e["target_text"]) for e in entries],
-                         [("1", ""), ("", "  旧译文\n")])
+                         [("旧原文", ""), ("", "  已有译文\n")])
         self.assertFalse(limited.add({"target_text": " \t"}))
         self.assertEqual(limited.delete({}), entries)
         self.assertEqual(self.path.read_bytes(), before)
         self.assertTrue(limited.add({"source_text": "new"}))
-        self.assertEqual([e["source_text"] for e in limited.get_all()], ["new", "1"])
+        self.assertEqual([e["source_text"] for e in limited.get_all()], ["new", "旧原文"])
 
     def test_zero_limit_pauses_writes_and_keeps_history_accessible(self):
         paused = HistoryManager(self.path, max_items=0)

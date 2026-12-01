@@ -3,6 +3,7 @@
 检查历史文件被锁定或损坏时的按钮和提示，以及关闭主窗口后已提交的历史写入。
 """
 
+import json
 import tkinter as tk
 from threading import Event
 from unittest.mock import patch
@@ -76,15 +77,15 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.assertTrue(dialog.delete_btn.instate(["disabled"]))
 
     def test_enter_restores_the_row_without_running_bindings_on_the_closed_table(self):
-        translation = "  旧译文\n"
-        self.assertTrue(self.app.history_mgr.add({"target_text": translation}))
+        translation = "  已有译文\n"
+        self.app.history_mgr.path.write_text(json.dumps([{"target_text": translation}]), encoding="utf-8")
         dialog = self.show_history()
         tree = dialog.tree
         errors = []
         root = self.app.root
         root.tk.call("interp", "bgerror", "", root.register(lambda message, options: errors.append(message)))
         row, = tree.get_children()
-        self.assertEqual(tree.set(row, "source"), "（仅译文）旧译文")
+        self.assertEqual(tree.set(row, "source"), "—")
         tree.selection_set(row)
         tree.focus_force()
         tree.event_generate("<Return>")
