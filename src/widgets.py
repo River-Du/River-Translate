@@ -34,9 +34,22 @@ def setup_style(root):
     root.tk.call("font", "create", FONT_BOLD, *system_font, "-size", reading_size, "-weight", "bold")
     style = ttk.Style(root)
     style.configure(".", font=FONT)
-    style.configure("TNotebook.Tab", padding=("3p", "1p"))
+    style.configure("TNotebook", tabposition="n")
+    style.configure("TNotebook.Tab", font=FONT_TEXT, padding=("3p", "2p"))
+    style.map("TNotebook.Tab", font=[("selected", FONT_BOLD)])
     root.option_add("*TCombobox*Listbox.font", FONT)
     root.option_add("*Text.font", FONT_TEXT)
+
+
+def style_toolbar(parent):
+    """为两种原生按钮统一图标样式，按可用字体返回图钉、齿轮和问号。"""
+    families = parent.tk.splitlist(parent.tk.call("font", "families"))
+    family = next((name for name in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if name in families), None)
+    font = (family, parent.tk.call("font", "actual", FONT, "-size")) if family else FONT
+    style = ttk.Style(parent)
+    for name in ("Icon.Toolbutton", "Icon.TButton"):
+        style.configure(name, font=font, anchor=tk.CENTER, width=0, padding=("4p", "2p"))
+    return ("\ue718", "\ue713", "\ue897") if family else ("📌", "⚙", "?")
 
 
 def apply_window_icon(window):

@@ -28,7 +28,7 @@ from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
 from src.widgets import (
     ERROR_COLOR, FONT_BOLD, WARNING_COLOR, WINDOW_WIDTH, ChoiceBox, TextPanes,
-    apply_window_icon, replace_text, setup_style,
+    apply_window_icon, replace_text, setup_style, style_toolbar,
 )
 
 APP_DISPLAY_NAME = "River Translate"
@@ -135,18 +135,18 @@ class TranslatorApp:
                                       width=9, on_select=self._on_selection_change)
         self.engine_combo.grid(row=0, column=1, sticky=tk.NS)
 
+        pin, gear, question = style_toolbar(engine_frame)
         self.topmost_var = tk.BooleanVar(self.root, value=self.config["always_on_top"])
         self.topmost_btn = ttk.Checkbutton(
-            engine_frame, text="📌", width=3, style="Toolbutton",
+            engine_frame, text=pin, style="Icon.Toolbutton",
             variable=self.topmost_var, command=self._toggle_topmost,
         )
-
-        self.settings_btn = ttk.Button(engine_frame, text="⚙", width=3, style="Toolbutton",
+        self.settings_btn = ttk.Button(engine_frame, text=gear, style="Icon.TButton",
                                       command=self._open_settings)
-        self.help_btn = ttk.Button(engine_frame, text="❔", width=3, style="Toolbutton", command=self._open_help)
+        self.help_btn = ttk.Button(engine_frame, text=question, style="Icon.TButton", command=self._open_help)
         for column, button in enumerate((self.topmost_btn, self.settings_btn, self.help_btn), start=3):
             engine_frame.columnconfigure(column, uniform="tools")
-            button.grid(row=0, column=column, sticky="nsew", padx=(4, 0))
+            button.grid(row=0, column=column, sticky="nsew", padx=("1p", 0))
 
         # ---- 分隔 ----
         ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))

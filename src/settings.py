@@ -100,7 +100,7 @@ class SettingsDialog:
         self.notebook.bind("<<NotebookTabChanged>>", self._sync_tab)
 
     def _make_tab_frame(self, code, config):
-        form = ttk.Frame(self.notebook, padding=(8, 6))
+        form = ttk.Frame(self.notebook, padding=("5p", "4p"))
         form.columnconfigure(1, weight=1)
         if code == "general":
             for field, (label, unit) in self.GENERAL_FIELDS.items():
@@ -130,7 +130,7 @@ class SettingsDialog:
 
     def _add_entry(self, form, tab, field, label, value, *, unit="", secret=False):
         row = form.grid_size()[1]
-        ttk.Label(form, text=f"{label}:").grid(row=row, column=0, sticky=tk.W, padx=(0, 8))
+        ttk.Label(form, text=f"{label}:").grid(row=row, column=0, sticky=tk.E, padx=(0, 8))
         variable = self._variables[tab, field] = tk.StringVar(form, value=value)
         entry = ttk.Entry(form, width=12, font=FONT, textvariable=variable, show="*" if secret else "")
         self.entries[tab, field] = entry
