@@ -84,11 +84,9 @@ class TranslatorApp:
         self.editor.update_minimum_size()
         self.root.bind("<Escape>", self._on_global_clear)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.root.attributes("-topmost", self.topmost_var.get())
         self.root.deiconify()
-
-        # 加载完毕后应用置顶 + 聚焦输入框
-        self.root.after(80, self._apply_topmost_on_start)
-        self.root.after(120, self.input_text.focus_set)
+        self.input_text.focus_set()
         self._update_clipboard_polling()
         confirm_update_startup()
 
@@ -327,14 +325,11 @@ class TranslatorApp:
         self.config.update(preferences)
         return self._save_config_fields(preferences)
 
-    def _save_config_fields(self, fields, on_done=None):
-        return self._config_tasks.submit(self.config_mgr.save_fields, fields, on_done=on_done)
+    def _save_config_fields(self, fields, on_done=None, *, raise_on_error=False):
+        return self._config_tasks.submit(self.config_mgr.save_fields, fields,
+                                         on_done=on_done, raise_on_error=raise_on_error)
 
     # ========== 置顶 ==========
-
-    def _apply_topmost_on_start(self):
-        if self.topmost_var.get():
-            self.root.attributes("-topmost", True)
 
     def _toggle_topmost(self):
         self.root.attributes("-topmost", self.topmost_var.get())
@@ -492,7 +487,7 @@ class TranslatorApp:
             self.root,
             self.config,
             self._network,
-            self._save_config_fields,
+            partial(self._save_config_fields, raise_on_error=True),
             self._on_settings_saved,
             topmost=self.topmost_var.get(),
         )

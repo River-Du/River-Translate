@@ -5,6 +5,7 @@ import multiprocessing
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from src.config import DEFAULT_CONFIG, ConfigManager, engine_names, parse_config_int
 
@@ -63,10 +64,20 @@ class ConfigSaveTests(unittest.TestCase):
         local, peer = self.first.load(), self.second.load()
         local["engines"]["ai1"]["name"] = peer["engines"]["ai2"]["name"] = "校对"
         self.assertTrue(self.first.save(local))
-        self.assertTrue(self.second.save(peer))
-        saved = engine_names(json.loads(self.path.read_text(encoding="utf-8")))
-        self.assertEqual(saved["ai1"], "校对")
-        self.assertEqual(saved["ai2"], "自定义AI2")
+        before = self.path.read_bytes()
+        self.assertFalse(self.second.save(peer))
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_existing_duplicate_names_are_repaired_before_merging_unrelated_edits(self):
+        config = self.first.load()
+        config["engines"]["ai1"]["name"] = config["engines"]["ai2"]["name"] = "校对"
+        self.path.parent.mkdir()
+        self.path.write_text(json.dumps(config), encoding="utf-8")
+        self.assertTrue(self.first.save_fields({"auto_copy": True}))
+        saved = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["engines"]["ai1"]["name"], "校对")
+        self.assertEqual(saved["engines"]["ai2"]["name"], DEFAULT_CONFIG["engines"]["ai2"]["name"])
+        self.assertTrue(saved["auto_copy"])
 
     def test_malformed_engine_fields_are_normalized_before_reaching_the_ui(self):
         defaults = self.first.load()
@@ -174,6 +185,18 @@ class ConfigSaveTests(unittest.TestCase):
         self.path.write_bytes(b"[")
         self.assertFalse(self.first.save_fields({"engines": original["engines"]}))
         self.assertEqual(self.path.read_bytes(), b"[")
+
+    def test_failed_atomic_replace_keeps_the_file_and_reports_the_write_error(self):
+        self.assertTrue(self.first.save_fields({"auto_copy": True}))
+        before = self.path.read_bytes()
+        with patch("src.config.os.replace", side_effect=PermissionError("file in use")):
+            self.assertFalse(self.first.save_fields({"auto_copy": False}))
+            with self.assertRaises(PermissionError):
+                self.first.save_fields({"auto_copy": False}, raise_on_error=True)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
+        self.assertTrue(self.first.save_fields({"auto_copy": False}))
+        self.assertFalse(self.second.load()["auto_copy"])
 
     def test_saving_equal_values_of_the_wrong_type_uses_the_configured_defaults(self):
         self.assertTrue(self.first.save_fields({"auto_copy": True, "request_timeout_seconds": 45}))

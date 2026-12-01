@@ -20,6 +20,12 @@ class WindowLayoutTests(TranslatorAppTestCase):
         self.root.update()
         return self.app.input_text.winfo_height(), self.app.output_text.winfo_height()
 
+    def test_startup_focus_respects_the_users_first_click(self):
+        self.app.output_text.focus_force()
+        self.root.after(200, self.root.quit)
+        self.root.mainloop()
+        self.assertEqual(self.root.focus_get(), self.app.output_text)
+
     def test_controls_and_reading_text_use_adjacent_font_sizes(self):
         def size(spec):
             return font.Font(root=self.root, font=spec).actual("size")

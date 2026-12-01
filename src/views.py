@@ -47,7 +47,7 @@ def _help_sections(app_name, version, author, release_date):
             "想暂停记录时，在「设置 → 通用」把「历史记录上限」设为 0，以前的翻译仍可查看。",
         ),
         "注意事项": (
-            "部分网络访问谷歌翻译可能需要代理。连接超时时，可检查网络和代理设置，或切换引擎。",
+            "部分网络访问谷歌翻译可能需要代理。连接超时时，请检查网络和代理设置。恢复连接后，在原文框按 Enter 即可重试。",
             "使用在线引擎时，原文会发送给所选服务。复制密码或密钥前，请先关闭「复制即译」。",
             "原文框右上角显示当前字数。数字变红表示超出当前引擎上限，可将原文分段翻译。用 AI 翻译长文后，可对照原文末段检查是否译完。",
         ),
@@ -301,7 +301,7 @@ class HistoryDialog:
         self.history = entries
         self.tree.delete(*self.tree.get_children())
         for entry in entries:
-            preview = self._preview(entry["source_text"])
+            preview = self._preview(entry)
             timestamp = self._format_time(entry["time"])
             row = self.tree.insert("", "end", values=(preview, timestamp))
             if entry == select:
@@ -314,8 +314,10 @@ class HistoryDialog:
         self.status_label.set(status, "gray")
         self._refresh_buttons()
 
-    def _preview(self, text, limit=120):
-        text = " ".join(text.split())
+    def _preview(self, entry, limit=120):
+        text = " ".join(entry["source_text"].split())
+        if not text:
+            text = "（仅译文）" + " ".join(entry["target_text"].split())
         if len(text) <= limit:
             return text
         return text[:limit - 3] + "..."

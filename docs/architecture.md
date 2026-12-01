@@ -35,7 +35,7 @@
 | --- | --- |
 | [tests/__init__.py](../tests/__init__.py) | 将用例组织为 `tests` 包，支持从仓库根目录发现测试和导入共享测试工具。 |
 | [tests/app_case.py](../tests/app_case.py) | 创建使用临时配置和历史的 Tk 主窗口。用例可控制网络任务的完成顺序、推进 Tk 事件，并在结束时等待已提交的文件操作。 |
-| [tests/test_config.py](../tests/test_config.py) | 旧配置补齐、非法值和 Provider 名称修正，多个窗口或进程修改不同字段时的合并，以及写入失败后保留原文件。 |
+| [tests/test_config.py](../tests/test_config.py) | 检查旧配置修复、多个窗口或进程的字段合并，以及 Provider 重名或写入失败时能否保留原文件。 |
 | [tests/test_desktop.py](../tests/test_desktop.py) | 模拟剪贴板内容和序号变化，检查暂时占用后的重试、跳过非文本内容及识别程序自己的复制。 |
 | [tests/test_engines.py](../tests/test_engines.py) | 自动中英的加权边界、引擎配置与工厂及设置页的一致性，以及重命名、回填历史和重复选择对当前选项与翻译请求的影响。 |
 | [tests/test_translator_responses.py](../tests/test_translator_responses.py) | 用模拟响应检查引擎请求的地址、参数和密钥头，验证分段译文、空结果、响应格式错误及网络超时的处理。 |

@@ -167,7 +167,31 @@ def _with_defaults(values, defaults):
     return result
 
 
-def normalize_config(loaded):
+class ProviderNameConflict(ValueError):
+    def __init__(self, engine, name):
+        self.engine = engine
+        super().__init__(f"Provider 名称“{name}”已被使用，请更换名称。")
+
+
+def check_provider_names(engines, *, repair=False):
+    """新提交的重名应提示用户，读取旧文件时为重名项分配可用的默认名称。"""
+    used = set(BUILTIN_ENGINE_NAMES.values())
+    for code in AI_ENGINE_CODES:
+        name = engines[code]["name"]
+        if name in used:
+            if not repair:
+                raise ProviderNameConflict(code, name)
+            default = DEFAULT_CONFIG["engines"][code]["name"]
+            name = default
+            suffix = 2
+            while name in used:
+                name = f"{default} {suffix}"
+                suffix += 1
+            engines[code]["name"] = name
+        used.add(name)
+
+
+def normalize_config(loaded, *, repair_names=True):
     """按默认结构和类型读取配置，再校验数值范围和可选项。"""
     config = _with_defaults(loaded, DEFAULT_CONFIG)
     for field in CONFIG_INT_FIELDS:
@@ -178,23 +202,12 @@ def normalize_config(loaded):
     for field in ("source_lang", "target_lang"):
         config[field] = _coerce_choice(config[field], LANGUAGES, DEFAULT_CONFIG[field])
 
-    used_names = set(BUILTIN_ENGINE_NAMES.values())
     for engine, fields in config["engines"].items():
         limit = min(fields["max_chars"], MAX_ENGINE_MAX_CHARS)
         fields["max_chars"] = coerce_config_int("max_chars", limit)
         if engine in ENGINE_API_MODES:
             fields["current_api"] = coerce_engine_api_mode(engine, fields["current_api"])
-        if engine in AI_ENGINE_CODES:
-            default = DEFAULT_CONFIG["engines"][engine]["name"]
-            name = fields["name"]
-            if name in used_names:
-                name = default
-                suffix = 2
-                while name in used_names:
-                    name = f"{default} {suffix}"
-                    suffix += 1
-            fields["name"] = name
-            used_names.add(name)
+    check_provider_names(config["engines"], repair=repair_names)
     return config
 
 
@@ -225,10 +238,10 @@ class ConfigManager:
         self._last_local = copy.deepcopy(config)
         return config
 
-    def save(self, config):
-        if not isinstance(config, dict):
-            return False
+    def save(self, config, *, raise_on_error=False):
         try:
+            if not isinstance(config, dict):
+                raise ValueError("配置应为字典")
             if _same_config(config, self._last_local) and self.path.is_file():
                 with _json_lock(self.path, reading=True):
                     stored = self._read_file()
@@ -237,24 +250,26 @@ class ConfigManager:
             with _json_lock(self.path):
                 stored = self._read_file()
                 if stored is not None and self._last_local is not None:
+                    stored = normalize_config(stored)
                     self._apply_changes(stored, self._last_local, config)
                 else:
                     stored = config
-                latest = normalize_config(stored)
-                if not _write_json(self.path, latest):
-                    return False
+                latest = normalize_config(stored, repair_names=False)
+                _write_json(self.path, latest)
         except (OSError, ValueError):
+            if raise_on_error:
+                raise
             return False
         # 窗口仍显示自己的设置。用本地快照判断下次改动，避免回写其他窗口的字段。
         self._last_local = copy.deepcopy(config)
         return True
 
-    def save_fields(self, fields):
+    def save_fields(self, fields, *, raise_on_error=False):
         """将一个界面的顶层字段合并到本窗口最近保存的配置中。"""
-        if not isinstance(fields, dict):
-            return False
-        base = self._last_local if self._last_local is not None else self.load()
-        return self.save({**base, **fields})
+        if isinstance(fields, dict):
+            base = self._last_local if self._last_local is not None else self.load()
+            fields = {**base, **fields}
+        return self.save(fields, raise_on_error=raise_on_error)
 
     # ------- private -------
 
@@ -307,37 +322,40 @@ class HistoryManager:
             return []
 
     def add(self, entry):
-        if not isinstance(entry, dict):
+        normalized = self._normalize_entry(entry)
+        if normalized is None:
             return False
         if self.max_items == 0:
             return True  # 暂停记录，保留已有历史。
-        normalized = self._normalize_entry(entry)
         dedupe_key = self._dedupe_key(normalized)
         try:
             with _json_lock(self.path):
                 entries = self._normalized_entries(self._read())
                 older = (item for item in entries if self._dedupe_key(item) != dedupe_key)
-                return _write_json(self.path, [normalized, *islice(older, self.max_items - 1)])
+                _write_json(self.path, [normalized, *islice(older, self.max_items - 1)])
+            return True
         except (OSError, ValueError):
             return False
 
     def delete(self, entry):
         """删除选中的那一条，并返回最新的可见记录。其他窗口已替换的记录予以保留。"""
         selected = self._normalize_entry(entry)
+        if selected is None:
+            return self.get_all(raise_on_error=True)
         with _json_lock(self.path):
             records = self._read()
             for index, record in enumerate(records):
-                if isinstance(record, dict) and self._normalize_entry(record) == selected:
+                if self._normalize_entry(record) == selected:
                     del records[index]
-                    if not _write_json(self.path, records):
-                        raise OSError("无法写入翻译历史")
+                    _write_json(self.path, records)
                     break
             return self._visible_entries(records)
 
     def clear(self):
         try:
             with _json_lock(self.path):
-                return _write_json(self.path, [])
+                _write_json(self.path, [])
+            return True
         except OSError:
             return False
 
@@ -356,15 +374,19 @@ class HistoryManager:
         return list(islice(self._normalized_entries(records), self.max_items or None))
 
     def _normalized_entries(self, records):
-        return (self._normalize_entry(entry) for entry in records if isinstance(entry, dict))
+        return filter(None, map(self._normalize_entry, records))
 
     @staticmethod
     def _normalize_entry(entry):
+        if not isinstance(entry, dict):
+            return None
         normalized = dict(entry)
         for field in HISTORY_STRING_FIELDS:
             value = normalized.get(field, "")
             normalized[field] = "" if value is None else str(value)
-        return normalized
+        if normalized["source_text"].strip() or normalized["target_text"].strip():
+            return normalized
+        return None
 
     @staticmethod
     def _dedupe_key(entry):
@@ -432,9 +454,8 @@ def _write_json(path, data):
             json.dump(data, temporary_file, ensure_ascii=False, indent=2)
         os.replace(temporary_path, path)
         temporary_path = None
-        return True
-    except (OSError, TypeError, ValueError, RecursionError):
-        return False
+    except (TypeError, RecursionError) as error:
+        raise ValueError("数据无法写入 JSON 文件") from error
     finally:
         if temporary_path is not None:
             try:

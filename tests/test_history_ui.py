@@ -23,10 +23,11 @@ class HistoryWindowTests(TranslatorAppTestCase):
     def show_history(self):
         self.app.root.attributes("-alpha", 0)
         self.app.root.deiconify()
+        self.app.root.update()
         dialog = self.open_history()
         dialog.dialog.attributes("-alpha", 0)
         dialog.dialog.deiconify()
-        self.wait_for(lambda: not dialog._busy)
+        self.wait_for(lambda: dialog.tree.winfo_viewable() and not dialog._busy)
         return dialog
 
     def test_delete_selected_refreshes_from_disk_without_restoring_text(self):
@@ -75,18 +76,22 @@ class HistoryWindowTests(TranslatorAppTestCase):
         self.assertTrue(dialog.delete_btn.instate(["disabled"]))
 
     def test_enter_restores_the_row_without_running_bindings_on_the_closed_table(self):
-        self.assertTrue(self.app.history_mgr.add({"source_text": "original", "target_text": "译文"}))
+        translation = "  旧译文\n"
+        self.assertTrue(self.app.history_mgr.add({"target_text": translation}))
         dialog = self.show_history()
         tree = dialog.tree
         errors = []
         root = self.app.root
         root.tk.call("interp", "bgerror", "", root.register(lambda message, options: errors.append(message)))
-        tree.selection_set(tree.get_children()[0])
+        row, = tree.get_children()
+        self.assertEqual(tree.set(row, "source"), "（仅译文）旧译文")
+        tree.selection_set(row)
         tree.focus_force()
         tree.event_generate("<Return>")
         root.update()
         self.assertFalse(dialog.dialog.winfo_exists())
-        self.assertEqual(self.app.output_text.get("1.0", "end-1c"), "译文")
+        self.assertEqual(self.app.input_text.get("1.0", "end-1c"), "")
+        self.assertEqual(self.app.output_text.get("1.0", "end-1c"), translation)
         self.assertEqual(errors, [])
 
     def test_two_quick_clicks_across_a_row_boundary_only_select_the_second_row(self):

@@ -30,7 +30,6 @@ class TranslatorAppTestCase(unittest.TestCase):
             startup.enter_context(patch.object(main, "ConfigManager", return_value=config))
             startup.enter_context(patch.object(main, "HistoryManager", return_value=history))
             startup.enter_context(patch.object(tk.Tk, "deiconify"))
-            startup.enter_context(patch.object(tk.Tk, "after"))
             self.app = main.TranslatorApp()
         self.addCleanup(self.close_app)
         self.app.auto_translate_var.set(False)

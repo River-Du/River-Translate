@@ -13,10 +13,11 @@ from tkinter import ttk
 
 from src.config import (
     AI_ENGINE_CODES,
-    BUILTIN_ENGINE_NAMES,
     DEFAULT_CONFIG,
     ENGINE_API_OPTIONS,
+    ProviderNameConflict,
     USER_DATA_DIR,
+    check_provider_names,
     normalize_config_text,
     parse_config_int,
 )
@@ -194,8 +195,12 @@ class SettingsDialog:
             if limit is None:
                 return
             engines[code] = {**self._collect_engine_values(code), "max_chars": limit}
-        if self._validate_engine_names(engines):
-            return {**fields, "engines": engines}
+        try:
+            check_provider_names(engines)
+        except ProviderNameConflict as error:
+            self._show_input_error(self.entries[error.engine, "name"], str(error), error.engine)
+            return
+        return {**fields, "engines": engines}
 
     def _collect_engine_values(self, code):
         return {
@@ -221,7 +226,14 @@ class SettingsDialog:
         self.save_btn.state(["!disabled"])
         if self.active_tab.get() != "general":
             self.test_btn.state(["!disabled"])
-        if not future.result():
+        try:
+            saved = future.result()
+        except ProviderNameConflict as error:
+            self.settings_status.set(str(error), "red")
+            return
+        except (OSError, ValueError):
+            saved = False
+        if not saved:
             self.settings_status.set("配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。", "red")
             return
         self.callback(fields)
@@ -238,17 +250,6 @@ class SettingsDialog:
             self.settings_status.set("已保存，当前还有未保存的修改", "gray")
         else:
             self.settings_status.set("保存成功", "green")
-
-    def _validate_engine_names(self, engines):
-        used = set(BUILTIN_ENGINE_NAMES.values())
-        for code in AI_ENGINE_CODES:
-            name = engines[code]["name"]
-            if name in used:
-                entry = self.entries[(code, "name")]
-                self._show_input_error(entry, f"其他引擎已使用此 Provider: {name}", code)
-                return False
-            used.add(name)
-        return True
 
     def _read_config_int(self, tab, field, label):
         entry = self.entries[tab, field]

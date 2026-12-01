@@ -6,6 +6,7 @@
 import gc
 import tkinter as tk
 import weakref
+from functools import partial
 from threading import Event
 from unittest.mock import patch
 
@@ -18,8 +19,8 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
     def open_settings(self, timeout=30, tab="general"):
         with patch.object(tk.Toplevel, "deiconify"), patch.object(tk.Toplevel, "grab_set"):
             dialog = SettingsDialog(
-                self.app.root, self.app.config, self.app._network, self.app._save_config_fields,
-                self.app._on_settings_saved, tab,
+                self.app.root, self.app.config, self.app._network,
+                partial(self.app._save_config_fields, raise_on_error=True), self.app._on_settings_saved, tab,
             )
         entry = dialog.entries["general", "request_timeout_seconds"]
         entry.delete(0, tk.END)
@@ -312,6 +313,32 @@ class SettingsPersistenceTests(TranslatorAppTestCase):
         self.assertEqual(saved["model"], DEFAULT_CONFIG["engines"]["ai1"]["model"])
         self.assertEqual(model.get(), saved["model"])
         self.assertEqual(dialog.entries[("ai2", "model")].get(), "")
+
+    def test_concurrent_provider_conflict_preserves_the_file_and_can_be_retried(self):
+        dialog = self.open_settings(timeout=45, tab="ai1")
+        peer = ConfigManager(self.app.config_mgr.path)
+        config = peer.load()
+        config["engines"]["ai2"]["name"] = "技术翻译"
+        self.assertTrue(peer.save(config))
+        before = peer.path.read_bytes()
+        entry = dialog.entries["ai1", "name"]
+        entry.delete(0, tk.END)
+        entry.insert(0, "技术翻译")
+        dialog.save_btn.invoke()
+        self.wait_for(lambda: not dialog._saving)
+        self.assertIn("技术翻译", dialog.settings_status.get())
+        self.assertEqual(peer.path.read_bytes(), before)
+        self.assertEqual(self.app.config["request_timeout_seconds"], 30)
+        self.assertEqual(entry.get(), "技术翻译")
+
+        entry.insert(tk.END, " 2")
+        dialog.save_btn.invoke()
+        self.wait_for(lambda: not dialog._saving)
+        self.assertEqual(dialog.settings_status.get(), "保存成功")
+        saved = peer.load()
+        self.assertEqual(saved["engines"]["ai1"]["name"], "技术翻译 2")
+        self.assertEqual(saved["engines"]["ai2"]["name"], "技术翻译")
+        self.assertEqual(saved["request_timeout_seconds"], 45)
 
     def test_unsaved_hint_survives_tab_switches_and_clears_after_reverting(self):
         dialog = self.open_settings()
