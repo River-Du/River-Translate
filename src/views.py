@@ -16,7 +16,7 @@ from tkinter import font, ttk
 
 from src import updates
 from src.widgets import (
-    DIALOG_PADDING, FONT, FONT_BOLD, StatusLabel, add_footer_button, add_scrollable_field,
+    DIALOG_PADDING, ERROR_COLOR, FONT, FONT_BOLD, StatusLabel, add_footer_button, add_scrollable_field,
     create_dialog, show_dialog,
 )
 
@@ -25,8 +25,8 @@ def _help_sections(app_name, version, author, release_date):
     """每节可使用自动编号的条目，也可使用保留换行的正文。"""
     return {
         "翻译功能": (
-            "在「原文」框输入或粘贴文字，按 Enter 或点「翻译」。点「复制」可复制整段译文。",
-            "输入多行原文时，按 Shift+Enter 或 Ctrl+Enter 换行。",
+            "输入或粘贴原文，按 Enter 或点「翻译」。点「复制」可复制整段译文。",
+            "按 Shift+Enter 或 Ctrl+Enter 可在原文框中换行。",
             "翻译时点「终止」或按 Esc 可停止等待。空闲时按 Esc 会清空原文和译文。",
         ),
         "语言与引擎": (
@@ -68,11 +68,11 @@ def open_help(parent, app_name, version, tasks, close_app, *, author, release_da
     main.pack(fill=tk.BOTH, expand=True)
     footer = _UpdateFooter(main, version, tasks, close_app)
     footer.grid(row=1, column=0, sticky=tk.EW, pady=(8, 0))
-    text = add_scrollable_field(main, 0, tk.Text, width=1, height=5, wrap=tk.CHAR,
-                                borderwidth=0, highlightthickness=0, padx=8, pady=8)
-    text.tag_configure("heading", font=FONT_BOLD, spacing1=8, spacing3=2)
-    indent = "15p"
-    text.tag_configure("item", tabs=(indent,), lmargin2=indent, spacing3=2)
+    text = add_scrollable_field(main, 0, tk.Text, width=1, height=5, wrap=tk.CHAR, font=FONT,
+                                borderwidth=0, highlightthickness=0, padx="5p", pady="4p")
+    text.tag_configure("heading", font=FONT_BOLD, spacing1="4p", spacing3="2p")
+    indent = font.Font(root=window, name=FONT, exists=True).measure("9.  ")
+    text.tag_configure("item", tabs=(indent,), lmargin2=indent, spacing3="2p")
     for heading, body in _help_sections(app_name, version, author, release_date).items():
         text.insert(tk.END, heading + "\n", "heading")
         if isinstance(body, str):
@@ -117,7 +117,7 @@ class _UpdateFooter(ttk.Frame):
         try:
             release = future.result()
         except Exception:
-            self.status.set("检查失败，可重试或打开项目主页。")
+            self.status.set("检查失败，可重试或打开项目主页。", ERROR_COLOR)
             return
         if release is None:
             self.status.set(f"当前版本 {self.version}，暂无更新。")
@@ -148,7 +148,7 @@ class _UpdateFooter(ttk.Frame):
                 return
         except (OSError, webbrowser.Error):
             pass
-        self.status.set("无法打开浏览器，请稍后重试。")
+        self.status.set("无法打开浏览器，请稍后重试。", ERROR_COLOR)
 
     def _download(self, package, install):
         self.cancelled = stop = Event()
@@ -180,7 +180,10 @@ class _UpdateFooter(ttk.Frame):
                 return
         if self.winfo_exists():
             self.winfo_toplevel().grab_release()
-            self.status.set("已取消更新。" if cancelled else message)
+            if cancelled:
+                self.status.set("已取消更新。")
+            else:
+                self.status.set(message, ERROR_COLOR)
             self.secondary.configure(text="主页", state=tk.NORMAL)
             self.action.configure(text="重新下载", state=tk.NORMAL)
 
@@ -207,7 +210,7 @@ class HistoryDialog:
         footer.columnconfigure(0, weight=1)
 
         self.status_label = StatusLabel(footer)
-        self.status_label.set("正在读取历史…", "gray")
+        self.status_label.set("正在读取历史…")
         self.status_label.grid(row=0, column=0, sticky=tk.EW, padx=(0, 4))
         self.clear_history_btn = add_footer_button(footer, 1, "清空历史", self._clear)
         self.delete_btn = add_footer_button(footer, 2, "删除", self._delete_selected)
@@ -253,7 +256,7 @@ class HistoryDialog:
         try:
             entries = future.result()
         except (OSError, ValueError):
-            self.status_label.set(error_message, "red")
+            self.status_label.set(error_message, ERROR_COLOR)
             self._refresh_buttons()
             return
         self._show_entries(entries, select)
@@ -272,7 +275,7 @@ class HistoryDialog:
                 select = None
         limit = self.history_mgr.max_items
         status = f"共 {len(entries)}/{limit} 条" if limit else f"共 {len(entries)} 条（已暂停记录）"
-        self.status_label.set(status, "gray")
+        self.status_label.set(status)
         self._refresh_buttons()
 
     @staticmethod
@@ -325,14 +328,14 @@ class HistoryDialog:
             return
         self._busy = False
         if not future.result():
-            self.status_label.set("清空失败，请检查数据目录写入权限", "red")
+            self.status_label.set("清空失败，请检查数据目录写入权限", ERROR_COLOR)
             self._refresh_buttons()
             return
         self._show_entries([])
 
     def _set_busy(self, message):
         self._busy = True
-        self.status_label.set(message, "gray")
+        self.status_label.set(message)
         self._refresh_buttons()
 
     def _refresh_buttons(self, event=None):

@@ -189,7 +189,7 @@ class TranslatorApp:
 
         self.output_text = self.editor.output_text
         self.output_text.tag_configure("error", foreground=ERROR_COLOR)
-        self.output_text.tag_configure("status", foreground="#888888")
+        self.output_text.tag_configure("status", foreground="#59636D")
 
     # ========== 快捷键 ==========
 

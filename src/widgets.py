@@ -20,8 +20,10 @@ FONT_BOLD = "RiverHeadingFont"
 
 FIELD_BORDER = "#B9C3CC"
 FIELD_FOCUS_BORDER = "#6487A6"
+FIELD_TEXT = "#202830"
 WARNING_COLOR = "#9A4300"
-ERROR_COLOR = "#CC0000"
+ERROR_COLOR = "#AD3039"
+SUCCESS_COLOR = "#236943"
 
 
 def setup_style(root):
@@ -108,9 +110,9 @@ class StatusLabel(ttk.Label):
     """保留完整提示，让 Tk 按可用宽度从右侧裁剪。"""
 
     def __init__(self, parent):
-        super().__init__(parent, width=1, anchor=tk.W)
+        super().__init__(parent, width=1, anchor=tk.W, font="TkDefaultFont")
 
-    def set(self, message, foreground=None):
+    def set(self, message, foreground=""):
         self.configure(text=" ".join(message.splitlines()), foreground=foreground)
 
     def get(self):
@@ -169,7 +171,8 @@ class TextPanes(ttk.Frame):
 
     def __init__(self, parent):
         super().__init__(parent)
-        text_options = dict(width=1, height=2, wrap=tk.WORD, borderwidth=0, highlightthickness=0, padx=6)
+        text_options = dict(width=1, height=2, wrap=tk.WORD, borderwidth=0, highlightthickness=0,
+                            padx="4p", pady="1.5p", foreground=FIELD_TEXT, insertbackground=FIELD_TEXT)
         self.input_header = ttk.Frame(self)
         self.input_header.grid(row=0, column=0, sticky="ew", pady=(0, 4))
         self.input_text = add_scrollable_field(self, 1, tk.Text, undo=True, background="#FFFDF7", **text_options)
@@ -177,7 +180,7 @@ class TextPanes(ttk.Frame):
         self.sash.grid(row=2, column=0, sticky="ew")
         self.output_header = ttk.Frame(self)
         self.output_header.grid(row=3, column=0, sticky="ew", pady=(0, 4))
-        self.notice = ttk.Label(self, foreground=WARNING_COLOR)
+        self.notice = StatusLabel(self)
         self.output_text = add_scrollable_field(self, 5, tk.Text, state=tk.DISABLED,
                                                 background="#F3F7FB", **text_options)
 
@@ -191,8 +194,8 @@ class TextPanes(ttk.Frame):
 
     def set_notice(self, message=""):
         if message:
-            self.notice.configure(text=message)
-            self.notice.grid(row=4, column=0, sticky="w", pady=(0, 2))
+            self.notice.set(message, WARNING_COLOR)
+            self.notice.grid(row=4, column=0, sticky="ew", pady=(0, 2))
         elif self.notice.winfo_manager():
             self.notice.grid_remove()
         else:

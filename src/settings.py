@@ -23,7 +23,9 @@ from src.config import (
 )
 from src.desktop import open_directory
 from src.translator import create_translator
-from src.widgets import DIALOG_PADDING, FONT, StatusLabel, add_footer_button, create_dialog, show_dialog
+from src.widgets import (
+    DIALOG_PADDING, ERROR_COLOR, FONT, SUCCESS_COLOR, StatusLabel, add_footer_button, create_dialog, show_dialog,
+)
 
 
 class SettingsDialog:
@@ -158,7 +160,7 @@ class SettingsDialog:
             open_directory(USER_DATA_DIR)
         except OSError as error:
             self._reset_feedback()
-            self.settings_status.set(f"无法打开数据目录: {error}", "red")
+            self.settings_status.set(f"无法打开数据目录: {error}", ERROR_COLOR)
 
     def _form_values(self):
         return {key: variable.get() for key, variable in self._variables.items()}
@@ -200,7 +202,7 @@ class SettingsDialog:
         self._tested_client = None
         self.test_btn.state(["disabled"])
         self.save_btn.state(["disabled"])
-        self.settings_status.set("正在保存配置…", "gray")
+        self.settings_status.set("正在保存配置…")
         self._save_fields(fields, on_done=partial(self._on_saved, fields, self._form_values()))
 
     def _on_saved(self, fields, submitted, future):
@@ -211,12 +213,12 @@ class SettingsDialog:
         try:
             saved = future.result()
         except ProviderNameConflict as error:
-            self.settings_status.set(str(error), "red")
+            self.settings_status.set(str(error), ERROR_COLOR)
             return
         except (OSError, ValueError):
             saved = False
         if not saved:
-            self.settings_status.set("配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。", "red")
+            self.settings_status.set("配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。", ERROR_COLOR)
             return
         self.callback(fields)
         # 恢复默认模型等规范化的值，同时保留写盘期间的新输入。
@@ -233,9 +235,9 @@ class SettingsDialog:
                 else:
                     self._changes[key] = current
         if self._changes:
-            self.settings_status.set("已保存，当前还有未保存的修改", "gray")
+            self.settings_status.set("已保存，当前还有未保存的修改")
         else:
-            self.settings_status.set("保存成功", "green")
+            self.settings_status.set("保存成功", SUCCESS_COLOR)
 
     def _read_config_int(self, tab, field, label):
         entry = self.entries[tab, field]
@@ -247,7 +249,7 @@ class SettingsDialog:
     def _show_input_error(self, entry, message):
         self.notebook.select(entry.master)
         self._sync_tab()
-        self.settings_status.set(message, "red")
+        self.settings_status.set(message, ERROR_COLOR)
         entry.focus_set()
         entry.selection_range(0, tk.END)
 
@@ -275,7 +277,7 @@ class SettingsDialog:
         self._tested_client = None
         if not self._saving:
             self.test_btn.state(["disabled" if self._active_tab == "general" else "!disabled"])
-            self.settings_status.set("设置尚未保存" if self._changes else "", "gray")
+            self.settings_status.set("设置尚未保存" if self._changes else "")
 
     # ---------- 测试连接 ----------
 
@@ -293,7 +295,7 @@ class SettingsDialog:
             name = self.API_OPTIONS[code][fields["current_api"]][0]
         config = {"request_timeout_seconds": timeout, "engines": {code: fields}}
         self._tested_client = client = create_translator(code, config)
-        self.settings_status.set(f"正在测试 {name}…", "gray")
+        self.settings_status.set(f"正在测试 {name}…")
         self.test_btn.state(["disabled"])
         self._tasks.submit(client.translate, "hello", "auto", "zh",
                            on_done=partial(self._show_test_result, client, name))
@@ -305,9 +307,9 @@ class SettingsDialog:
             message = future.result()
         except Exception as error:
             message = str(error)
-            label, color = "连接失败", "red"
+            label, color = "连接失败", ERROR_COLOR
         else:
-            label, color = "连接成功", "green"
+            label, color = "连接成功", SUCCESS_COLOR
         unsaved = "（设置尚未保存）" if self._changes else ""
         self.settings_status.set(f"{name} {label}{unsaved}: {message}", color)
         self.test_btn.state(["!disabled"])
