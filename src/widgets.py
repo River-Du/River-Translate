@@ -34,9 +34,11 @@ def setup_style(root):
     root.tk.call("font", "create", FONT_BOLD, *system_font, "-size", reading_size, "-weight", "bold")
     style = ttk.Style(root)
     style.configure(".", font=FONT)
-    style.configure("TNotebook", tabposition="n")
-    style.configure("TNotebook.Tab", font=FONT_TEXT, padding=("3p", "2p"))
-    style.map("TNotebook.Tab", font=[("selected", FONT_BOLD)])
+    tab_width = root.tk.call("font", "measure", "TkDefaultFont", "0" * 8)
+    style.configure("TNotebook", tabposition="nw", mintabwidth=tab_width)
+    style.configure("TNotebook.Tab", font="TkDefaultFont", anchor=tk.CENTER, padding=(0, "2p"))
+    style.map("TNotebook.Tab", font=[("selected", (*system_font, "-weight", "bold"))],
+              padding=[("selected", (0, "3p", 0, "2p"))])
     root.option_add("*TCombobox*Listbox.font", FONT)
     root.option_add("*Text.font", FONT_TEXT)
 

@@ -81,11 +81,11 @@ class TranslatorApp:
         # 建 UI
         setup_style(self.root)
         self._setup_ui()
+        self._apply_topmost(save=False)
         self._update_char_count()
         self.editor.update_minimum_size()
         self.root.bind("<Escape>", self._on_global_clear)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
-        self.root.attributes("-topmost", self.topmost_var.get())
         self.root.deiconify()
         self.input_text.focus_set()
         self._update_clipboard_polling()
@@ -138,8 +138,7 @@ class TranslatorApp:
         pin, gear, question = style_toolbar(engine_frame)
         self.topmost_var = tk.BooleanVar(self.root, value=self.config["always_on_top"])
         self.topmost_btn = ttk.Checkbutton(
-            engine_frame, text=pin, style="Icon.Toolbutton",
-            variable=self.topmost_var, command=self._toggle_topmost,
+            engine_frame, text=pin, variable=self.topmost_var, command=self._apply_topmost,
         )
         self.settings_btn = ttk.Button(engine_frame, text=gear, style="Icon.TButton",
                                       command=self._open_settings)
@@ -333,11 +332,14 @@ class TranslatorApp:
 
     # ========== 置顶 ==========
 
-    def _toggle_topmost(self):
-        self.root.attributes("-topmost", self.topmost_var.get())
+    def _apply_topmost(self, *, save=True):
+        pinned = self.topmost_var.get()
+        self.topmost_btn.configure(style="Icon.Toolbutton" if pinned else "Icon.TButton")
+        self.root.attributes("-topmost", pinned)
         if self.help_window is not None and self.help_window.winfo_exists():
-            self.help_window.attributes("-topmost", self.topmost_var.get())
-        self._save_config()
+            self.help_window.attributes("-topmost", pinned)
+        if save:
+            self._save_config()
 
     # ========== 核心翻译流程 ==========
 
