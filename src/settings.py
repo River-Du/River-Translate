@@ -36,9 +36,9 @@ class SettingsDialog:
     }
     TAB_LABELS = {
         "general": "通用",
-        "deepl": "DeepL",
-        "baidu": "百度",
         "google": "谷歌",
+        "baidu": "百度",
+        "deepl": "DeepL",
         "ai1": "AI 1",
         "ai2": "AI 2",
     }
@@ -56,14 +56,12 @@ class SettingsDialog:
 
         self.dialog = create_dialog(parent, "设置", topmost)
         self.dialog.protocol("WM_DELETE_WINDOW", self._close)
-        self.active_tab = tk.StringVar(
-            self.dialog,
-            value=initial_tab if initial_tab in self.TABS else config["current_engine"],
-        )
+        self._active_tab = initial_tab if initial_tab in self.TABS else config["current_engine"]
 
         self._build_ui(config)
         self.dialog.bind("<Control-s>", self._save)
         show_dialog(self.dialog, parent, 420, modal=True)
+        self.notebook.focus_set()
 
     def _close(self):
         if not self._saving:
@@ -76,26 +74,11 @@ class SettingsDialog:
         main = ttk.Frame(self.dialog, padding=DIALOG_PADDING)
         main.pack(fill=tk.BOTH, expand=True)
 
-        tab_bar = ttk.Frame(main)
-        tab_bar.pack(fill=tk.X)
-
-        for column, code in enumerate(self.TABS):
-            tab = ttk.Radiobutton(tab_bar, text=self.TAB_LABELS[code], style="Toolbutton", padding=2,
-                                  variable=self.active_tab, value=code, command=self._switch_tab)
-            tab.grid(row=0, column=column, sticky=tk.EW, padx=1)
-            tab_bar.columnconfigure(column, weight=1, uniform="tabs", minsize=tab.winfo_reqwidth() + 2)
-
-        ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(8, 5))
-
-        # 先创建表单，Tab 顺序从页签经过输入框，最后到达底部按钮。
-        self.content_area = ttk.Frame(main)
-        self.tab_frames = {code: self._make_tab_frame(code, config) for code in self.TABS}
-        # 用所有表单的自然尺寸定下限，只有当前页参与布局和键盘导航。
-        self.content_area.update_idletasks()
-        forms = self.tab_frames.values()
-        self.content_area.configure(width=max(form.winfo_reqwidth() for form in forms),
-                                   height=max(form.winfo_reqheight() for form in forms))
-        self.content_area.pack_propagate(False)
+        self.notebook = ttk.Notebook(main)
+        for code in self.TABS:
+            self.notebook.add(self._make_tab_frame(code, config), text=self.TAB_LABELS[code])
+        self.notebook.select(self.TABS.index(self._active_tab))
+        self.notebook.enable_traversal()
 
         bottom = ttk.Frame(main)
         bottom.pack(side=tk.BOTTOM, fill=tk.X)
@@ -105,7 +88,7 @@ class SettingsDialog:
         self.save_btn = add_footer_button(bottom, 3, "保存", self._save)
         self.settings_status = StatusLabel(main)
         self.settings_status.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 4))
-        self.content_area.pack(fill=tk.BOTH, expand=True)
+        self.notebook.pack(fill=tk.BOTH, expand=True)
 
         self._saved = self._form_values()
         on_edit = self.dialog.register(self._on_field_edit)
@@ -113,10 +96,11 @@ class SettingsDialog:
             entry.configure(validate="key", validatecommand=(on_edit, tab, field, "%P"))
         for code in self.API_OPTIONS:
             self._on_api_mode_change(code)
-        self._switch_tab()
+        self._sync_tab()
+        self.notebook.bind("<<NotebookTabChanged>>", self._sync_tab)
 
     def _make_tab_frame(self, code, config):
-        form = ttk.Frame(self.content_area)
+        form = ttk.Frame(self.notebook, padding=(8, 6))
         form.columnconfigure(1, weight=1)
         if code == "general":
             for field, (label, unit) in self.GENERAL_FIELDS.items():
@@ -154,14 +138,12 @@ class SettingsDialog:
         if unit:
             ttk.Label(form, text=unit).grid(row=row, column=2, sticky=tk.W, padx=(6, 0))
 
-    def _switch_tab(self):
-        tab = self.active_tab.get()
-        frame = self.tab_frames[tab]
-        if frame.winfo_manager():
+    def _sync_tab(self, event=None):
+        tab = self.TABS[self.notebook.index("current")]
+        # select() 的通知可能晚于校验提示，同一页无需再次重置反馈。
+        if event is not None and tab == self._active_tab:
             return
-        for previous in self.content_area.pack_slaves():
-            previous.pack_forget()
-        frame.pack(fill=tk.BOTH, expand=True)
+        self._active_tab = tab
         if tab == "general":
             self.test_btn.grid_remove()
         else:
@@ -198,7 +180,7 @@ class SettingsDialog:
         try:
             check_provider_names(engines)
         except ProviderNameConflict as error:
-            self._show_input_error(self.entries[error.engine, "name"], str(error), error.engine)
+            self._show_input_error(self.entries[error.engine, "name"], str(error))
             return
         return {**fields, "engines": engines}
 
@@ -224,7 +206,7 @@ class SettingsDialog:
     def _on_saved(self, fields, submitted, future):
         self._saving = False
         self.save_btn.state(["!disabled"])
-        if self.active_tab.get() != "general":
+        if self._active_tab != "general":
             self.test_btn.state(["!disabled"])
         try:
             saved = future.result()
@@ -260,13 +242,11 @@ class SettingsDialog:
         try:
             return parse_config_int(field, entry.get())
         except ValueError as error:
-            self._show_input_error(entry, f"{label}请输入{error}", tab)
+            self._show_input_error(entry, f"{label}请输入{error}")
 
-    def _show_input_error(self, entry, message, tab):
-        self._reset_feedback()
-        if self.active_tab.get() != tab:
-            self.active_tab.set(tab)
-            self._switch_tab()
+    def _show_input_error(self, entry, message):
+        self.notebook.select(entry.master)
+        self._sync_tab()
         self.settings_status.set(message, "red")
         entry.focus_set()
         entry.selection_range(0, tk.END)
@@ -294,13 +274,13 @@ class SettingsDialog:
     def _reset_feedback(self):
         self._tested_client = None
         if not self._saving:
-            self.test_btn.state(["disabled" if self.active_tab.get() == "general" else "!disabled"])
+            self.test_btn.state(["disabled" if self._active_tab == "general" else "!disabled"])
             self.settings_status.set("设置尚未保存" if self._changes else "", "gray")
 
     # ---------- 测试连接 ----------
 
     def _test_connection(self):
-        code = self.active_tab.get()
+        code = self._active_tab
         if self._saving or code == "general":
             return
         timeout_field = "request_timeout_seconds"

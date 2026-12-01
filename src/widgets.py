@@ -25,7 +25,6 @@ ERROR_COLOR = "#CC0000"
 
 
 def setup_style(root):
-    style = ttk.Style(root)
     # 以系统界面字体为基准，正文与标题比普通控件大一磅。
     system_font = root.tk.splitlist(root.tk.call("font", "actual", "TkDefaultFont"))
     control_size = int(root.tk.call("font", "actual", "TkDefaultFont", "-size")) + 1
@@ -33,27 +32,11 @@ def setup_style(root):
     root.tk.call("font", "create", FONT, *system_font, "-size", control_size)
     root.tk.call("font", "create", FONT_TEXT, *system_font, "-size", reading_size)
     root.tk.call("font", "create", FONT_BOLD, *system_font, "-size", reading_size, "-weight", "bold")
+    style = ttk.Style(root)
     style.configure(".", font=FONT)
+    style.configure("TNotebook.Tab", padding=("3p", "1p"))
     root.option_add("*TCombobox*Listbox.font", FONT)
     root.option_add("*Text.font", FONT_TEXT)
-
-    surface = style.lookup("TFrame", "background")
-    style.element_create("Soft.field", "from", "clam", "field")
-
-    # 底色与焦点分层，让主题继续绘制键盘焦点并按字体决定按钮大小。
-    tool_padding = ("Toolbutton.padding", {"children": [("Toolbutton.label", {})]})
-    style.layout("Toolbutton", [("Soft.field", {}), ("Toolbutton.focus", {"children": [tool_padding]})])
-    style.configure("Toolbutton", anchor=tk.CENTER, fieldbackground=surface,
-                    lightcolor=surface, bordercolor=surface)
-    tool_colors = (
-        ("pressed", "#B9D2E4", "#86A7C0"),
-        ("selected", "#CDDFEC", "#96AFC2"),
-        ("active", "#E8EFF4", "#C6D3DD"),
-    )
-    tool_fill = [("!disabled", state, color) for state, color, _ in tool_colors]
-    style.map("Toolbutton", fieldbackground=tool_fill, lightcolor=tool_fill,
-              bordercolor=[("!disabled", state, edge) for state, _, edge in tool_colors],
-              foreground=[("!disabled", state, "#24455D") for state, *_ in tool_colors])
 
 
 def apply_window_icon(window):

@@ -51,7 +51,7 @@ River Translate 是 Windows 桌面纯文本翻译工具，支持谷歌、百度�
 
 ## 设置翻译引擎
 
-点主窗口右上角的齿轮，在设置窗口顶部选择要配置的引擎。切换页签会保留正在填写的内容。[DeepL 设置示例](docs/images/setting.png)
+点主窗口右上角的齿轮，设置会打开当前引擎的页签。点击顶部页签即可切换，已填写的内容会保留。在表单中按 `Ctrl + Tab` 可切到下一页。[DeepL 设置示例](docs/images/setting.png)
 
 ### 谷歌、百度和 DeepL
 
