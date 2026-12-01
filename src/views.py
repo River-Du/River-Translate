@@ -189,8 +189,6 @@ class HistoryDialog:
     def __init__(self, parent, history_mgr, tasks, callback, topmost=False):
         self.history = []
         self._busy = True
-        self._divider_offset = None
-        self._time_column_preference = None
         self.history_mgr = history_mgr
         self._tasks = tasks
         self.callback = callback
@@ -199,16 +197,6 @@ class HistoryDialog:
         self._build_ui()
         show_dialog(self.dialog, parent, 440, modal=True)
         self._tasks.submit(self.history_mgr.get_all, raise_on_error=True, on_done=self._loaded)
-
-    def _fit_time_column(self, event):
-        if self._time_column_preference is None:
-            return
-        # 原文缩到最窄后才压缩时间列；窗口变宽时恢复上次拖出的宽度。
-        preferred, reserved = self._time_column_preference
-        timestamp = self.tree.column("time")
-        width = max(timestamp["minwidth"], min(preferred, event.width - reserved))
-        if width != timestamp["width"]:
-            self.tree.column("time", width=width)
 
     def _build_ui(self):
         main = ttk.Frame(self.dialog, padding=DIALOG_PADDING)
@@ -236,54 +224,27 @@ class HistoryDialog:
                                          height=4, selectmode="browse", style="History.Treeview")
         self.tree.heading("source", text="原文", anchor=tk.W)
         self.tree.heading("time", text="时间")
-        time_width = table_font.measure("00-00 00:00") + 16
-        self.tree.column("source", width=80, minwidth=80)
-        self.tree.column("time", width=time_width, minwidth=time_width, stretch=False, anchor=tk.CENTER)
+        # 两列都可伸缩，Tk 拖动表头时能在两列之间分配宽度。
+        time_width = table_font.measure("  00-00 00:00  ")
+        self.tree.column("source", width=320, minwidth=80)
+        self.tree.column("time", width=time_width, minwidth=time_width, anchor=tk.CENTER)
 
-        self.tree.bind("<ButtonPress-1>", self._on_tree_press)
-        self.tree.bind("<Double-Button-1>", lambda event: self._on_tree_press(event, double=True))
-        self.tree.bind("<B1-Motion>", self._resize_columns)
-        self.tree.bind("<ButtonRelease-1>", self._resize_columns)
-        self.tree.bind("<Configure>", self._fit_time_column)
+        self.tree.bind("<Double-Button-1>", self._on_double_click)
         self.tree.bind("<Return>", self._on_select)
         self.tree.bind("<Delete>", self._delete_selected)
         self.tree.bind("<<TreeviewSelect>>", self._refresh_buttons)
         self._refresh_buttons()
 
-    def _on_tree_press(self, event, *, double=False):
-        region = self.tree.identify_region(event.x, event.y)
-        self._divider_offset = None
-        if region == "separator":
-            self.tree.focus_set()
-            if self.tree.identify_column(event.x) == "#1":
-                self._divider_offset = self.tree.column("source", "width") - event.x
-            return "break"
-        if double and region == "cell":
-            row = self.tree.identify_row(event.y)
-            if row and row in self.tree.selection():
-                return self._on_select()
-            # Tk 可能把相邻两行边缘的两次点击算作双击，此时只选中第二行。
-            if row:
-                self.tree.focus(row)
-                self.tree.selection_set(row)
-            return "break"
-
-    def _resize_columns(self, event):
-        if self._divider_offset is None:
+    def _on_double_click(self, event):
+        row = self.tree.identify_row(event.y)
+        if not row or self.tree.identify_region(event.x, event.y) != "cell":
             return
-        source, timestamp = self.tree.column("source"), self.tree.column("time")
-        total = source["width"] + timestamp["width"]
-        width = max(source["minwidth"], min(event.x + self._divider_offset, total - timestamp["minwidth"]))
-        # 在 Tk 绘制前分配两列宽度，抵达边界后的鼠标移动无需重绘。
-        if width != source["width"]:
-            time_width = total - width
-            border = self.tree.winfo_width() - total
-            self._time_column_preference = time_width, source["minwidth"] + border
-            self.tree.column("source", width=width)
-            self.tree.column("time", width=time_width)
-        if event.type == tk.EventType.Motion:
-            return "break"
-        self._divider_offset = None  # 松开后由 Tk 恢复指针。
+        if row in self.tree.selection():
+            return self._on_select()
+        # 两次点击落在相邻行时，只选中第二行。
+        self.tree.focus(row)
+        self.tree.selection_set(row)
+        return "break"
 
     def _loaded(self, future, error_message="无法读取 history.json", select=None):
         if not self.dialog.winfo_exists():
