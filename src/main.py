@@ -461,6 +461,7 @@ class TranslatorApp:
         self.input_text.delete("1.0", tk.END)
         self._show_output("")
         self._on_input_change(auto_translate=False)
+        self.input_text.focus_set()
 
     # ========== 设置弹窗 ==========
 
