@@ -53,7 +53,6 @@ try {
     [IO.File]::Move($newExe, $exe)
     $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
     $env:RIVER_TRANSLATE_UPDATE_STARTUP = '1'
-    # 将安装路径按字面值交给 Windows，保留目录名中的方括号。
     $startInfo = New-Object Diagnostics.ProcessStartInfo -ArgumentList $exe
     $startInfo.WorkingDirectory = $install
     $startInfo.UseShellExecute = $false

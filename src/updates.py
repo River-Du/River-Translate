@@ -54,12 +54,7 @@ def latest_update(current_version):
     except HTTPError as error:
         error.close()
         raise
-    tag = release.get("tag_name") if isinstance(release, dict) else None
-    if not isinstance(tag, str):
-        raise ValueError("发行信息缺少版本号")
-    if release.get("draft") or release.get("prerelease"):
-        raise ValueError("发行信息不是正式版")
-    return release if parse_version(tag) > parse_version(current_version) else None
+    return release if parse_version(release["tag_name"]) > parse_version(current_version) else None
 
 
 def onedir_install():
@@ -96,17 +91,17 @@ class PackageMismatch(ValueError):
 
 def select_package(release):
     tag = release["tag_name"]
+    name = f"River.Translate.{tag}.windows-x64.zip"
     assets = release.get("assets")
     if not isinstance(assets, list):
         return None
-    for name in (f"River.Translate.{tag}.windows-x64.zip", f"River.Translate.{tag}.zip"):
-        for asset in assets:
-            if not isinstance(asset, dict) or asset.get("name") != name or asset.get("state") != "uploaded":
-                continue
-            size, digest = asset.get("size"), asset.get("digest")
-            if (type(size) is int and size > 0 and isinstance(digest, str)
-                    and re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
-                return Package(f"{RELEASES_URL}/download/{tag}/{name}", size, digest[7:])
+    for asset in assets:
+        if not isinstance(asset, dict) or asset.get("name") != name or asset.get("state") != "uploaded":
+            continue
+        size, digest = asset.get("size"), asset.get("digest")
+        if (type(size) is int and size > 0 and isinstance(digest, str)
+                and re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
+            return Package(f"{RELEASES_URL}/download/{tag}/{name}", size, digest[7:])
     return None
 
 
@@ -195,8 +190,7 @@ def _extract_package(package, folder, cancelled):
         with package.open(member) as source, target.open("xb") as out:
             for chunk in _read_chunks(source, cancelled):
                 out.write(chunk)
-    required = (EXE_NAME, "_internal/assets/app.ico", UPDATE_HELPER)
-    if not all((folder / item).is_file() for item in required):
+    if not (folder / EXE_NAME).is_file() or not (folder / UPDATE_HELPER).is_file():
         raise PackageMismatch("更新包不完整，请重新检查更新")
 
 

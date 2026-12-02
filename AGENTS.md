@@ -16,7 +16,7 @@ python -m src.main
 
 Windows 双击 `run.bat` 时优先使用项目的 `.venv`，否则使用 PATH 中的 `pythonw.exe`。`python src/main.py` 也可直接启动。
 
-修改源码后，运行 `python -m compileall -q src` 检查语法。验证设置、历史或剪贴板交互时，将 `src/` 和 `assets/` 复制到同一个临时目录，运行副本中的 `src/main.py`，让程序使用独立的 `user_data/`。验证目录版更新时，在含方括号的临时路径中检查重启和数据保留。
+修改源码后，运行 `python -m compileall -q src` 检查语法。验证设置、历史或剪贴板交互时，将 `src/` 和 `assets/` 复制到同一个临时目录，运行副本中的 `src/main.py`，让程序使用独立的 `user_data/`。
 
 ## 翻译与界面
 
@@ -42,16 +42,17 @@ Windows 双击 `run.bat` 时优先使用项目的 `.venv`，否则使用 PATH �
 
 ## 构建与发布
 
-**发布标签统一使用 `vx.x.x`**。小写 `v` 后依次为主版本号、次版本号和修订号，三段数字写全，末位为零也保留。例如，程序版本 `V1.7.0` 对应 Git 标签 `v1.7.0` 和附件 `River.Translate.v1.7.0.windows-x64.zip`。更新器继续兼容历史标签和旧附件名 `River.Translate.<tag>.zip`。
+**一个正式版本对应一个 Git 提交和一份经验证的 Windows x64 目录版 ZIP。** 标签统一用 `vx.x.x`，小写 `v` 后写全三段数字，新版本须高于上一正式版。例如，程序版本 `V1.7.0` 对应标签 `v1.7.0` 和附件 `River.Translate.v1.7.0.windows-x64.zip`。正式发布后保留原标签和附件，修正程序或打包错误时递增版本号重新发布。
 
 ### 发布前准备清单
 
 - [ ] **版本与说明**　在 `src/main.py` 更新 `APP_VERSION` 和实际发布日期 `APP_RELEASE_DATE`（YYYY-MM-DD）。根据上个正式版以来用户能感受到的变化撰写发布说明，按需同步 README 和帮助页。
-- [ ] **源码验证**　运行 `python -m compileall -q src`，用独立数据验证本次改动涉及的功能。确认源码和文档已提交，记录用于打包和打标签的提交号。
-- [ ] **构建目录版**　在 Windows x64 上运行 `build.bat`。脚本使用项目 `.venv` 和 PyInstaller 6+，支持 Python 3.8+（排除 3.10.0），在 `build/` 暂存，输出到 `dist/River Translate/`。按需运行 `build.bat onefile` 生成单文件版。
-- [ ] **制作发布附件**　将目录版打包为 `River.Translate.<tag>.windows-x64.zip`。ZIP 顶层保留 `River Translate/`，其中只放 `River Translate.exe` 和完整的 `_internal/`。检查运行目录中的 `user_data/` 已排除，包内含 `_internal/LICENSE` 和 `_internal/assets/apply-update.ps1`。
-- [ ] **验证成品**　把最终 ZIP 解压到新目录，启动程序并核对帮助页的版本和日期。若改动涉及更新流程，使用旧目录版自带的助手演练升级，检查新版重启、设置和历史保留，以及启动成功后的备份清理。
+- [ ] **确定发布提交**　运行 `python -m compileall -q src`，用独立数据验证本次改动。从干净的工作区构建，记录 `git rev-parse HEAD`，并用同一提交打标签。
+- [ ] **构建目录版**　在 Windows 运行 `build.bat`。脚本使用项目 `.venv` 和 PyInstaller 6+，支持 Python 3.8+（排除 3.10.0）。用 `.venv\Scripts\python -c "import sysconfig; print(sysconfig.get_platform())"` 确认打包解释器为 `win-amd64`。
+- [ ] **新建 ZIP**　将 `dist/River Translate/` 中的 `River Translate.exe` 和完整的 `_internal/` 打成 `River.Translate.<tag>.windows-x64.zip`，保留顶层 `River Translate/`。检查条目名唯一、已排除 `user_data/`，并确认 `_internal/` 下有 `LICENSE`、`assets/app.ico` 和 `assets/apply-update.ps1`。如需单文件版，先封存目录版 ZIP，再运行 `build.bat onefile`，两种构建共用输出目录。
+- [ ] **验证最终附件**　将 ZIP 完整解压到空目录，启动程序，核对帮助页的版本和发布日期。涉及更新流程时，用上一正式目录版自带的助手演练升级，验证新版重启、设置和历史保留、备份清理。用 PowerShell 的 `Get-FileHash` 记录这份已测试 ZIP 的 SHA-256。
 
 ### 发布与核验
 
-推送已验证的提交和对应标签，在 GitHub 创建正式 Release，上传已验证的 ZIP，填写发布说明并发布为 Latest。发布后，打开上一正式版的 Windows x64 目录版，点击「检查更新」，核对显示的版本，再点击「下载并重启」验证实际升级。目录版使用 GitHub 提供的 SHA-256 校验附件，源码版和单文件版通过发布页手动升级。
+1. 推送发布提交和标签，在 GitHub 创建 Release 草稿，上传已测试的 ZIP 并填写发布说明。对照本地记录，核对标签指向的提交、附件名、大小和 GitHub 提供的 SHA-256。草稿中若换包，对新附件重新完成成品验证。
+2. 核对通过后发布为正式版并设为 Latest。从上一正式目录版点击「检查更新」，确认能看到新版本，再点击「下载并重启」验证公开下载。源码版和单文件版通过发布页手动升级。

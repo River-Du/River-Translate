@@ -28,11 +28,9 @@ if "%BUILD_MODE%"=="" set "BUILD_MODE=%DEFAULT_MODE%"
 
 if /I "%BUILD_MODE%"=="onefile" (
     set "BUILD_MODE=onefile"
-    set "PYINSTALLER_MODE=--onefile"
     set "DIST_PATH=%STAGE_APP%"
 ) else if /I "%BUILD_MODE%"=="onedir" (
     set "BUILD_MODE=onedir"
-    set "PYINSTALLER_MODE=--onedir"
     set "DIST_PATH=%STAGE_DIR%"
     set UPDATE_DATA=--add-data "%PROJECT_DIR%\assets\apply-update.ps1;assets"
 ) else (
@@ -49,17 +47,6 @@ rem The old EXE is still in dist while the new EXE remains in staging.
 if exist "%PREVIOUS_RUNTIME%\" if exist "%STAGE_EXE%" (
     echo [INFO] Restoring the previous runtime before rebuilding...
     call :restore_runtime || exit /b 1
-)
-
-if not exist "%ICON_PATH%" (
-    echo [ERROR] Missing icon file: "%ICON_PATH%"
-    echo Put a multi-size Windows .ico file at assets\app.ico, then run this script again.
-    exit /b 1
-)
-
-if not exist "%ENTRY_PATH%" (
-    echo [ERROR] Missing entry file: "%ENTRY_PATH%"
-    exit /b 1
 )
 
 if exist "%VENV_PY%" (
@@ -116,7 +103,7 @@ echo [INFO] Building %BUILD_MODE% executable...
     --noconfirm ^
     --clean ^
     --windowed ^
-    %PYINSTALLER_MODE% ^
+    --%BUILD_MODE% ^
     --name "%APP_NAME%" ^
     --icon "%ICON_PATH%" ^
     --add-data "%PROJECT_DIR%\LICENSE;." ^
