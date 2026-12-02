@@ -27,7 +27,7 @@ from src.translator import AuthError, TranslationRequest
 from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
 from src.widgets import (
-    ERROR_COLOR, FONT_BOLD, WARNING_COLOR, WINDOW_WIDTH, ChoiceBox, TextPanes,
+    ERROR_COLOR, FONT_BOLD, WINDOW_WIDTH, ChoiceBox, TextPanes,
     apply_window_icon, replace_text, setup_style, style_toolbar,
 )
 
@@ -262,10 +262,10 @@ class TranslatorApp:
         n = len(text)
         limit = self._get_max_chars()
         color = self._count_gray
-        if n > limit:
+        if n >= limit:
             color = ERROR_COLOR
         elif n >= limit * 0.85:
-            color = WARNING_COLOR
+            color = "#C45A00"
         previous_width = self.char_label.winfo_reqwidth()
         self.char_label.configure(text=str(n), foreground=color)
         if self.char_label.winfo_reqwidth() != previous_width:
