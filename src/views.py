@@ -229,7 +229,7 @@ class HistoryDialog:
         self.tree.heading("time", text="时间")
         # 两列都可伸缩，Tk 拖动表头时能在两列之间分配宽度。
         time_width = table_font.measure("  00-00 00:00  ")
-        self.tree.column("source", width=320, minwidth=80)
+        self.tree.column("source", width=360, minwidth=80)
         self.tree.column("time", width=time_width, minwidth=time_width, anchor=tk.CENTER)
 
         self.tree.bind("<Double-Button-1>", self._on_double_click)
