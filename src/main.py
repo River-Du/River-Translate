@@ -131,8 +131,7 @@ class TranslatorApp:
 
         engine_label = ttk.Label(engine_frame, text="引擎：")
         engine_label.grid(row=0, column=0, sticky=tk.W)
-        self.engine_combo = ChoiceBox(engine_frame, engine_names(self.config), self.config["current_engine"],
-                                      width=9, on_select=self._on_selection_change)
+        self.engine_combo = self._make_choice(engine_frame, "current_engine", engine_names(self.config), width=9)
         self.engine_combo.grid(row=0, column=1, sticky=tk.NS)
 
         pin, gear, question = style_toolbar(engine_frame)
@@ -157,15 +156,13 @@ class TranslatorApp:
         input_label = ttk.Label(in_header, text="原文", font=FONT_BOLD)
         label_gap = max(0, engine_label.winfo_reqwidth() - input_label.winfo_reqwidth())
         input_label.pack(side=tk.LEFT, padx=(0, label_gap))
-        self.src_combo = ChoiceBox(in_header, LANGUAGES, self.config["source_lang"],
-                                   width=8, on_select=self._on_selection_change)
+        self.src_combo = self._make_choice(in_header, "source_lang", LANGUAGES, width=8)
         self.src_combo.pack(side=tk.LEFT, fill=tk.Y)
 
         self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
         self.swap_btn.pack(side=tk.LEFT, fill=tk.Y, padx="2p")
 
-        self.tgt_combo = ChoiceBox(in_header, TARGET_LANGUAGE_DISPLAY, self.config["target_lang"],
-                                   width=8, on_select=self._on_selection_change)
+        self.tgt_combo = self._make_choice(in_header, "target_lang", TARGET_LANGUAGE_DISPLAY, width=8)
         self.tgt_combo.pack(side=tk.LEFT, fill=tk.Y)
 
         # 负宽度预留五位数字，超长原文可以显示更多位数。
@@ -176,9 +173,6 @@ class TranslatorApp:
         self.input_text = self.editor.input_text
         self.input_text.bind("<<Modified>>", self._on_text_modified)
         self.input_text.bind("<Return>", self._on_input_enter)
-        # 下拉列表收起后将焦点交回原文，展开时保留列表的原生操作。
-        for combo in (self.engine_combo, self.src_combo, self.tgt_combo):
-            combo.bind("<FocusIn>", lambda e: e.widget.instate(["focus", "!pressed"], self.input_text.focus_set))
 
         # ---- 输出区域头（标签 + 操作按钮） ----
         out_header = self.editor.output_header
@@ -223,6 +217,19 @@ class TranslatorApp:
         self.root.destroy()
 
     # ========== 语言/引擎切换 ==========
+
+    def _make_choice(self, parent, field, choices, width):
+        combo = ChoiceBox(parent, choices, self.config[field], width)
+
+        def selected(_):
+            combo.selection_clear()
+            if combo.code != self.config[field]:
+                self._on_selection_change()
+
+        combo.bind("<<ComboboxSelected>>", selected)
+        # 列表展开时保留原生焦点，收起后可直接在原文框继续输入。
+        combo.bind("<FocusIn>", lambda _: combo.instate(["focus", "!pressed"], self.input_text.focus_set))
+        return combo
 
     def _on_selection_change(self):
         self._translated_source = None
@@ -494,7 +501,7 @@ class TranslatorApp:
     def _open_help(self):
         if self.help_window is not None and self.help_window.winfo_exists():
             self.help_window.lift()
-            self.help_window.focus_lastfor().focus_force()
+            self.help_window.focus_lastfor().focus_set()
             return
 
         self.help_window = open_help(

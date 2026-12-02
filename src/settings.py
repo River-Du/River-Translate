@@ -61,7 +61,6 @@ class SettingsDialog:
         self._build_ui(config)
         self.dialog.bind("<Control-s>", self._save)
         show_dialog(self.dialog, parent, 420, modal=True)
-        self.dialog.focus_set()
 
     def _close(self):
         if not self._saving:
@@ -73,7 +72,7 @@ class SettingsDialog:
         main = ttk.Frame(self.dialog, padding=DIALOG_PADDING)
         main.pack(fill=tk.BOTH, expand=True)
 
-        self.notebook = ttk.Notebook(main, takefocus=False)
+        self.notebook = ttk.Notebook(main)
         for code in self.TABS:
             self.notebook.add(self._make_tab_frame(code, config), text=self.TAB_LABELS[code])
         self.notebook.select(self.TABS.index(self._active_tab))
@@ -211,8 +210,7 @@ class SettingsDialog:
     def _on_saved(self, fields, submitted, future):
         self._saving = False
         self.save_btn.state(["!disabled"])
-        if self._active_tab != "general":
-            self.test_btn.state(["!disabled"])
+        self.test_btn.state(["!disabled"])
         try:
             saved = future.result()
         except ProviderNameConflict as error:
@@ -265,14 +263,13 @@ class SettingsDialog:
             self._draft[key] = value
             if field == "current_api":
                 self._on_api_mode_change(tab)
-                key_field = ENGINE_API_OPTIONS[tab][value][1]
-                self.entries.get((tab, key_field), self.dialog).focus_set()
+                self.dialog.focus_set()
             self._reset_feedback()
 
     def _reset_feedback(self):
         self._tested_client = None
         if not self._saving:
-            self.test_btn.state(["disabled" if self._active_tab == "general" else "!disabled"])
+            self.test_btn.state(["!disabled"])
             self.settings_status.set("设置尚未保存" if self._draft != self._saved else "")
 
     # ---------- 测试连接 ----------

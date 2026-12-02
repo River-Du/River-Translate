@@ -19,7 +19,6 @@ FONT_TEXT = "RiverTextFont"
 FONT_BOLD = "RiverHeadingFont"
 
 FIELD_BORDER = "#B9C3CC"
-FIELD_FOCUS_BORDER = "#6487A6"
 FIELD_TEXT = "#202830"
 WARNING_COLOR = "#9A4300"
 ERROR_COLOR = "#AD3039"
@@ -41,7 +40,7 @@ def setup_style(root):
     style.configure("TNotebook.Tab", font="TkDefaultFont", anchor=tk.CENTER, padding=(0, "2p"))
     style.map("TNotebook.Tab", font=[("selected", (*system_font, "-weight", "bold"))],
               padding=[("selected", (0, "3p", 0, "2p"))])
-    for widget_class in ("Button", "TButton", "TCheckbutton", "TRadiobutton"):
+    for widget_class in ("Button", "TButton", "TCheckbutton", "TRadiobutton", "TCombobox", "TNotebook"):
         root.option_add(f"*{widget_class}.takeFocus", 0)
     root.option_add("*TCombobox*Listbox.font", FONT)
     root.option_add("*Text.font", FONT_TEXT)
@@ -91,6 +90,7 @@ def show_dialog(window, parent, height, *, modal=False):
     window.deiconify()
     if modal:
         window.grab_set()
+        window.focus_set()
 
 
 def replace_text(widget, text, tags=()):
@@ -121,18 +121,9 @@ class StatusLabel(ttk.Label):
 class ChoiceBox(ttk.Combobox):
     """向用户显示名称，向调用方提供稳定的配置键。"""
 
-    def __init__(self, parent, choices, selected, width, on_select):
-        super().__init__(parent, state="readonly", takefocus=False, font=FONT, width=width, exportselection=False)
+    def __init__(self, parent, choices, selected, width):
+        super().__init__(parent, state="readonly", font=FONT, width=width, exportselection=False)
         self.set_choices(choices, selected)
-
-        def notify_change(event):
-            self.selection_clear()  # Tk 确认选项时会自动全选框内文字。
-            index = self.current()
-            if index != self._selected_index:
-                self._selected_index = index
-                on_select()
-
-        self.bind("<<ComboboxSelected>>", notify_change)
 
     def set_choices(self, choices, selected):
         self._codes = tuple(choices)
@@ -141,8 +132,7 @@ class ChoiceBox(ttk.Combobox):
 
     def select(self, code):
         # 老历史可能使用已移除的键，第一项是该控件的默认选择。
-        self._selected_index = self._codes.index(code) if code in self._codes else 0
-        self.current(self._selected_index)
+        self.current(self._codes.index(code) if code in self._codes else 0)
 
     @property
     def code(self):
@@ -150,7 +140,7 @@ class ChoiceBox(ttk.Combobox):
 
 
 def add_scrollable_field(parent, row, widget_type, **options):
-    """将正文控件和滚动条放入同一个会随焦点变色的细边框。"""
+    """让正文控件和滚动条共用一圈细边框。"""
     field = tk.Frame(parent, background=FIELD_BORDER, borderwidth=1)
     field.grid(row=row, column=0, sticky="nsew")
     parent.columnconfigure(0, weight=1)
@@ -161,8 +151,6 @@ def add_scrollable_field(parent, row, widget_type, **options):
     widget.configure(yscrollcommand=scrollbar.set)
     widget.grid(row=row, column=0, sticky="nsew", padx=(1, 1 + scrollbar.winfo_reqwidth()), pady=1)
     scrollbar.place(in_=field, relx=1, anchor=tk.NE, relheight=1)
-    widget.bind("<FocusIn>", lambda _: field.configure(background=FIELD_FOCUS_BORDER))
-    widget.bind("<FocusOut>", lambda _: field.configure(background=FIELD_BORDER))
     return widget
 
 
