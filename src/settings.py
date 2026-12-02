@@ -104,9 +104,9 @@ class SettingsDialog:
         if code == "general":
             for field, (label, unit) in self.GENERAL_FIELDS.items():
                 self._add_entry(form, code, field, label, config[field], unit=unit)
-            self.size_actions = ttk.Frame(form)
-            self.size_actions.grid(row=form.grid_size()[1], columnspan=3, sticky=tk.W, pady=(8, 0))
-            for label, default in (("保存当前窗口大小", False), ("恢复默认窗口大小", True)):
+            self.size_actions = ttk.LabelFrame(form, text="主窗口大小", padding=("4p", "3p"))
+            self.size_actions.grid(row=form.grid_size()[1], columnspan=3, sticky=tk.EW, pady=(8, 0))
+            for label, default in (("保存当前大小", False), ("恢复默认大小", True)):
                 button = ttk.Button(self.size_actions, text=label, command=partial(self._save_window_size, default))
                 button.pack(side=tk.LEFT, ipadx="3p", padx=(0, 6))
             return form
