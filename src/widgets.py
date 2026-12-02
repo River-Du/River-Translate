@@ -29,17 +29,17 @@ def setup_style(root):
     # 以系统界面字体为基准，正文与标题比普通控件大一磅。
     system_font = root.tk.splitlist(root.tk.call("font", "actual", "TkDefaultFont"))
     control_size = int(root.tk.call("font", "actual", "TkDefaultFont", "-size")) + 1
-    reading_size = control_size + 1
-    root.tk.call("font", "create", FONT, *system_font, "-size", control_size)
-    root.tk.call("font", "create", FONT_TEXT, *system_font, "-size", reading_size)
-    root.tk.call("font", "create", FONT_BOLD, *system_font, "-size", reading_size, "-weight", "bold")
+    control_font = (*system_font, "-size", control_size)
+    reading_font = (*system_font, "-size", control_size + 1)
+    root.tk.call("font", "create", FONT, *control_font)
+    root.tk.call("font", "create", FONT_TEXT, *reading_font)
+    root.tk.call("font", "create", FONT_BOLD, *reading_font, "-weight", "bold")
     style = ttk.Style(root)
     style.configure(".", font=FONT)
-    tab_width = root.tk.call("font", "measure", "TkDefaultFont", "0" * 8)
+    tab_width = root.tk.call("font", "measure", FONT, "0" * 7)
     style.configure("TNotebook", tabposition="nw", mintabwidth=tab_width)
-    style.configure("TNotebook.Tab", font="TkDefaultFont", anchor=tk.CENTER, padding=(0, "2p"))
-    style.map("TNotebook.Tab", font=[("selected", (*system_font, "-weight", "bold"))],
-              padding=[("selected", (0, "3p", 0, "2p"))])
+    style.configure("TNotebook.Tab", font=FONT, anchor=tk.CENTER, padding=(0, "2p"))
+    style.map("TNotebook.Tab", font=[("selected", (*control_font, "-weight", "bold"))])
     for widget_class in ("Button", "TButton", "TCheckbutton", "TRadiobutton", "TCombobox", "TNotebook"):
         root.option_add(f"*{widget_class}.takeFocus", 0)
     root.option_add("*TCombobox*Listbox.font", FONT)
@@ -121,8 +121,8 @@ class StatusLabel(ttk.Label):
 class ChoiceBox(ttk.Combobox):
     """向用户显示名称，向调用方提供稳定的配置键。"""
 
-    def __init__(self, parent, choices, selected, width):
-        super().__init__(parent, state="readonly", font=FONT, width=width, exportselection=False)
+    def __init__(self, parent, choices, selected):
+        super().__init__(parent, state="readonly", font=FONT, width=9, exportselection=False)
         self.set_choices(choices, selected)
 
     def set_choices(self, choices, selected):
@@ -155,14 +155,14 @@ def add_scrollable_field(parent, row, widget_type, **options):
 
 
 class TextPanes(ttk.Frame):
-    """两个等量伸缩的文本框，标题栏由主窗口填充。"""
+    """管理原文与译文的等量伸缩，工具栏内容由主窗口填充。"""
 
     def __init__(self, parent):
         super().__init__(parent)
         text_options = dict(width=1, height=2, wrap=tk.WORD, borderwidth=0, highlightthickness=0,
                             padx="4p", pady="1.5p", foreground=FIELD_TEXT, insertbackground=FIELD_TEXT)
-        self.input_header = ttk.Frame(self)
-        self.input_header.grid(row=0, column=0, sticky="ew", pady=(0, 4))
+        self.header = ttk.Frame(self)
+        self.header.grid(row=0, column=0, sticky="ew", pady=(0, 4))
         self.input_text = add_scrollable_field(self, 1, tk.Text, undo=True, background="#FFFDF7", **text_options)
         self.sash = ttk.Frame(self, height=10, cursor="sb_v_double_arrow")
         self.sash.grid(row=2, column=0, sticky="ew")

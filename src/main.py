@@ -124,50 +124,44 @@ class TranslatorApp:
         for column, option in enumerate(options, start=1):
             option.grid(row=0, column=column, padx=("3p", 0))
 
-        # ---- 引擎、设置和置顶 ----
-        engine_frame = ttk.Frame(main)
-        engine_frame.pack(fill=tk.X, pady=(0, 6))
-        engine_frame.columnconfigure(2, weight=1)
-
-        engine_label = ttk.Label(engine_frame, text="引擎：")
-        engine_label.grid(row=0, column=0, sticky=tk.W)
-        self.engine_combo = self._make_choice(engine_frame, "current_engine", engine_names(self.config), width=9)
-        self.engine_combo.grid(row=0, column=1, sticky=tk.NS)
-
-        pin, gear, question = style_toolbar(engine_frame)
-        self.topmost_var = tk.BooleanVar(self.root, value=self.config["always_on_top"])
-        self.topmost_btn = ttk.Checkbutton(
-            engine_frame, text=pin, variable=self.topmost_var, command=self._apply_topmost,
-        )
-        self.settings_btn = ttk.Button(engine_frame, text=gear, style="Icon.TButton",
-                                      command=self._open_settings)
-        self.help_btn = ttk.Button(engine_frame, text=question, style="Icon.TButton", command=self._open_help)
-        for column, button in enumerate((self.topmost_btn, self.settings_btn, self.help_btn), start=3):
-            engine_frame.columnconfigure(column, uniform="tools")
-            button.grid(row=0, column=column, sticky="nsew", padx=("1p", 0))
-
-        # ---- 分隔 ----
-        ttk.Separator(main, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))
-
-        # ---- 输入/输出区域 ----
         self.editor = TextPanes(main)
         self.editor.pack(fill=tk.BOTH, expand=True)
-        in_header = self.editor.input_header
-        input_label = ttk.Label(in_header, text="原文", font=FONT_BOLD)
-        label_gap = max(0, engine_label.winfo_reqwidth() - input_label.winfo_reqwidth())
-        input_label.pack(side=tk.LEFT, padx=(0, label_gap))
-        self.src_combo = self._make_choice(in_header, "source_lang", LANGUAGES, width=8)
-        self.src_combo.pack(side=tk.LEFT, fill=tk.Y)
+        header = self.editor.header
+        header.columnconfigure(4, weight=1)
+        header.rowconfigure((0, 2), uniform="choices")
 
-        self.swap_btn = ttk.Button(in_header, text="⇄", width=0, command=self._do_swap)
-        self.swap_btn.pack(side=tk.LEFT, fill=tk.Y, padx="2p")
+        # ---- 引擎、设置和置顶 ----
+        ttk.Label(header, text="引擎：").grid(row=0, column=0, sticky=tk.W)
+        self.engine_combo = self._add_choice("current_engine", engine_names(self.config), row=0, column=1)
 
-        self.tgt_combo = self._make_choice(in_header, "target_lang", TARGET_LANGUAGE_DISPLAY, width=8)
-        self.tgt_combo.pack(side=tk.LEFT, fill=tk.Y)
+        toolbar = ttk.Frame(header)
+        toolbar.grid(row=0, column=2, columnspan=3, sticky="nse")
+        toolbar.rowconfigure(0, weight=1)
+        pin, gear, question = style_toolbar(toolbar)
+        self.topmost_var = tk.BooleanVar(self.root, value=self.config["always_on_top"])
+        self.topmost_btn = ttk.Checkbutton(
+            toolbar, text=pin, variable=self.topmost_var, command=self._apply_topmost,
+        )
+        self.settings_btn = ttk.Button(toolbar, text=gear, style="Icon.TButton", command=self._open_settings)
+        self.help_btn = ttk.Button(toolbar, text=question, style="Icon.TButton", command=self._open_help)
+        for column, button in enumerate((self.topmost_btn, self.settings_btn, self.help_btn)):
+            toolbar.columnconfigure(column, uniform="tools")
+            button.grid(row=0, column=column, sticky="nsew", padx=("1p", 0))
+
+        ttk.Separator(header).grid(row=1, column=0, columnspan=5, sticky=tk.EW, pady=6)
+
+        # ---- 原文标题栏 ----
+        ttk.Label(header, text="原文", font=FONT_BOLD).grid(row=2, column=0, sticky=tk.W)
+        self.src_combo = self._add_choice("source_lang", LANGUAGES, row=2, column=1)
+
+        self.swap_btn = ttk.Button(header, text="⇄", width=-2, command=self._do_swap)
+        self.swap_btn.grid(row=2, column=2, sticky=tk.NS, padx="2p")
+
+        self.tgt_combo = self._add_choice("target_lang", TARGET_LANGUAGE_DISPLAY, row=2, column=3)
 
         # 负宽度预留五位数字，超长原文可以显示更多位数。
-        self.char_label = ttk.Label(in_header, width=-5, anchor=tk.E)
-        self.char_label.pack(side=tk.RIGHT, padx=("2p", 0))
+        self.char_label = ttk.Label(header, width=-5, anchor=tk.E, font="TkDefaultFont")
+        self.char_label.grid(row=2, column=4, sticky=tk.E, padx=("2p", 0))
 
         # ---- 输入框 ----
         self.input_text = self.editor.input_text
@@ -218,8 +212,9 @@ class TranslatorApp:
 
     # ========== 语言/引擎切换 ==========
 
-    def _make_choice(self, parent, field, choices, width):
-        combo = ChoiceBox(parent, choices, self.config[field], width)
+    def _add_choice(self, field, choices, *, row, column):
+        combo = ChoiceBox(self.editor.header, choices, self.config[field])
+        combo.grid(row=row, column=column, sticky=tk.NS)
 
         def selected(_):
             combo.selection_clear()
@@ -266,7 +261,7 @@ class TranslatorApp:
             text = self.editor.source_text
         n = len(text)
         limit = self._get_max_chars()
-        color = "gray"
+        color = ""
         if n > limit:
             color = ERROR_COLOR
         elif n >= limit * 0.85:
@@ -367,7 +362,8 @@ class TranslatorApp:
             return
 
         if not text.strip():
-            self._show_output("请输入要翻译的文本", tag="error")
+            self._show_output("请输入或粘贴原文", tag="status")
+            self.input_text.focus_set()
             return
 
         max_chars = self._get_max_chars()
@@ -450,8 +446,6 @@ class TranslatorApp:
     # ========== 其他操作 ==========
 
     def _do_swap(self):
-        if self._active_request is not None:
-            return
         src = self.src_combo.code
         tgt = self.tgt_combo.code
         self.src_combo.select(tgt)
