@@ -34,8 +34,7 @@
 | 文件 | 用途 |
 | --- | --- |
 | [README.md](../README.md) | 用户指南，说明下载、日常操作、引擎设置、备份和升级。 |
-| [AGENTS.md](../AGENTS.md) | 维护指南，包含源码启动和打包命令，以及修改代码和制作发行包时的兼容约定。 |
-| [docs/handoff.md](handoff.md) | 接手开发版时核对 Git 基线，在独立副本中启动应用，按改动验证主要交互。 |
+| [AGENTS.md](../AGENTS.md) | 维护指南，说明如何运行源码、用独立数据验证改动，以及构建和发布 Windows 版本。 |
 | [docs/architecture.md](architecture.md) | 本文，按文件定位实现、脚本和资源，并说明一次翻译怎样经过相关模块。 |
 | [LICENSE](../LICENSE) | MIT 许可正文，规定使用、修改和分发本项目时的授权与版权声明要求。 |
 | [.gitignore](../.gitignore) | 让 Git 忽略用户配置与翻译历史、虚拟环境、缓存、编辑器文件和本地构建产物。 |

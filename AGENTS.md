@@ -1,7 +1,5 @@
 # River Translate 维护约定
 
-首次接手请先读[工程交接](docs/handoff.md)，其中记录了本地开发版与 GitHub 发布版的关系，以及如何使用独立数据验证改动。
-
 ## 修改原则
 
 - 应用只依赖 Python 标准库，界面优先使用 Tk 原生机制，风格与相邻代码一致。小功能若需要复杂补丁或偏离项目惯例，保留现有实现，向用户说明取舍。
@@ -17,6 +15,8 @@ python -m src.main
 ```
 
 Windows 双击 `run.bat` 时优先使用项目的 `.venv`，否则使用 PATH 中的 `pythonw.exe`。`python src/main.py` 也可直接启动。
+
+修改源码后，运行 `python -m compileall -q src` 检查语法。验证设置、历史或剪贴板交互时，将 `src/` 和 `assets/` 复制到同一个临时目录，运行副本中的 `src/main.py`，让程序使用独立的 `user_data/`。验证目录版更新时，在含方括号的临时路径中检查重启和数据保留。
 
 ## 翻译与界面
 
