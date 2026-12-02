@@ -20,7 +20,7 @@ Windows 双击 `run.bat` 时优先使用项目的 `.venv`，否则使用 PATH �
 
 ## 翻译与界面
 
-- `main.py` 连接各窗口和服务。发布时一并更新 `APP_VERSION` 和 `APP_RELEASE_DATE`（YYYY-MM-DD）。主窗口、帮助和更新检查共用版本号。帮助正文与更新操作在 `views.py`，设置表单在 `settings.py`。
+- `main.py` 连接各窗口和服务。主窗口、帮助和更新检查共用版本号。帮助正文与更新操作在 `views.py`，设置表单在 `settings.py`。
 - 提交翻译前建立 `TranslationRequest`，固定本次请求的原文、语言、客户端和超时时间。只有当前请求可以交付译文。启动排队请求前重新核对原文。
 - `WindowTasks` 在后台执行网络或文件操作，在 Tk 主线程处理回调。工作线程不得操作 Tk 控件或调用 `after`。关闭窗口时，让已接收的文件写入完成。
 - 设置使用原生 `ttk.Notebook`，切换页签或接口时保留各字段的草稿。测试连接读取当前引擎和超时，编辑参数或切换页签会使旧测试结果失效。底部的“保存”校验全部页签，写盘成功后应用提交时的快照。通用页的窗口尺寸按钮单独提交主窗口的宽高。
@@ -42,7 +42,16 @@ Windows 双击 `run.bat` 时优先使用项目的 `.venv`，否则使用 PATH �
 
 ## 构建与发布
 
-- Windows 下运行 `build.bat` 生成目录版（onedir），`build.bat onefile` 生成单文件版。脚本使用项目 `.venv` 和 PyInstaller 6+，打包解释器支持 Python 3.8+，排除 3.10.0。
-- 构建在 `build/` 暂存，产物位于 `dist/River Translate/`。重新打包或切换模式时保留已有的 `user_data/`。
-- Windows x64 目录版附件名为 `River.Translate.<tag>.windows-x64.zip`。ZIP 只含 `River Translate/River Translate.exe` 和 `River Translate/_internal/`，程序资源中包含项目的 `LICENSE`。发布前将 ZIP 解压到新目录，验证能启动。标签版本与 `APP_VERSION` 对应，更新器使用 GitHub 提供的 SHA-256，也识别旧附件名 `River.Translate.<tag>.zip`。
-- 目录版随附 `assets/apply-update.ps1`。更新时使用当前安装的助手，收到安装许可并等到旧进程退出后替换文件，新版确认启动后清理备份。源码和单文件版通过发布页手动升级。
+**发布标签统一使用 `vx.x.x`**。小写 `v` 后依次为主版本号、次版本号和修订号，三段数字写全，末位为零也保留。例如，程序版本 `V1.7.0` 对应 Git 标签 `v1.7.0` 和附件 `River.Translate.v1.7.0.windows-x64.zip`。更新器继续兼容历史标签和旧附件名 `River.Translate.<tag>.zip`。
+
+### 发布前准备清单
+
+- [ ] **版本与说明**　在 `src/main.py` 更新 `APP_VERSION` 和实际发布日期 `APP_RELEASE_DATE`（YYYY-MM-DD）。根据上个正式版以来用户能感受到的变化撰写发布说明，按需同步 README 和帮助页。
+- [ ] **源码验证**　运行 `python -m compileall -q src`，用独立数据验证本次改动涉及的功能。确认源码和文档已提交，记录用于打包和打标签的提交号。
+- [ ] **构建目录版**　在 Windows x64 上运行 `build.bat`。脚本使用项目 `.venv` 和 PyInstaller 6+，支持 Python 3.8+（排除 3.10.0），在 `build/` 暂存，输出到 `dist/River Translate/`。按需运行 `build.bat onefile` 生成单文件版。
+- [ ] **制作发布附件**　将目录版打包为 `River.Translate.<tag>.windows-x64.zip`。ZIP 顶层保留 `River Translate/`，其中只放 `River Translate.exe` 和完整的 `_internal/`。检查运行目录中的 `user_data/` 已排除，包内含 `_internal/LICENSE` 和 `_internal/assets/apply-update.ps1`。
+- [ ] **验证成品**　把最终 ZIP 解压到新目录，启动程序并核对帮助页的版本和日期。若改动涉及更新流程，使用旧目录版自带的助手演练升级，检查新版重启、设置和历史保留，以及启动成功后的备份清理。
+
+### 发布与核验
+
+推送已验证的提交和对应标签，在 GitHub 创建正式 Release，上传已验证的 ZIP，填写发布说明并发布为 Latest。发布后，打开上一正式版的 Windows x64 目录版，点击「检查更新」，核对显示的版本，再点击「下载并重启」验证实际升级。目录版使用 GitHub 提供的 SHA-256 校验附件，源码版和单文件版通过发布页手动升级。
