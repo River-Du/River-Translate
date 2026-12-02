@@ -153,6 +153,25 @@ def _api_credentials(engine, config):
     return mode, str(key or "")
 
 
+def _is_html_page(text, content_type=""):
+    media_type = content_type.partition(";")[0].strip().lower()
+    return media_type in ("text/html", "application/xhtml+xml") or bool(
+        re.match(r"\s*<(?:!doctype\s+html|html)\b", text, re.I)
+    )
+
+
+def _read_json_response(response):
+    body = response.read()
+    try:
+        return json.loads(body.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        prefix = body[:256].decode("utf-8-sig", errors="replace")
+        if _is_html_page(prefix, response.headers.get("Content-Type", "")):
+            raise ParseError("接口返回了网页，请检查接口地址、网络或代理设置") from error
+        reason = "响应编码异常" if isinstance(error, UnicodeDecodeError) else "响应格式异常"
+        raise ParseError(f"{reason}，无法解析") from error
+
+
 class BaseTranslator(ABC):
     timeout = DEFAULT_REQUEST_TIMEOUT_SECONDS
     _HTTP_ERRORS = {
@@ -181,7 +200,7 @@ class BaseTranslator(ABC):
                 else:
                     request.add_header(name, value)
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                return json.loads(response.read().decode("utf-8-sig"))
+                return _read_json_response(response)
         except urllib.error.HTTPError as e:
             try:
                 with e:
@@ -204,10 +223,6 @@ class BaseTranslator(ABC):
             raise NetworkError("请求超时") from e
         except (http.client.HTTPException, OSError) as e:
             raise NetworkError("网络连接失败，请检查网络") from e
-        except UnicodeDecodeError as e:
-            raise ParseError("响应编码异常，无法解析") from e
-        except json.JSONDecodeError as e:
-            raise ParseError("响应格式异常，无法解析") from e
         except (TypeError, UnicodeError, ValueError) as e:
             raise TranslationError("请求地址或参数格式异常") from e
 
@@ -235,13 +250,11 @@ class BaseTranslator(ABC):
             else:
                 fields = error if isinstance(error, dict) else err
                 msg = fields.get("message") or fields.get("error_msg")
+            content_type = ""  # 已经读到了服务的 JSON，优先使用其中的错误说明。
         else:
-            media_type = content_type.partition(";")[0].strip().lower()
-            if media_type in ("text/html", "application/xhtml+xml"):
-                return ""
             msg = body.strip()[:200]
         detail = str(msg).strip() if msg is not None else ""
-        return "" if re.match(r"<(?:!doctype\s+html|html)\b", detail, re.I) else detail
+        return "" if _is_html_page(detail, content_type) else detail
 
 
 class DeepLTranslator(BaseTranslator):

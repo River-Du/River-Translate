@@ -229,7 +229,7 @@ class ConfigManager:
     def load(self):
         try:
             with _json_lock(self.path, reading=True):
-                stored = self._read_file()
+                stored = _read_json(self.path, dict)
         except (OSError, ValueError):
             stored = None
         config = normalize_config(stored)
@@ -242,11 +242,11 @@ class ConfigManager:
                 raise ValueError("配置应为字典")
             if _same_config(config, self._last_local) and self.path.is_file():
                 with _json_lock(self.path, reading=True):
-                    stored = self._read_file()
+                    stored = _read_json(self.path, dict)
                     if _same_config(stored, normalize_config(stored)):
                         return True
             with _json_lock(self.path):
-                stored = self._read_file()
+                stored = _read_json(self.path, dict)
                 if stored is not None and self._last_local is not None:
                     merged = normalize_config(stored)
                     self._apply_changes(merged, self._last_local, config)
@@ -270,31 +270,17 @@ class ConfigManager:
             fields = {**base, **fields}
         return self.save(fields, raise_on_error=raise_on_error)
 
-    # ------- private -------
-
-    def _read_file(self):
-        try:
-            data = _read_json(self.path)
-        except FileNotFoundError:
-            return None
-        if not isinstance(data, dict):
-            raise ValueError("配置文件的根节点应为 JSON 对象")
-        return data
-
     @staticmethod
     def _apply_changes(latest, previous, local):
+        if local is previous:
+            return
         for key in previous.keys() - local.keys():
             latest.pop(key, None)
         for key, value in local.items():
-            if key in previous and _same_config(value, previous[key]):
-                continue
-            if (
-                isinstance(value, dict)
-                and isinstance(previous.get(key), dict)
-                and isinstance(latest.get(key), dict)
-            ):
-                ConfigManager._apply_changes(latest[key], previous[key], value)
-            else:
+            old = previous.get(key)
+            if isinstance(value, dict) and isinstance(old, dict) and isinstance(latest.get(key), dict):
+                ConfigManager._apply_changes(latest[key], old, value)
+            elif key not in previous or not _same_config(value, old):
                 latest[key] = value
 
 
@@ -363,13 +349,7 @@ class HistoryManager:
     # ------- private -------
 
     def _read(self):
-        try:
-            data = _read_json(self.path)
-        except FileNotFoundError:
-            return []
-        if not isinstance(data, list):
-            raise ValueError("翻译历史应为 JSON 数组")
-        return data
+        return _read_json(self.path, list) or []
 
     def _visible_entries(self, records):
         return list(islice(self._normalized_entries(records), self.max_items or None))
@@ -427,12 +407,19 @@ def _json_lock(path, *, reading=False):
         yield
 
 
-def _read_json(path):
-    with path.open("r", encoding="utf-8-sig") as file:
-        try:
-            return json.load(file)
-        except RecursionError as error:
-            raise ValueError("JSON 嵌套层数过多") from error
+def _read_json(path, root_type):
+    """文件缺失时返回 None。已有文件必须包含调用方需要的 JSON 对象或数组。"""
+    try:
+        with path.open("r", encoding="utf-8-sig") as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        return None
+    except RecursionError as error:
+        raise ValueError("JSON 嵌套层数过多") from error
+    if not isinstance(data, root_type):
+        kind = "对象" if root_type is dict else "数组"
+        raise ValueError(f"{path.name} 应为 JSON {kind}")
+    return data
 
 
 def _write_json(path, data):

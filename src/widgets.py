@@ -94,7 +94,8 @@ def show_dialog(window, parent, height, *, modal=False):
 
 
 def replace_text(widget, text, tags=()):
-    """装入整段文本，让光标和视图一起回到开头。"""
+    """整段替换算作一次编辑，光标和视图一起回到开头。"""
+    widget.edit_separator()
     widget.replace("1.0", "end-1c", text, tags)
     widget.mark_set(tk.INSERT, "1.0")
     widget.yview_moveto(0)
@@ -163,7 +164,8 @@ class TextPanes(ttk.Frame):
                             padx="4p", pady="1.5p", foreground=FIELD_TEXT, insertbackground=FIELD_TEXT)
         self.header = ttk.Frame(self)
         self.header.grid(row=0, column=0, sticky="ew", pady=(0, 4))
-        self.input_text = add_scrollable_field(self, 1, tk.Text, undo=True, background="#FFFDF7", **text_options)
+        self.input_text = add_scrollable_field(self, 1, tk.Text, undo=True, maxundo=100,
+                                               background="#FFFDF7", **text_options)
         self.sash = ttk.Frame(self, height=10, cursor="sb_v_double_arrow")
         self.sash.grid(row=2, column=0, sticky="ew")
         self.output_header = ttk.Frame(self)

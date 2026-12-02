@@ -26,7 +26,7 @@ def _help_sections(app_name, version, author, release_date):
     return {
         "翻译功能": (
             "输入或粘贴原文，按 Enter 或点「翻译」。点「复制」可复制整段译文。",
-            "按 Shift+Enter 或 Ctrl+Enter 可在原文框中换行。",
+            "在原文框按 Shift+Enter 或 Ctrl+Enter 换行。原文被替换后，可按 Ctrl+Z 找回上一段。",
             "翻译时点「终止」或按 Esc 可停止等待。空闲时按 Esc 会清空原文和译文。",
         ),
         "语言与引擎": (
@@ -128,8 +128,6 @@ class _UpdateFooter(ttk.Frame):
         if package:
             self.action.configure(text="下载并重启", command=lambda: self._download(package, install))
         else:
-            self.secondary.grid_remove()
-            self.columnconfigure(1, uniform="")
             release_url = f"{updates.RELEASES_URL}/tag/{tag}"
             self.action.configure(text="打开下载页", command=lambda: self._open_url(release_url))
         self.status.set(f"{tag} 暂无可校验的目录版" if install and not package else f"发现新版本 {tag}")
@@ -286,9 +284,14 @@ class HistoryDialog:
     @staticmethod
     def _preview(text):
         limit = 120
-        # 前 limit 个词已足够填满摘要，跳过 split 留在最后一项的长篇余文。
-        preview = " ".join(text.split(None, limit)[:limit])
-        return preview if len(preview) <= limit else preview[:limit - 3] + "..."
+        end = limit + 1
+        while True:
+            preview = " ".join(text[:end].split())
+            if len(preview) > limit:
+                return preview[:limit - 3] + "..."
+            if end >= len(text):
+                return preview
+            end *= 2  # 缩进和连续空白会折叠，摘要尚未填满时再多读一段。
 
     @staticmethod
     def _format_time(value):

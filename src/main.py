@@ -202,8 +202,7 @@ class TranslatorApp:
             return
         self._closed = True
         self._update_clipboard_polling()
-        self._cancel_auto_translate()
-        self._cancel_translation_state()
+        self._cancel_translation()
         self._save_config()
         self._config_tasks.close()
         self._history_tasks.close()
@@ -276,14 +275,14 @@ class TranslatorApp:
             self.root.after_cancel(self._auto_translate_job)
             self._auto_translate_job = None
 
-    def _cancel_translation_state(self):
+    def _cancel_translation(self):
+        self._cancel_auto_translate()
         self._pending = None
         if self._active_request is not None:
             self._set_active_request(None)
 
     def _terminate_translation(self):
-        self._cancel_auto_translate()
-        self._cancel_translation_state()
+        self._cancel_translation()
         self._show_output("翻译已终止", tag="status")
 
     def _on_auto_translate_toggle(self):
@@ -462,7 +461,7 @@ class TranslatorApp:
             self._clipboard.copy(self._result_text)
 
     def _do_clear(self):
-        self._cancel_translation_state()
+        self._cancel_translation()
         self.input_text.delete("1.0", tk.END)
         self._show_output("")
         self._on_input_change(auto_translate=False)
@@ -473,8 +472,7 @@ class TranslatorApp:
     def _open_settings(self):
         if self._active_request is not None or self._settings_window is not None:
             return
-        self._cancel_auto_translate()
-        self._pending = None
+        self._cancel_translation()
         settings = SettingsDialog(
             self.root,
             self.config,
@@ -529,7 +527,7 @@ class TranslatorApp:
         )
 
     def _on_history_select(self, entry):
-        self._cancel_translation_state()
+        self._cancel_translation()
         self.engine_combo.select(entry.get("engine"))
         self.src_combo.select(entry.get("source_lang"))
         self.tgt_combo.select(entry.get("target_lang"))
