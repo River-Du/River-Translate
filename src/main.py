@@ -161,6 +161,7 @@ class TranslatorApp:
 
         # 负宽度预留五位数字，超长原文可以显示更多位数。
         self.char_label = ttk.Label(header, width=-5, anchor=tk.E, font="TkDefaultFont")
+        self._count_gray = ttk.Style(header).lookup("TLabel", "foreground", ("disabled",))
         self.char_label.grid(row=2, column=4, sticky=tk.E, padx=("2p", 0))
 
         # ---- 输入框 ----
@@ -260,7 +261,7 @@ class TranslatorApp:
             text = self.editor.source_text
         n = len(text)
         limit = self._get_max_chars()
-        color = ""
+        color = self._count_gray
         if n > limit:
             color = ERROR_COLOR
         elif n >= limit * 0.85:
