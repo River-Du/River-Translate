@@ -50,6 +50,7 @@ class SettingsDialog:
         self._save_fields = save_fields
         self.callback = callback
         self.entries = {}
+        self._api_key_widgets = {}
         self._variables = {}
         self._saving = False
         self._tested_client = None
@@ -94,8 +95,6 @@ class SettingsDialog:
         on_edit = self.dialog.register(self._on_field_edit)
         for (tab, field), variable in self._variables.items():
             self.dialog.tk.call("trace", "add", "variable", variable, "write", (on_edit, tab, field))
-        for code in ENGINE_API_OPTIONS:
-            self._on_api_mode_change(code)
         self._sync_tab()
         self.notebook.bind("<<NotebookTabChanged>>", self._sync_tab)
 
@@ -109,12 +108,7 @@ class SettingsDialog:
 
         cfg = config["engines"][code]
         if code in ENGINE_API_OPTIONS:
-            mode = self._variables[code, "current_api"] = tk.StringVar(form, value=cfg["current_api"])
-            for value, (label, key_field) in ENGINE_API_OPTIONS[code].items():
-                radio = ttk.Radiobutton(form, text=label, variable=mode, value=value)
-                radio.grid(row=form.grid_size()[1], column=0, columnspan=2, sticky=tk.W, pady=(5, 2))
-                if key_field:
-                    self._add_entry(form, code, key_field, "API Key", cfg[key_field], secret=True)
+            self._add_api_choices(form, code, cfg)
         elif code == "baidu":
             self._add_entry(form, code, "app_id", "AppID", cfg["app_id"])
             self._add_entry(form, code, "secret_key", "SecretKey", cfg["secret_key"], secret=True)
@@ -127,12 +121,38 @@ class SettingsDialog:
         self._add_entry(form, code, "max_chars", "最大字数", cfg["max_chars"])
         return form
 
-    def _add_entry(self, form, tab, field, label, value, *, unit="", secret=False):
+    def _add_api_choices(self, form, code, cfg):
+        options = ttk.Frame(form)
+        options.grid(row=0, columnspan=2, sticky=tk.W, pady=(2, 4))
+        row = self._add_field_row(form, "API Key")
+        mode = self._variables[code, "current_api"] = tk.StringVar(form, value=cfg["current_api"])
+        for value, (label, key_field) in ENGINE_API_OPTIONS[code].items():
+            ttk.Radiobutton(options, text=label, variable=mode, value=value).pack(side=tk.LEFT, padx=(0, "6p"))
+            if key_field:
+                widget = self._make_entry(form, code, key_field, cfg[key_field], secret=True)
+            else:
+                widget = ttk.Label(form, text="无需填写")
+            widget.grid(row=row, column=1, sticky=tk.EW, pady=2)
+            self._api_key_widgets[code, value] = widget
+            if value != cfg["current_api"]:
+                widget.grid_remove()
+
+    @staticmethod
+    def _add_field_row(form, label):
         row = form.grid_size()[1]
+        form.rowconfigure(row, uniform="fields")
         ttk.Label(form, text=f"{label}:").grid(row=row, column=0, sticky=tk.E, padx=(0, 8))
+        return row
+
+    def _make_entry(self, form, tab, field, value, *, secret):
         variable = self._variables[tab, field] = tk.StringVar(form, value=value)
         entry = ttk.Entry(form, width=12, font=FONT, textvariable=variable, show="*" if secret else "")
         self.entries[tab, field] = entry
+        return entry
+
+    def _add_entry(self, form, tab, field, label, value, *, unit="", secret=False):
+        row = self._add_field_row(form, label)
+        entry = self._make_entry(form, tab, field, value, secret=secret)
         entry.grid(row=row, column=1, sticky=tk.EW, pady=2)
         if unit:
             ttk.Label(form, text=unit).grid(row=row, column=2, sticky=tk.W, padx=(6, 0))
@@ -250,19 +270,15 @@ class SettingsDialog:
 
     # ---------- 表单反馈 ----------
 
-    def _on_api_mode_change(self, code):
-        mode = self._draft[code, "current_api"]
-        for value, (_, field) in ENGINE_API_OPTIONS[code].items():
-            if field:
-                self.entries[code, field].state(["!disabled" if value == mode else "disabled"])
-
     def _on_field_edit(self, tab, field, *_):
         key = (tab, field)
         value = self._variables[key].get()
-        if value != self._draft[key]:
+        previous = self._draft[key]
+        if value != previous:
             self._draft[key] = value
             if field == "current_api":
-                self._on_api_mode_change(tab)
+                self._api_key_widgets[tab, previous].grid_remove()
+                self._api_key_widgets[tab, value].grid()
                 self.dialog.focus_set()
             self._reset_feedback()
 

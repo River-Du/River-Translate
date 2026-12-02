@@ -57,10 +57,10 @@ River Translate 是 Windows 桌面纯文本翻译工具，支持谷歌、百度�
 
 | 引擎或接口 | 需要填写的内容 |
 | --- | --- |
-| 谷歌免费接口 | 在“谷歌”页选“谷歌免费接口”，无需密钥。 |
+| 谷歌免费接口 | 在“谷歌”页选“谷歌免费接口”，API Key 一栏会显示“无需填写”。 |
 | Google Cloud | 在 Google Cloud 项目中启用 Cloud Translation API，然后在“谷歌”页选“Google Cloud”，填入该项目的 API Key。[Google Cloud 设置说明](https://docs.cloud.google.com/translate/docs/setup?hl=zh-cn) |
 | 百度翻译 | 在百度翻译开放平台开通“通用文本翻译”，将平台提供的 AppID 和密钥分别填入“百度”页的 `AppID` 和 `SecretKey`。[百度通用文本翻译](https://fanyi-api.baidu.com/product/11) |
-| DeepL | 按自己的 API 账户选择“DeepL Free”或“DeepL Pro”，在对应输入框填写 API Key。两种接口分别保存密钥。[查找 DeepL API Key](https://developers.deepl.com/docs/getting-started/auth) |
+| DeepL | 选择与账户对应的“DeepL Free”或“DeepL Pro”，在下方填写该接口的 API Key。切换接口会保留各自的输入，点“保存”可一次保存两套密钥。[查找 DeepL API Key](https://developers.deepl.com/docs/getting-started/auth) |
 
 ### AI 翻译
 
