@@ -63,6 +63,16 @@ def apply_window_icon(window):
         pass
 
 
+def set_window_size(window, width, height):
+    """按指定宽高显示普通窗口，并遵守窗口管理器的尺寸上限。"""
+    if window.tk.call("tk", "windowingsystem") == "x11":
+        window.attributes("-zoomed", False)
+    elif window.state() == "zoomed":
+        window.state("normal")
+    max_width, max_height = window.maxsize()
+    window.geometry(f"{min(width, max_width)}x{min(height, max_height)}")
+
+
 def create_dialog(parent, title, topmost):
     window = tk.Toplevel(parent)
     window.withdraw()

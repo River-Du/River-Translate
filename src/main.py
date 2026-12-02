@@ -28,7 +28,7 @@ from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
 from src.widgets import (
     ERROR_COLOR, FONT_BOLD, ChoiceBox, TextPanes,
-    apply_window_icon, replace_text, setup_style, style_toolbar,
+    apply_window_icon, replace_text, set_window_size, setup_style, style_toolbar,
 )
 
 APP_DISPLAY_NAME = "River Translate"
@@ -44,6 +44,7 @@ STOP_BUTTON_OPTIONS = {"text": "终止", "bg": "#D83B01", "activebackground": "#
 class _PendingTranslation:
     text: str
     automatic: bool
+    manual_copies: int
 
 
 class TranslatorApp:
@@ -57,7 +58,7 @@ class TranslatorApp:
         # 配置 & 历史
         self.config_mgr = ConfigManager()
         self.config = self.config_mgr.load()
-        self._apply_window_size()
+        set_window_size(self.root, self.config["window_width"], self.config["window_height"])
         self._network = WindowTasks(self.root)
         self._config_tasks = WindowTasks(self.root, ordered=True)
         self.history_mgr = HistoryManager(max_items=self.config["history_max_items"])
@@ -71,6 +72,7 @@ class TranslatorApp:
         # 运行时状态
         self._closed = False
         self._active_request = None
+        self._manual_copies = 0
         self._auto_translate_job = None
         self._settings_window = None
         self.help_window = None
@@ -249,13 +251,10 @@ class TranslatorApp:
         if self._active_request is not None and text == self._active_request.text:
             return
         if auto_translate and self.auto_translate_var.get() and self._settings_window is None:
+            pending = _PendingTranslation(text, True, self._manual_copies)
             self._auto_translate_job = self.root.after(
-                self.config["auto_translate_delay_ms"], self._run_auto_translate
+                self.config["auto_translate_delay_ms"], self._do_translate, pending
             )
-
-    def _run_auto_translate(self):
-        self._auto_translate_job = None
-        self._do_translate(automatic=True)
 
     def _update_char_count(self, text=None):
         if text is None:
@@ -352,13 +351,19 @@ class TranslatorApp:
         else:
             self._do_translate()
 
-    def _do_translate(self, *, automatic=False):
-        self._cancel_auto_translate()
+    def _do_translate(self, pending=None):
         text = self.editor.source_text
         self._pending = None
+        if pending is None:
+            self._cancel_auto_translate()
+            pending = _PendingTranslation(text, False, self._manual_copies)
+        else:
+            self._auto_translate_job = None
+            if pending.text != text:
+                return
         if self._active_request is not None:
             if text.strip() and text != self._active_request.text:
-                self._pending = _PendingTranslation(text, automatic)
+                self._pending = pending
             return
 
         if not text.strip():
@@ -374,9 +379,9 @@ class TranslatorApp:
         request = TranslationRequest.from_config(text, self.config)
         self._set_active_request(request)
         self._show_output("翻译中…", tag="status")
-        self._network.submit(request.translate, on_done=partial(self._on_translated, request))
+        self._network.submit(request.translate, on_done=partial(self._on_translated, request, pending.manual_copies))
 
-    def _on_translated(self, request, future):
+    def _on_translated(self, request, manual_copies, future):
         if request is not self._active_request:
             return
         if request.text != self.editor.source_text:
@@ -390,7 +395,9 @@ class TranslatorApp:
                 self._show_output(f"错误: {error}", tag="error")
             else:
                 self._show_output(result, source=request.text)
-                if self._allow_auto_copy and self.auto_copy_var.get() and self._clipboard.pending_sequence() is None:
+                # 从发起翻译到收到译文，期间手动复制的文字优先。
+                if (manual_copies == self._manual_copies and self.auto_copy_var.get()
+                        and self._clipboard.pending_sequence() is None):
                     self._clipboard.copy(result)
                 if self.history_mgr.max_items:
                     self._save_history(request, result)
@@ -420,14 +427,11 @@ class TranslatorApp:
 
     def _run_pending_translation(self, pending):
         if self._pending is pending:
-            self._pending = None
-            if pending.text == self.editor.source_text:
-                self._do_translate()
+            self._do_translate(pending)
 
     def _set_active_request(self, request):
         self._active_request = request
         translating = request is not None
-        self._allow_auto_copy = translating
         state = ["disabled" if translating else "!disabled"]
         for control in (self.settings_btn, self.swap_btn, self.engine_combo, self.src_combo, self.tgt_combo):
             control.state(state)
@@ -461,8 +465,7 @@ class TranslatorApp:
     def _copy_text(self, text):
         copied = self._clipboard.copy(text)
         if copied:
-            # 翻译期间手动复制的历史原文或译文优先于本次「译后复制」。
-            self._allow_auto_copy = False
+            self._manual_copies += 1
         return copied
 
     def _do_clear(self):
@@ -473,17 +476,6 @@ class TranslatorApp:
         self.input_text.focus_set()
 
     # ========== 设置弹窗 ==========
-
-    def _apply_window_size(self):
-        width, height = self.config["window_width"], self.config["window_height"]
-        if (width, height) == (self.root.winfo_width(), self.root.winfo_height()):
-            return
-        if self.root.tk.call("tk", "windowingsystem") == "x11":
-            self.root.attributes("-zoomed", False)
-        elif self.root.state() == "zoomed":
-            self.root.state("normal")
-        max_width, max_height = self.root.maxsize()
-        self.root.geometry(f"{min(width, max_width)}x{min(height, max_height)}")
 
     def _open_settings(self):
         if self._active_request is not None or self._settings_window is not None:
@@ -520,8 +512,6 @@ class TranslatorApp:
     def _on_settings_saved(self, fields):
         previous_engines = self.config["engines"]
         self.config.update(fields)
-        if "window_width" in fields:
-            self._apply_window_size()
         if self.config["engines"] != previous_engines:
             engine = self.config["current_engine"]
             if self.config["engines"][engine] != previous_engines[engine]:

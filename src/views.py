@@ -265,6 +265,7 @@ class HistoryDialog:
         row = self._row_at(event)
         if not row:
             return
+        self.tree.focus_set()
         self.tree.focus(row)
         self.tree.selection_set(row)
         entry = self.history[self.tree.index(row)]

@@ -24,7 +24,8 @@ from src.config import (
 from src.desktop import open_directory
 from src.translator import create_translator
 from src.widgets import (
-    DIALOG_PADDING, ERROR_COLOR, FONT, SUCCESS_COLOR, StatusLabel, add_footer_button, create_dialog, show_dialog,
+    DIALOG_PADDING, ERROR_COLOR, FONT, SUCCESS_COLOR, StatusLabel, add_footer_button,
+    create_dialog, set_window_size, show_dialog,
 )
 
 
@@ -227,31 +228,43 @@ class SettingsDialog:
             return
         fields = self._collect_values()
         if fields is not None:
-            self._submit_save(fields, self._draft.copy(), "保存成功")
+            self._submit_save(fields, "保存成功", on_success=partial(self._accept_draft, fields, self._draft.copy()))
+
+    def _accept_draft(self, fields, submitted):
+        # 恢复默认模型等规范化的值，同时保留写盘期间的新输入。
+        for key, original in submitted.items():
+            tab, field = key
+            section = fields if tab == "general" else fields["engines"][tab]
+            saved = str(section[field])
+            self._saved[key] = saved
+            if original != saved and self._draft[key] == original:
+                self._variables[key].set(saved)
 
     def _save_window_size(self, default):
+        window = self.dialog.master
         if default:
             width, height = DEFAULT_CONFIG["window_width"], DEFAULT_CONFIG["window_height"]
             message = "已恢复默认窗口大小"
+            on_success = partial(set_window_size, window, width, height)
         else:
-            window = self.dialog.master
             width, height = window.winfo_width(), window.winfo_height()
             message = "已保存主窗口大小"
+            on_success = None
         fields = {"window_width": width, "window_height": height}
-        self._submit_save(fields, {}, f"{message}（{width} × {height}）", replace=True)
+        self._submit_save(fields, f"{message}（{width} × {height}）", replace=True, on_success=on_success)
 
     def _set_saving(self, saving):
         self._saving = saving
         for button in (self.save_btn, self.test_btn, *self.size_actions.winfo_children()):
             button.state(["disabled" if saving else "!disabled"])
 
-    def _submit_save(self, fields, submitted, message, *, replace=False):
+    def _submit_save(self, fields, message, *, replace=False, on_success=None):
         self._set_saving(True)
         self._tested_client = None
         self.settings_status.set("正在保存配置…")
-        self._save_fields(fields, replace=replace, on_done=partial(self._on_saved, fields, submitted, message))
+        self._save_fields(fields, replace=replace, on_done=partial(self._on_saved, fields, message, on_success))
 
-    def _on_saved(self, fields, submitted, message, future):
+    def _on_saved(self, fields, message, on_success, future):
         self._set_saving(False)
         try:
             saved = future.result()
@@ -264,14 +277,8 @@ class SettingsDialog:
             self.settings_status.set("配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。", ERROR_COLOR)
             return
         self.callback(fields)
-        # 恢复默认模型等规范化的值，同时保留写盘期间的新输入。
-        for key, original in submitted.items():
-            tab, field = key
-            section = fields if tab == "general" else fields["engines"][tab]
-            saved = str(section[field])
-            self._saved[key] = saved
-            if original != saved and self._draft[key] == original:
-                self._variables[key].set(saved)
+        if on_success is not None:
+            on_success()
         if self._draft != self._saved:
             self.settings_status.set(f"{message}，还有未保存的修改")
         else:
