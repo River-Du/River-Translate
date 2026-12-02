@@ -24,6 +24,7 @@ from html.entities import html5
 
 from src.config import (
     DEFAULT_REQUEST_TIMEOUT_SECONDS,
+    ENGINE_API_OPTIONS,
     LANGUAGES,
     coerce_config_int,
     coerce_engine_api_mode,
@@ -145,6 +146,13 @@ def _validate_language_pair(source_language, target_language, supported=LANGUAGE
         raise TranslationError(f"不支持的目标语言: {target_language}")
 
 
+def _api_credentials(engine, config):
+    mode = coerce_engine_api_mode(engine, config.get("current_api"))
+    _, key_field = ENGINE_API_OPTIONS[engine][mode]
+    key = config.get(key_field) if key_field else None
+    return mode, str(key or "")
+
+
 class BaseTranslator(ABC):
     timeout = DEFAULT_REQUEST_TIMEOUT_SECONDS
     _HTTP_ERRORS = {
@@ -244,8 +252,7 @@ class DeepLTranslator(BaseTranslator):
     }
 
     def __init__(self, config):
-        self.current_api = coerce_engine_api_mode("deepl", config.get("current_api"))
-        self.api_key = str(config.get(f"api_key_{self.current_api}") or "")
+        self.current_api, self.api_key = _api_credentials("deepl", config)
 
     def translate(self, text, source_lang, target_lang):
         if not self.api_key:
@@ -380,8 +387,7 @@ class OpenAITranslator(BaseTranslator):
 
 class GoogleTranslator(BaseTranslator):
     def __init__(self, config):
-        self.api_key = str(config.get("api_key") or "")
-        self.current_api = coerce_engine_api_mode("google", config.get("current_api"))
+        self.current_api, self.api_key = _api_credentials("google", config)
 
     def translate(self, text, source_lang, target_lang):
         _validate_language_pair(source_lang, target_lang)

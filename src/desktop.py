@@ -93,6 +93,8 @@ class ClipboardMonitor:
             text = self._read_text()
         except tk.TclError:
             return  # 文本暂被占用，下次轮询重试同一序号。
+        if sequence != self._current_sequence():
+            return  # 读取期间剪贴板已变化，下次轮询交付最新内容。
         self._sequence = sequence
         if text is not None:
             self.on_text(text)

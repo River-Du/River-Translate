@@ -17,6 +17,9 @@ set "RELEASE_DIR=%DIST_ROOT%\%APP_NAME%"
 set "BUILD_DIR=%PROJECT_DIR%\build"
 set "STAGE_DIR=%BUILD_DIR%\package"
 set "STAGE_APP=%STAGE_DIR%\%APP_NAME%"
+set "STAGE_EXE=%STAGE_APP%\%APP_NAME%.exe"
+set "STAGE_RUNTIME=%STAGE_APP%\_internal"
+set "PREVIOUS_RUNTIME=%BUILD_DIR%\previous_internal"
 set "PY_CMD="
 set "BUILD_MODE=%~1"
 set "UPDATE_DATA="
@@ -33,7 +36,7 @@ if /I "%BUILD_MODE%"=="onefile" (
     set "DIST_PATH=%STAGE_DIR%"
     set UPDATE_DATA=--add-data "%PROJECT_DIR%\assets\apply-update.ps1;assets"
 ) else (
-    echo [ERROR] Unknown build mode: %BUILD_MODE%
+    echo [ERROR] Unknown build mode: "%BUILD_MODE%"
     echo Usage: build.bat [onefile^|onedir]
     echo Default mode: %DEFAULT_MODE%
     exit /b 1
@@ -42,14 +45,20 @@ if /I "%BUILD_MODE%"=="onefile" (
 set "OUTPUT_EXE=%RELEASE_DIR%\%APP_NAME%.exe"
 set "OUTPUT_INTERNAL=%RELEASE_DIR%\_internal"
 
+rem The old EXE is still in dist while the new EXE remains in staging.
+if exist "%PREVIOUS_RUNTIME%\" if exist "%STAGE_EXE%" (
+    echo [INFO] Restoring the previous runtime before rebuilding...
+    call :restore_runtime || exit /b 1
+)
+
 if not exist "%ICON_PATH%" (
-    echo [ERROR] Missing icon file: %ICON_PATH%
+    echo [ERROR] Missing icon file: "%ICON_PATH%"
     echo Put a multi-size Windows .ico file at assets\app.ico, then run this script again.
     exit /b 1
 )
 
 if not exist "%ENTRY_PATH%" (
-    echo [ERROR] Missing entry file: %ENTRY_PATH%
+    echo [ERROR] Missing entry file: "%ENTRY_PATH%"
     exit /b 1
 )
 
@@ -98,7 +107,7 @@ rem PyInstaller 6 introduced the _internal layout used by directory builds.
 echo [INFO] Cleaning temporary build files...
 if exist "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"
 if exist "%BUILD_DIR%" (
-    echo [ERROR] Failed to clean build directory: %BUILD_DIR%
+    echo [ERROR] Failed to clean build directory: "%BUILD_DIR%"
     exit /b 1
 )
 
@@ -119,13 +128,13 @@ echo [INFO] Building %BUILD_MODE% executable...
     "%ENTRY_PATH%"
 if errorlevel 1 exit /b 1
 
-if not exist "%STAGE_APP%\%APP_NAME%.exe" (
+if not exist "%STAGE_EXE%" (
     echo [ERROR] Staged executable was not found.
     exit /b 1
 )
 
 if /I "%BUILD_MODE%"=="onedir" (
-    if not exist "%STAGE_APP%\_internal\" (
+    if not exist "%STAGE_RUNTIME%\" (
         echo [ERROR] Staged onedir runtime was not found.
         exit /b 1
     )
@@ -136,28 +145,41 @@ if not exist "%RELEASE_DIR%\" (
     mkdir "%RELEASE_DIR%" || exit /b 1
 )
 if exist "%OUTPUT_INTERNAL%\" (
-    move "%OUTPUT_INTERNAL%" "%BUILD_DIR%\previous_internal" >nul || exit /b 1
+    move "%OUTPUT_INTERNAL%" "%PREVIOUS_RUNTIME%" >nul || exit /b 1
 )
 if /I "%BUILD_MODE%"=="onedir" (
     rem A just-built runtime can be briefly locked by another Windows process.
-    for /l %%i in (1,1,10) do if exist "%STAGE_APP%\_internal\" (
-        move "%STAGE_APP%\_internal" "%OUTPUT_INTERNAL%" >nul 2>nul || "%VENV_PY%" -c "import time; time.sleep(1)"
+    for /l %%i in (1,1,10) do if exist "%STAGE_RUNTIME%\" (
+        move "%STAGE_RUNTIME%" "%OUTPUT_INTERNAL%" >nul 2>nul || "%VENV_PY%" -c "import time; time.sleep(1)"
     )
-    if exist "%STAGE_APP%\_internal\" goto :restore_previous
+    if exist "%STAGE_RUNTIME%\" goto :publish_failed
 )
-move /y "%STAGE_APP%\%APP_NAME%.exe" "%OUTPUT_EXE%" >nul || goto :restore_runtime
+move /y "%STAGE_EXE%" "%OUTPUT_EXE%" >nul || goto :publish_failed
 
 echo.
-echo [OK] Build finished: %OUTPUT_EXE%
-if /I "%BUILD_MODE%"=="onedir" echo Runtime files are in: %OUTPUT_INTERNAL%
-echo App data directory: %RELEASE_DIR%\user_data
+echo [OK] Build finished: "%OUTPUT_EXE%"
+if /I "%BUILD_MODE%"=="onedir" echo Runtime files are in: "%OUTPUT_INTERNAL%"
+echo App data directory: "%RELEASE_DIR%\user_data"
 echo.
 pause
 exit /b 0
 
-:restore_runtime
-if exist "%OUTPUT_INTERNAL%\" move "%OUTPUT_INTERNAL%" "%STAGE_APP%\_internal" >nul
-:restore_previous
-if exist "%BUILD_DIR%\previous_internal\" move "%BUILD_DIR%\previous_internal" "%OUTPUT_INTERNAL%" >nul
+:publish_failed
 echo [ERROR] Failed to publish. Close applications using the output files and check folder permissions.
+call :restore_runtime
+exit /b 1
+
+:restore_runtime
+if exist "%OUTPUT_INTERNAL%\" (
+    if exist "%STAGE_RUNTIME%\" goto :rollback_failed
+    move "%OUTPUT_INTERNAL%" "%STAGE_RUNTIME%" >nul || goto :rollback_failed
+)
+if exist "%PREVIOUS_RUNTIME%\" (
+    move "%PREVIOUS_RUNTIME%" "%OUTPUT_INTERNAL%" >nul || goto :rollback_failed
+)
+exit /b 0
+
+:rollback_failed
+echo [ERROR] Could not restore the previous runtime. Close applications using the output files and rerun this script.
+echo [INFO] Previous build files are in "%BUILD_DIR%".
 exit /b 1

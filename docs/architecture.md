@@ -11,7 +11,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | [src/main.py](../src/main.py) | 应用入口和主窗口。连接手动翻译、自动翻译和复制即译，管理当前请求、待译原文和译文，响应交换、终止、复制与历史回填。维护软件名称、版本、作者和发布日期，供帮助页展示。更新检查共用该版本号。 |
-| [src/translator.py](../src/translator.py) | 解析“自动中英”方向，按引擎转换语言编号、提交请求并提取译文。客户端共用 HTTP 错误处理，两个 AI 槽位共用 OpenAI 兼容客户端。 |
+| [src/translator.py](../src/translator.py) | 解析“自动中英”方向，按引擎转换语言编号、提交请求并提取译文。谷歌和 DeepL 按设置页共用的接口定义选取密钥，两个 AI 槽位共用 OpenAI 兼容客户端。各客户端共用 HTTP 错误处理。 |
 | [src/config.py](../src/config.py) | 定义数据路径、语言和配置规则。`ConfigManager` 校验字段并合并不同窗口的修改，合并结果有变化时才写盘。`HistoryManager` 负责去重、条数限制和删除。两个文件分别加锁并原子替换。 |
 | [src/tasks.py](../src/tasks.py) | 将后台操作和 Tk 回调连接起来。不同网络请求可独立完成，配置和历史各自按提交顺序读写。窗口关闭时移除界面回调，文件队列继续处理已接收的操作。 |
 | [src/widgets.py](../src/widgets.py) | 管理字体、控件样式、滚动条和子窗口的公共布局。`ChoiceBox` 将界面显示的名称映射到稳定编号。`TextPanes` 管理原文和译文的分隔条、等量伸缩和两行最小高度。 |
@@ -26,7 +26,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | [run.bat](../run.bat) | 从 Windows 双击运行源码。优先选择项目虚拟环境里的 `pythonw.exe`，以仓库为工作目录启动 `src.main`。 |
-| [build.bat](../build.bat) | 准备项目虚拟环境和 PyInstaller，在 `build/` 暂存目录版或单文件版，成功后将产物放入 `dist/River Translate/`。重新打包时保留已有的 `user_data/`。 |
+| [build.bat](../build.bat) | 在 `build/` 暂存 PyInstaller 目录版或单文件版，再将产物放入 `dist/River Translate/`，保留 `user_data/`。替换失败时尝试恢复旧运行时。如果构建中途退出，重跑脚本会先处理留下的备份。 |
 | [assets/apply-update.ps1](../assets/apply-update.ps1) | 随 Windows 目录版分发。收到安装许可并等到旧进程退出后，替换 EXE 和 `_internal/`，再启动新版。启动确认后清理备份，新版提前退出时尝试恢复旧文件。 |
 
 ## 文档、资源与仓库文件
