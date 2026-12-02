@@ -1,5 +1,7 @@
 # River Translate 维护约定
 
+首次接手请先读[工程交接](docs/handoff.md)，其中记录了本地开发版与 GitHub 发布版的关系，以及如何使用独立数据验证改动。
+
 ## 修改原则
 
 - 应用只依赖 Python 标准库，界面优先使用 Tk 原生机制，风格与相邻代码一致。小功能若需要复杂补丁或偏离项目惯例，保留现有实现，向用户说明取舍。
@@ -11,10 +13,10 @@
 源码需要带 tkinter 的 Python 3.8+，应用模块统一使用 `src.*` 导入。在仓库根目录运行以下命令可启动主窗口并查看报错。
 
 ```shell
-python src/main.py
+python -m src.main
 ```
 
-Windows 也可双击 `run.bat` 启动。验证设置保存或历史读写时，可在临时源码副本中操作，使用独立的 `user_data/`。
+Windows 双击 `run.bat` 时优先使用项目的 `.venv`，否则使用 PATH 中的 `pythonw.exe`。`python src/main.py` 也可直接启动。
 
 ## 翻译与界面
 
