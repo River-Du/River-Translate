@@ -32,7 +32,7 @@ from src.widgets import (
 )
 
 APP_DISPLAY_NAME = "River Translate"
-APP_VERSION = "V1.7"
+APP_VERSION = "V1.7.0"
 APP_AUTHOR = "River Du"
 APP_RELEASE_DATE = "2026-12-02"
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
