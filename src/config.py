@@ -33,6 +33,7 @@ DEFAULT_MAX_CHARS = 5000
 MAX_ENGINE_MAX_CHARS = 99999
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 30
 DEFAULT_HISTORY_MAX_ITEMS = 50
+DEFAULT_WINDOW_WIDTH = 600
 
 LANGUAGES = {
     "auto": "自动检测",
@@ -52,6 +53,8 @@ CONFIG_INT_FIELDS = {
     "auto_translate_delay_ms": (1000, 0, 60000),
     "clipboard_poll_ms": (500, 100, 5000),
     "history_max_items": (DEFAULT_HISTORY_MAX_ITEMS, 0, 200),
+    "window_width": (DEFAULT_WINDOW_WIDTH, 1, None),
+    "window_height": (640, 1, None),
 }
 
 INT_FIELD_SPECS = {
@@ -236,11 +239,11 @@ class ConfigManager:
         self._last_local = copy.deepcopy(config)
         return config
 
-    def save(self, config, *, raise_on_error=False):
+    def save(self, config, *, raise_on_error=False, replace_fields=()):
         try:
             if not isinstance(config, dict):
                 raise ValueError("配置应为字典")
-            if _same_config(config, self._last_local) and self.path.is_file():
+            if not replace_fields and _same_config(config, self._last_local) and self.path.is_file():
                 with _json_lock(self.path, reading=True):
                     stored = _read_json(self.path, dict)
                     if _same_config(stored, normalize_config(stored)):
@@ -250,6 +253,8 @@ class ConfigManager:
                 if stored is not None and self._last_local is not None:
                     merged = normalize_config(stored)
                     self._apply_changes(merged, self._last_local, config)
+                    for key in replace_fields:
+                        merged[key] = config[key]
                 else:
                     merged = config
                 latest = normalize_config(merged, repair_names=False)
@@ -263,12 +268,13 @@ class ConfigManager:
         self._last_local = copy.deepcopy(config)
         return True
 
-    def save_fields(self, fields, *, raise_on_error=False):
-        """将一个界面的顶层字段合并到本窗口最近保存的配置中。"""
+    def save_fields(self, fields, *, raise_on_error=False, replace=False):
+        """合并本窗口的修改。需要成组写入的字段可用 replace 显式替换。"""
+        replace_fields = fields if replace else ()
         if isinstance(fields, dict):
             base = self._last_local if self._last_local is not None else self.load()
             fields = {**base, **fields}
-        return self.save(fields, raise_on_error=raise_on_error)
+        return self.save(fields, raise_on_error=raise_on_error, replace_fields=replace_fields)
 
     @staticmethod
     def _apply_changes(latest, previous, local):

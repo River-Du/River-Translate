@@ -11,6 +11,7 @@ import tkinter as tk
 import webbrowser
 from collections import deque
 from datetime import datetime
+from functools import partial
 from threading import Event
 from tkinter import font, ttk
 
@@ -28,6 +29,7 @@ def _help_sections(app_name, version, author, release_date):
             "输入或粘贴原文，按 Enter 或点「翻译」。点「复制」可复制整段译文。",
             "在原文框按 Shift+Enter 或 Ctrl+Enter 换行。原文被替换后，可按 Ctrl+Z 找回上一段。",
             "翻译时点「终止」或按 Esc 可停止等待。空闲时按 Esc 会清空原文和译文。",
+            "调好主窗口大小后，在「设置 → 通用」点「保存当前窗口大小」，下次启动就会沿用。也可以在那里恢复默认大小。",
         ),
         "语言与引擎": (
             "「⇄」左侧选原文语言，不确定时选「自动检测」。右侧选想译成的语言。",
@@ -43,6 +45,7 @@ def _help_sections(app_name, version, author, release_date):
         ),
         "历史记录": (
             "点「历史」，双击记录就能找回当时的原文和译文。也可选中记录后点「回填」或按 Enter。",
+            "右键点击记录可复制完整的原文或译文。主窗口会保留当前内容，这次复制也不会触发「复制即译」。",
             "要删除单条记录，选中后点「删除」或按 Delete。点「清空历史」会删除全部记录。",
             "想暂停记录时，在「设置 → 通用」把「历史记录上限」设为 0，以前的翻译仍可查看。",
         ),
@@ -190,12 +193,15 @@ class _UpdateFooter(ttk.Frame):
 
 
 class HistoryDialog:
-    def __init__(self, parent, history_mgr, tasks, callback, topmost=False):
+    COPY_FIELDS = {"复制原文": "source_text", "复制译文": "target_text"}
+
+    def __init__(self, parent, history_mgr, tasks, callback, *, copy_text, topmost=False):
         self.history = []
         self._busy = True
         self.history_mgr = history_mgr
         self._tasks = tasks
         self.callback = callback
+        self._copy_text = copy_text
 
         self.dialog = create_dialog(parent, "翻译历史", topmost)
         self._build_ui()
@@ -232,6 +238,13 @@ class HistoryDialog:
         self.tree.column("source", minwidth=80)
         self.tree.column("time", width=time_width, minwidth=time_width, stretch=False, anchor=tk.W)
 
+        self.menu = tk.Menu(self.tree, tearoff=False)
+        for label, field in self.COPY_FIELDS.items():
+            self.menu.add_command(label=label, command=partial(self._copy_selected, field))
+        self.menu.add_separator()
+        self.menu.add_command(label="删除", command=self._delete_selected)
+        self.menu.add_command(label="回填", command=self._on_select)
+        self.tree.bind("<<ContextMenu>>", self._show_menu)
         self.dialog.bind("<ButtonPress-1>", self._allow_time_resize)
         self.tree.bind("<ButtonRelease-1>", lambda _: self.tree.column("time", stretch=False))
         self.tree.bind("<Double-Button-1>", self._on_double_click)
@@ -244,9 +257,33 @@ class HistoryDialog:
         if event.widget is self.tree and self.tree.identify_region(event.x, event.y) == "separator":
             self.tree.column("time", stretch=True)
 
+    def _row_at(self, event):
+        if not self._busy and self.tree.identify_region(event.x, event.y) == "cell":
+            return self.tree.identify_row(event.y)
+
+    def _show_menu(self, event):
+        row = self._row_at(event)
+        if not row:
+            return
+        self.tree.focus(row)
+        self.tree.selection_set(row)
+        entry = self.history[self.tree.index(row)]
+        for label, field in self.COPY_FIELDS.items():
+            self.menu.entryconfigure(label, state=tk.NORMAL if entry[field].strip() else tk.DISABLED)
+        self.menu.tk_popup(event.x_root, event.y_root)
+
+    def _copy_selected(self, field):
+        row = self._selected_row()
+        if not row:
+            return
+        if self._copy_text(self.history[self.tree.index(row)][field]):
+            self._show_count(" · 已复制")
+        else:
+            self.status_label.set("复制失败，请重试。", ERROR_COLOR)
+
     def _on_double_click(self, event):
-        row = self.tree.identify_row(event.y)
-        if not row or self.tree.identify_region(event.x, event.y) != "cell":
+        row = self._row_at(event)
+        if not row:
             return
         if row in self.tree.selection():
             return self._on_select()
@@ -279,10 +316,13 @@ class HistoryDialog:
                 self.tree.focus(row)
                 self.tree.see(row)
                 select = None
-        limit = self.history_mgr.max_items
-        status = f"共 {len(entries)}/{limit} 条" if limit else f"共 {len(entries)} 条（已暂停记录）"
-        self.status_label.set(status)
+        self._show_count()
         self._refresh_buttons()
+
+    def _show_count(self, suffix=""):
+        count, limit = len(self.history), self.history_mgr.max_items
+        status = f"共 {count}/{limit} 条" if limit else f"共 {count} 条（已暂停记录）"
+        self.status_label.set(status + suffix)
 
     @staticmethod
     def _preview(text):

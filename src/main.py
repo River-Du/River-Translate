@@ -27,7 +27,7 @@ from src.translator import AuthError, TranslationRequest
 from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
 from src.widgets import (
-    ERROR_COLOR, FONT_BOLD, WINDOW_WIDTH, ChoiceBox, TextPanes,
+    ERROR_COLOR, FONT_BOLD, ChoiceBox, TextPanes,
     apply_window_icon, replace_text, setup_style, style_toolbar,
 )
 
@@ -52,12 +52,12 @@ class TranslatorApp:
         self.root = tk.Tk()
         self.root.withdraw()
         self.root.title(f"{APP_DISPLAY_NAME}  {APP_VERSION}")
-        self.root.geometry(f"{WINDOW_WIDTH}x640")
         apply_window_icon(self.root)
 
         # 配置 & 历史
         self.config_mgr = ConfigManager()
         self.config = self.config_mgr.load()
+        self._apply_window_size()
         self._network = WindowTasks(self.root)
         self._config_tasks = WindowTasks(self.root, ordered=True)
         self.history_mgr = HistoryManager(max_items=self.config["history_max_items"])
@@ -173,7 +173,8 @@ class TranslatorApp:
         out_header = self.editor.output_header
         ttk.Label(out_header, text="译文", font=FONT_BOLD).pack(side=tk.LEFT)
 
-        self.copy_btn = ttk.Button(out_header, text="复制", width=5, command=self._do_copy, state=tk.DISABLED)
+        self.copy_btn = ttk.Button(out_header, text="复制", width=5, command=lambda: self._copy_text(self._result_text),
+                                   state=tk.DISABLED)
         self.clear_btn = ttk.Button(out_header, text="清空", width=5, command=self._do_clear)
         self.history_btn = ttk.Button(out_header, text="历史", width=5, command=self._open_history)
         for button in (self.copy_btn, self.clear_btn, self.history_btn):
@@ -329,9 +330,8 @@ class TranslatorApp:
         self.config.update(preferences)
         return self._save_config_fields(preferences)
 
-    def _save_config_fields(self, fields, on_done=None, *, raise_on_error=False):
-        return self._config_tasks.submit(self.config_mgr.save_fields, fields,
-                                         on_done=on_done, raise_on_error=raise_on_error)
+    def _save_config_fields(self, fields, on_done=None, **options):
+        return self._config_tasks.submit(self.config_mgr.save_fields, fields, on_done=on_done, **options)
 
     # ========== 置顶 ==========
 
@@ -390,8 +390,8 @@ class TranslatorApp:
                 self._show_output(f"错误: {error}", tag="error")
             else:
                 self._show_output(result, source=request.text)
-                if self.auto_copy_var.get() and self._clipboard.pending_sequence() is None:
-                    self._do_copy()
+                if self._allow_auto_copy and self.auto_copy_var.get() and self._clipboard.pending_sequence() is None:
+                    self._clipboard.copy(result)
                 if self.history_mgr.max_items:
                     self._save_history(request, result)
 
@@ -427,6 +427,7 @@ class TranslatorApp:
     def _set_active_request(self, request):
         self._active_request = request
         translating = request is not None
+        self._allow_auto_copy = translating
         state = ["disabled" if translating else "!disabled"]
         for control in (self.settings_btn, self.swap_btn, self.engine_combo, self.src_combo, self.tgt_combo):
             control.state(state)
@@ -457,9 +458,12 @@ class TranslatorApp:
         self._on_selection_change()
         self.input_text.focus_set()
 
-    def _do_copy(self):
-        if self._result_text:
-            self._clipboard.copy(self._result_text)
+    def _copy_text(self, text):
+        copied = self._clipboard.copy(text)
+        if copied:
+            # 翻译期间手动复制的历史原文或译文优先于本次「译后复制」。
+            self._allow_auto_copy = False
+        return copied
 
     def _do_clear(self):
         self._cancel_translation()
@@ -469,6 +473,17 @@ class TranslatorApp:
         self.input_text.focus_set()
 
     # ========== 设置弹窗 ==========
+
+    def _apply_window_size(self):
+        width, height = self.config["window_width"], self.config["window_height"]
+        if (width, height) == (self.root.winfo_width(), self.root.winfo_height()):
+            return
+        if self.root.tk.call("tk", "windowingsystem") == "x11":
+            self.root.attributes("-zoomed", False)
+        elif self.root.state() == "zoomed":
+            self.root.state("normal")
+        max_width, max_height = self.root.maxsize()
+        self.root.geometry(f"{min(width, max_width)}x{min(height, max_height)}")
 
     def _open_settings(self):
         if self._active_request is not None or self._settings_window is not None:
@@ -503,18 +518,20 @@ class TranslatorApp:
         )
 
     def _on_settings_saved(self, fields):
-        engine = self.config["current_engine"]
-        previous_settings = self.config["engines"][engine]
+        previous_engines = self.config["engines"]
         self.config.update(fields)
-        if self.config["engines"][engine] != previous_settings:
-            self._translated_source = None
+        if "window_width" in fields:
+            self._apply_window_size()
+        if self.config["engines"] != previous_engines:
+            engine = self.config["current_engine"]
+            if self.config["engines"][engine] != previous_engines[engine]:
+                self._translated_source = None
+            self.engine_combo.set_choices(engine_names(self.config), engine)
+            self._update_char_count()
         limit = self.config["history_max_items"]
         if limit != self.history_mgr.max_items:
             # 已排队的操作继续使用提交时的上限。
             self.history_mgr = HistoryManager(self.history_mgr.path, max_items=limit)
-
-        self.engine_combo.set_choices(engine_names(self.config), engine)
-        self._update_char_count()
 
     # ========== 历史弹窗 ==========
 
@@ -524,6 +541,7 @@ class TranslatorApp:
             self.history_mgr,
             self._history_tasks,
             self._on_history_select,
+            copy_text=self._copy_text,
             topmost=self.topmost_var.get(),
         )
 

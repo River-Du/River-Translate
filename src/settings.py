@@ -104,6 +104,11 @@ class SettingsDialog:
         if code == "general":
             for field, (label, unit) in self.GENERAL_FIELDS.items():
                 self._add_entry(form, code, field, label, config[field], unit=unit)
+            self.size_actions = ttk.Frame(form)
+            self.size_actions.grid(row=form.grid_size()[1], columnspan=3, sticky=tk.W, pady=(8, 0))
+            for label, default in (("保存当前窗口大小", False), ("恢复默认窗口大小", True)):
+                button = ttk.Button(self.size_actions, text=label, command=partial(self._save_window_size, default))
+                button.pack(side=tk.LEFT, ipadx="3p", padx=(0, 6))
             return form
 
         cfg = config["engines"][code]
@@ -218,19 +223,33 @@ class SettingsDialog:
         if self._saving:
             return
         fields = self._collect_values()
-        if fields is None:
-            return
-        self._saving = True
-        self._tested_client = None
-        self.test_btn.state(["disabled"])
-        self.save_btn.state(["disabled"])
-        self.settings_status.set("正在保存配置…")
-        self._save_fields(fields, on_done=partial(self._on_saved, fields, self._draft.copy()))
+        if fields is not None:
+            self._submit_save(fields, self._draft.copy(), "保存成功")
 
-    def _on_saved(self, fields, submitted, future):
-        self._saving = False
-        self.save_btn.state(["!disabled"])
-        self.test_btn.state(["!disabled"])
+    def _save_window_size(self, default):
+        if default:
+            width, height = DEFAULT_CONFIG["window_width"], DEFAULT_CONFIG["window_height"]
+            message = "已恢复默认窗口大小"
+        else:
+            window = self.dialog.master
+            width, height = window.winfo_width(), window.winfo_height()
+            message = "已保存主窗口大小"
+        fields = {"window_width": width, "window_height": height}
+        self._submit_save(fields, {}, f"{message}（{width} × {height}）", replace=True)
+
+    def _set_saving(self, saving):
+        self._saving = saving
+        for button in (self.save_btn, self.test_btn, *self.size_actions.winfo_children()):
+            button.state(["disabled" if saving else "!disabled"])
+
+    def _submit_save(self, fields, submitted, message, *, replace=False):
+        self._set_saving(True)
+        self._tested_client = None
+        self.settings_status.set("正在保存配置…")
+        self._save_fields(fields, replace=replace, on_done=partial(self._on_saved, fields, submitted, message))
+
+    def _on_saved(self, fields, submitted, message, future):
+        self._set_saving(False)
         try:
             saved = future.result()
         except ProviderNameConflict as error:
@@ -251,9 +270,9 @@ class SettingsDialog:
             if original != saved and self._draft[key] == original:
                 self._variables[key].set(saved)
         if self._draft != self._saved:
-            self.settings_status.set("已保存，当前还有未保存的修改")
+            self.settings_status.set(f"{message}，还有未保存的修改")
         else:
-            self.settings_status.set("保存成功", SUCCESS_COLOR)
+            self.settings_status.set(message, SUCCESS_COLOR)
 
     def _read_config_int(self, tab, field, label):
         try:

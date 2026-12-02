@@ -10,9 +10,8 @@ ChoiceBox 将显示名称映射到稳定的引擎或语言编号。TextPanes 管
 import tkinter as tk
 from tkinter import ttk
 
-from src.config import APP_ICON_PATH
+from src.config import APP_ICON_PATH, DEFAULT_WINDOW_WIDTH
 
-WINDOW_WIDTH = 600
 DIALOG_PADDING = 12
 FONT = "RiverControlFont"
 FONT_TEXT = "RiverTextFont"
@@ -79,7 +78,7 @@ def show_dialog(window, parent, height, *, modal=False):
     window.update_idletasks()
     min_width, min_height = parent.minsize()[0], window.winfo_reqheight()
     window.minsize(min_width, min_height)
-    width, height = max(WINDOW_WIDTH, min_width), max(height, min_height)
+    width, height = max(DEFAULT_WINDOW_WIDTH, min_width), max(height, min_height)
     x = parent.winfo_rootx() + (parent.winfo_width() - width) // 2
     y = parent.winfo_rooty() + (parent.winfo_height() - height) // 2
     # 使用虚拟桌面边界，保留左侧或上方副屏的负坐标。

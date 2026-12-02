@@ -15,9 +15,9 @@
 | [src/config.py](../src/config.py) | 定义数据路径、语言和配置规则。`ConfigManager` 校验字段并合并不同窗口的修改，合并结果有变化时才写盘。`HistoryManager` 负责去重、条数限制和删除。两个文件分别加锁并原子替换。 |
 | [src/tasks.py](../src/tasks.py) | 将后台操作和 Tk 回调连接起来。不同网络请求可独立完成，配置和历史各自按提交顺序读写。窗口关闭时移除界面回调，文件队列继续处理已接收的操作。 |
 | [src/widgets.py](../src/widgets.py) | 管理字体、控件样式、滚动条和子窗口的公共布局。`ChoiceBox` 将界面显示的名称映射到稳定编号。`TextPanes` 管理原文和译文的分隔条、等量伸缩和两行最小高度。 |
-| [src/settings.py](../src/settings.py) | 管理设置页签和表单。文本框和接口选项共用一份草稿，测试连接读取当前引擎，保存时校验全部页签。写盘成功后向主窗口交付提交时的设置，期间的新输入留在草稿中。 |
-| [src/views.py](../src/views.py) | 历史窗口支持预览、回填、单条删除和清空。原文列随窗口伸缩，时间列仅在拖动表头分隔线时启用 `ttk.Treeview` 的原生伸缩。帮助窗口显示使用指南，底栏提供项目主页、更新检查、下载进度和取消操作。 |
-| [src/desktop.py](../src/desktop.py) | 配置 Windows DPI 感知和任务栏标识，调用系统文件管理器打开目录。`ClipboardMonitor` 负责读写剪贴板，在 Windows 上按序号区分新复制的原文和程序自己复制的译文。 |
+| [src/settings.py](../src/settings.py) | 管理设置页签和表单。测试连接读取当前引擎，保存时校验全部页签。主窗口尺寸可单独提交。写盘成功后通知主窗口，其他未提交的修改留在草稿中。 |
+| [src/views.py](../src/views.py) | 历史窗口支持预览、复制原文和译文、回填、单条删除和清空。原文列随窗口伸缩，时间列仅在拖动表头分隔线时启用 `ttk.Treeview` 的原生伸缩。帮助窗口显示使用指南，底栏提供项目主页、更新检查、下载进度和取消操作。 |
+| [src/desktop.py](../src/desktop.py) | 配置 Windows DPI 感知和任务栏标识，调用系统文件管理器打开目录。`ClipboardMonitor` 负责读写剪贴板，在 Windows 上按序号区分外部复制和程序自己的复制。 |
 | [src/updates.py](../src/updates.py) | 查询 GitHub 正式版并比较版本。为 Windows x64 目录版选择可验证的附件，校验下载大小、SHA-256 和包内布局，将安装交给更新助手，并在新版启动后写入确认。 |
 | [src/__init__.py](../src/__init__.py) | 将 `src` 标记为 Python 包，供应用模块统一通过 `src.*` 导入。 |
 
