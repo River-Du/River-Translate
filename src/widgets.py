@@ -36,17 +36,13 @@ def setup_style(root):
     root.tk.call("font", "create", FONT_BOLD, *system_font, "-size", reading_size, "-weight", "bold")
     style = ttk.Style(root)
     style.configure(".", font=FONT)
-    # 只读下拉框沿用主题的焦点轮廓，框内文字和底色沿用普通只读状态。
-    for option in ("foreground", "fieldbackground", "focusfill"):
-        rules = style.map("TCombobox", option)
-        remaining = [rule for rule in rules if set(rule[:-1]) != {"readonly", "focus"}]
-        if remaining != rules:
-            style.map("Choice.TCombobox", **{option: remaining})
     tab_width = root.tk.call("font", "measure", "TkDefaultFont", "0" * 8)
     style.configure("TNotebook", tabposition="nw", mintabwidth=tab_width)
     style.configure("TNotebook.Tab", font="TkDefaultFont", anchor=tk.CENTER, padding=(0, "2p"))
     style.map("TNotebook.Tab", font=[("selected", (*system_font, "-weight", "bold"))],
               padding=[("selected", (0, "3p", 0, "2p"))])
+    for widget_class in ("Button", "TButton", "TCheckbutton", "TRadiobutton"):
+        root.option_add(f"*{widget_class}.takeFocus", 0)
     root.option_add("*TCombobox*Listbox.font", FONT)
     root.option_add("*Text.font", FONT_TEXT)
 
@@ -126,8 +122,7 @@ class ChoiceBox(ttk.Combobox):
     """向用户显示名称，向调用方提供稳定的配置键。"""
 
     def __init__(self, parent, choices, selected, width, on_select):
-        super().__init__(parent, style="Choice.TCombobox", state="readonly",
-                         font=FONT, width=width, exportselection=False)
+        super().__init__(parent, state="readonly", takefocus=False, font=FONT, width=width, exportselection=False)
         self.set_choices(choices, selected)
 
         def notify_change(event):
