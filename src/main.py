@@ -34,7 +34,7 @@ from src.widgets import (
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.7.0"
 APP_AUTHOR = "River Du"
-APP_RELEASE_DATE = "2026-12-02"
+APP_RELEASE_DATE = "2026-12-03"
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 TRANSLATE_BUTTON_OPTIONS = {"text": "翻译", "bg": "#0078D4", "activebackground": "#106EBE"}
 STOP_BUTTON_OPTIONS = {"text": "终止", "bg": "#D83B01", "activebackground": "#A4262C"}
@@ -84,7 +84,7 @@ class TranslatorApp:
         setup_style(self.root)
         self._setup_ui()
         self._apply_topmost(save=False)
-        self._update_char_count()
+        self._update_char_count("")
         self.editor.update_minimum_size()
         self.root.bind("<Escape>", self._on_global_clear)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -237,27 +237,25 @@ class TranslatorApp:
         if self.input_text.edit_modified():
             self._on_input_change()
 
-    def _on_input_change(self, *, auto_translate=True):
+    def _on_input_change(self, text=None, *, auto_translate=True):
         self.input_text.edit_modified(False)
-        text = self.editor.source_text
+        if text is None:
+            text = self.editor.source_text
         self._update_char_count(text)
         self._cancel_auto_translate()
         if self._pending is not None and self._pending.text == text:
             return
         self._pending = None
-        if not text.strip():
+        if not auto_translate or not self.auto_translate_var.get() or self._settings_window is not None:
             return
-        if self._active_request is not None and text == self._active_request.text:
+        if not text.strip() or (self._active_request is not None and text == self._active_request.text):
             return
-        if auto_translate and self.auto_translate_var.get() and self._settings_window is None:
-            pending = _PendingTranslation(text, True, self._manual_copies)
-            self._auto_translate_job = self.root.after(
-                self.config["auto_translate_delay_ms"], self._do_translate, pending
-            )
+        pending = _PendingTranslation(text, True, self._manual_copies)
+        self._auto_translate_job = self.root.after(
+            self.config["auto_translate_delay_ms"], self._do_translate, pending
+        )
 
-    def _update_char_count(self, text=None):
-        if text is None:
-            text = self.editor.source_text
+    def _update_char_count(self, text):
         n = len(text)
         limit = self._get_max_chars()
         color = self._count_gray
@@ -304,7 +302,7 @@ class TranslatorApp:
             return
         if text != self.editor.source_text:
             replace_text(self.input_text, text)
-            self._on_input_change(auto_translate=False)
+            self._on_input_change(text, auto_translate=False)
         elif text == self._translated_source:
             return
         self._do_translate()
@@ -468,7 +466,7 @@ class TranslatorApp:
         self._cancel_translation()
         replace_text(self.input_text, "")
         self._show_output("")
-        self._on_input_change(auto_translate=False)
+        self._on_input_change("", auto_translate=False)
         self.input_text.focus_set()
 
     # ========== 设置弹窗 ==========
@@ -513,7 +511,7 @@ class TranslatorApp:
             if self.config["engines"][engine] != previous_engines[engine]:
                 self._translated_source = None
             self.engine_combo.set_choices(engine_names(self.config), engine)
-            self._update_char_count()
+            self._update_char_count(self.editor.source_text)
         limit = self.config["history_max_items"]
         if limit != self.history_mgr.max_items:
             # 已排队的操作继续使用提交时的上限。
@@ -541,7 +539,7 @@ class TranslatorApp:
         self._show_output(entry.get("target_text", ""), source=source)
 
         self._save_config()
-        self._on_input_change(auto_translate=False)
+        self._on_input_change(source, auto_translate=False)
         self.input_text.focus_set()
 
     # ========== 运行 ==========
