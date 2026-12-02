@@ -208,20 +208,12 @@ class BaseTranslator(ABC):
             except (OSError, http.client.HTTPException, ValueError):
                 err_body = ""
             self._handle_http_error(e.code, err_body, (e.headers or {}).get("Content-Type", ""))
-        except urllib.error.URLError as e:
-            reason = e.reason
-            reason_text = str(reason).lower()
-            is_timeout = (
-                isinstance(reason, (TimeoutError, socket.timeout))
-                or "timed out" in reason_text
-                or "timeout" in reason_text
-            )
-            if is_timeout:
-                raise NetworkError("请求超时") from e
-            raise NetworkError("网络连接失败，请检查网络") from e
-        except (TimeoutError, socket.timeout) as e:
-            raise NetworkError("请求超时") from e
         except (http.client.HTTPException, OSError) as e:
+            # urlopen 可能把套接字错误包装为 URLError，读取响应时也可能直接抛出。
+            reason = getattr(e, "reason", e)
+            detail = str(reason).lower()
+            if isinstance(reason, (TimeoutError, socket.timeout)) or "timed out" in detail or "timeout" in detail:
+                raise NetworkError("请求超时") from e
             raise NetworkError("网络连接失败，请检查网络") from e
         except (TypeError, UnicodeError, ValueError) as e:
             raise TranslationError("请求地址或参数格式异常") from e

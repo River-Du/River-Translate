@@ -1,3 +1,6 @@
+# Copyright (c) 2026 RiverDu
+# SPDX-License-Identifier: MIT
+
 """查询 GitHub 正式发行版，为 Windows x64 目录版准备更新。
 
 按版本、文件名和 SHA-256 信息选择附件，下载后校验大小、摘要及 ZIP 目录结构。
@@ -16,6 +19,7 @@ import sysconfig
 import tempfile
 import time
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from threading import Thread
@@ -44,8 +48,12 @@ def latest_update(current_version):
         f"https://api.github.com/repos/{REPOSITORY}/releases/latest",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "River-Translate"},
     )
-    with urlopen(request, timeout=10) as response:
-        release = json.load(response)
+    try:
+        with urlopen(request, timeout=10) as response:
+            release = json.load(response)
+    except HTTPError as error:
+        error.close()
+        raise
     tag = release.get("tag_name") if isinstance(release, dict) else None
     if not isinstance(tag, str):
         raise ValueError("发行信息缺少版本号")
@@ -118,8 +126,11 @@ def start_update(package, install, cancelled, report):
         with tempfile.TemporaryFile(dir=folder) as archive:
             _download(package, archive, cancelled, report)
             report("校验通过，正在解压…")
-            with zipfile.ZipFile(archive) as contents:
-                _extract_package(contents, folder, cancelled)
+            try:
+                with zipfile.ZipFile(archive) as contents:
+                    _extract_package(contents, folder, cancelled)
+            except (zipfile.BadZipFile, EOFError, zlib.error) as error:
+                raise PackageMismatch("更新包已损坏，请重新检查更新") from error
         shutil.copyfile(install / UPDATE_HELPER, folder / UPDATE_HELPER.name)
         _check_cancelled(cancelled)
         report("正在启动更新助手…")
@@ -174,11 +185,11 @@ def _extract_package(package, folder, cancelled):
             not p or p.endswith((" ", ".")) or re.search(r'[\\:<>"|?*\x00-\x1f]', p)
             or is_reserved(p) for p in parts
         ):
-            raise ValueError("更新包路径无效")
+            raise PackageMismatch("更新包路径无效，请重新检查更新")
         if member.is_dir():
             continue
         if parts[1:] != [EXE_NAME] and parts[1:2] != ["_internal"]:
-            raise ValueError("更新包不是 Windows 目录版")
+            raise PackageMismatch("更新包不是 Windows 目录版，请重新检查更新")
         target = folder.joinpath(*parts[1:])
         target.parent.mkdir(parents=True, exist_ok=True)
         with package.open(member) as source, target.open("xb") as out:
@@ -186,7 +197,7 @@ def _extract_package(package, folder, cancelled):
                 out.write(chunk)
     required = (EXE_NAME, "_internal/assets/app.ico", UPDATE_HELPER)
     if not all((folder / item).is_file() for item in required):
-        raise ValueError("更新包不完整，请前往发布页手动升级")
+        raise PackageMismatch("更新包不完整，请重新检查更新")
 
 
 def _launch_update(folder, install, cancelled):

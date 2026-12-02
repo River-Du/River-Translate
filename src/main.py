@@ -32,9 +32,9 @@ from src.widgets import (
 )
 
 APP_DISPLAY_NAME = "River Translate"
-APP_VERSION = "V1.6.1"
+APP_VERSION = "V1.7"
 APP_AUTHOR = "River Du"
-APP_RELEASE_DATE = "2026-11-30"
+APP_RELEASE_DATE = "2026-12-02"
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 TRANSLATE_BUTTON_OPTIONS = {"text": "翻译", "bg": "#0078D4", "activebackground": "#106EBE"}
 STOP_BUTTON_OPTIONS = {"text": "终止", "bg": "#D83B01", "activebackground": "#A4262C"}
@@ -470,7 +470,7 @@ class TranslatorApp:
 
     def _do_clear(self):
         self._cancel_translation()
-        self.input_text.delete("1.0", tk.END)
+        replace_text(self.input_text, "")
         self._show_output("")
         self._on_input_change(auto_translate=False)
         self.input_text.focus_set()

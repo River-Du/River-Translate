@@ -27,7 +27,7 @@ def _help_sections(app_name, version, author, release_date):
     return {
         "翻译功能": (
             "输入或粘贴原文，按 Enter 或点「翻译」。点「复制」可复制整段译文。",
-            "在原文框按 Shift+Enter 或 Ctrl+Enter 换行。原文被替换后，可按 Ctrl+Z 找回上一段。",
+            "在原文框按 Shift+Enter 或 Ctrl+Enter 换行。误清原文或换入其他文字后，按 Ctrl+Z 可找回上一步的原文。",
             "翻译时点「终止」或按 Esc 可停止等待。空闲时按 Esc 会清空原文和译文。",
             "把主窗口调到合适的大小后，在「设置 → 通用」点「保存当前大小」，下次启动就会沿用。点「恢复默认大小」可立即还原。",
         ),
@@ -196,7 +196,7 @@ class HistoryDialog:
     COPY_FIELDS = {"复制原文": "source_text", "复制译文": "target_text"}
 
     def __init__(self, parent, history_mgr, tasks, callback, *, copy_text, topmost=False):
-        self.history = []
+        self._entries = {}
         self._busy = True
         self.history_mgr = history_mgr
         self._tasks = tasks
@@ -268,7 +268,7 @@ class HistoryDialog:
         self.tree.focus_set()
         self.tree.focus(row)
         self.tree.selection_set(row)
-        entry = self.history[self.tree.index(row)]
+        entry = self._entries[row]
         for label, field in self.COPY_FIELDS.items():
             self.menu.entryconfigure(label, state=tk.NORMAL if entry[field].strip() else tk.DISABLED)
         self.menu.tk_popup(event.x_root, event.y_root)
@@ -277,7 +277,7 @@ class HistoryDialog:
         row = self._selected_row()
         if not row:
             return
-        if self._copy_text(self.history[self.tree.index(row)][field]):
+        if self._copy_text(self._entries[row][field]):
             self._show_count(" · 已复制")
         else:
             self.status_label.set("复制失败，请重试。", ERROR_COLOR)
@@ -306,12 +306,13 @@ class HistoryDialog:
         self._show_entries(entries, select)
 
     def _show_entries(self, entries, select=None):
-        self.history = entries
         self.tree.delete(*self.tree.get_children())
+        self._entries.clear()
         for entry in entries:
             preview = self._preview(entry["source_text"]) or "—"
             timestamp = self._format_time(entry["time"])
             row = self.tree.insert("", "end", values=(preview, timestamp))
+            self._entries[row] = entry
             if entry == select:
                 self.tree.selection_set(row)
                 self.tree.focus(row)
@@ -321,7 +322,7 @@ class HistoryDialog:
         self._refresh_buttons()
 
     def _show_count(self, suffix=""):
-        count, limit = len(self.history), self.history_mgr.max_items
+        count, limit = len(self._entries), self.history_mgr.max_items
         status = f"共 {count}/{limit} 条" if limit else f"共 {count} 条（已暂停记录）"
         self.status_label.set(status + suffix)
 
@@ -352,7 +353,7 @@ class HistoryDialog:
     def _on_select(self, event=None):
         row = self._selected_row()
         if row:
-            self.callback(self.history[self.tree.index(row)])
+            self.callback(self._entries[row])
             self.dialog.destroy()
         return "break"  # 回填已处理按键，阻止 Treeview 再访问已关闭的控件。
 
@@ -360,9 +361,9 @@ class HistoryDialog:
         row = self._selected_row()
         if not row:
             return
-        entry = self.history[self.tree.index(row)]
+        entry = self._entries[row]
         adjacent = self.tree.next(row) or self.tree.prev(row)
-        select = self.history[self.tree.index(adjacent)] if adjacent else None
+        select = self._entries.get(adjacent)
         self._set_busy("正在删除记录…")
         self._tasks.submit(
             self.history_mgr.delete, entry,
@@ -370,7 +371,7 @@ class HistoryDialog:
         )
 
     def _clear(self):
-        if self._busy or not self.history:
+        if self._busy or not self._entries:
             return
         self._set_busy("正在清空历史…")
         self._tasks.submit(self.history_mgr.clear, on_done=self._cleared)
@@ -391,7 +392,7 @@ class HistoryDialog:
         self._refresh_buttons()
 
     def _refresh_buttons(self, event=None):
-        has_history = not self._busy and bool(self.history)
+        has_history = not self._busy and bool(self._entries)
         has_selection = not self._busy and bool(self.tree.selection())
         self.clear_history_btn.configure(state=tk.NORMAL if has_history else tk.DISABLED)
         for button in (self.restore_btn, self.delete_btn):

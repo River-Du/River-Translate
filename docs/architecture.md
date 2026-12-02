@@ -6,7 +6,7 @@
 
 一次翻译从 `TranslatorApp._do_translate()` 开始。主窗口固定本次请求的原文和引擎设置，`WindowTasks` 在后台执行 `TranslationRequest.translate()`。结果回到 Tk 主线程后，主窗口核对请求和原文，再显示译文、按设置复制和记录历史。
 
-主窗口记录已显示译文对应的原文，供“复制即译”识别重复复制。翻译期间只保留最新的待译原文，关闭“自动翻译”会取消排队的自动请求，手动提交和复制即译的请求仍会执行。
+主窗口记录译文对应的原文，供“复制即译”识别重复复制。翻译期间只保留最新的待译原文，关闭“自动翻译”只取消自动请求。每个请求记下发起时的手动复制次数，等待期间若从历史复制了文字，返回的译文仍会显示，剪贴板保留用户的复制内容。
 
 | 文件 | 职责 |
 | --- | --- |
@@ -16,7 +16,7 @@
 | [src/tasks.py](../src/tasks.py) | 将后台操作和 Tk 回调连接起来。不同网络请求可独立完成，配置和历史各自按提交顺序读写。窗口关闭时移除界面回调，文件队列继续处理已接收的操作。 |
 | [src/widgets.py](../src/widgets.py) | 管理字体、控件样式、滚动条和子窗口的公共布局。`ChoiceBox` 将界面显示的名称映射到稳定编号。`TextPanes` 管理原文和译文的分隔条、等量伸缩和两行最小高度。 |
 | [src/settings.py](../src/settings.py) | 管理设置页签和表单。测试连接读取当前引擎，保存时校验全部页签。主窗口尺寸可单独提交。写盘成功后通知主窗口，其他未提交的修改留在草稿中。 |
-| [src/views.py](../src/views.py) | 历史窗口支持预览、复制原文和译文、回填、单条删除和清空。原文列随窗口伸缩，时间列仅在拖动表头分隔线时启用 `ttk.Treeview` 的原生伸缩。帮助窗口显示使用指南，底栏提供项目主页、更新检查、下载进度和取消操作。 |
+| [src/views.py](../src/views.py) | 历史表格显示原文摘要和时间，按表格行标识找到完整记录，供右键菜单、回填和删除共用。原文列随窗口伸缩，时间列可手动调宽。帮助窗口显示使用指南，底栏提供主页、更新检查、下载进度和取消操作。 |
 | [src/desktop.py](../src/desktop.py) | 配置 Windows DPI 感知和任务栏标识，调用系统文件管理器打开目录。`ClipboardMonitor` 负责读写剪贴板，在 Windows 上按序号区分外部复制和程序自己的复制。 |
 | [src/updates.py](../src/updates.py) | 查询 GitHub 正式版并比较版本。为 Windows x64 目录版选择可验证的附件，校验下载大小、SHA-256 和包内布局，将安装交给更新助手，并在新版启动后写入确认。 |
 | [src/__init__.py](../src/__init__.py) | 将 `src` 标记为 Python 包，供应用模块统一通过 `src.*` 导入。 |
@@ -43,6 +43,7 @@
 | [docs/images/app.png](images/app.png) | 原始图标的位图参考，可用来与重绘的矢量标志比对。 |
 | [docs/images/homepage.png](images/homepage.png) | README 中的主窗口截图，展示原文、译文和翻译控件的布局。 |
 | [docs/images/setting.png](images/setting.png) | README 中的设置窗口截图，供使用者辨认配置界面。 |
+| [docs/images/general.png](images/general.png) | 展示通用设置和保存、恢复主窗口大小的入口。 |
 | [docs/images/history.png](images/history.png) | README 中的翻译历史截图，展示记录列表的外观。 |
 
 ## 本地生成的文件
