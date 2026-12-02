@@ -19,7 +19,7 @@ from tkinter import ttk
 if __name__ == "__main__" and not __package__ and not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import LANGUAGES, ConfigManager, HistoryManager, engine_names
+from src.config import LANGUAGES, MAX_SOURCE_CHARS, ConfigManager, HistoryManager, engine_names
 from src.desktop import ClipboardMonitor, configure_windows_process
 from src.settings import SettingsDialog
 from src.tasks import WindowTasks
@@ -77,6 +77,7 @@ class TranslatorApp:
         self._settings_window = None
         self.help_window = None
         self._pending = None
+        self._accepted_source = ""
         self._translated_source = None
         self._result_text = ""
 
@@ -161,14 +162,16 @@ class TranslatorApp:
 
         self.tgt_combo = self._add_choice("target_lang", TARGET_LANGUAGE_DISPLAY, row=2, column=3)
 
-        # 负宽度预留五位数字，超长原文可以显示更多位数。
-        self.char_label = ttk.Label(header, width=-5, anchor=tk.E, font="TkDefaultFont")
+        self.char_label = ttk.Label(header, width=5, anchor=tk.E, font="TkDefaultFont")
         self._count_gray = ttk.Style(header).lookup("TLabel", "foreground", ("disabled",))
         self.char_label.grid(row=2, column=4, sticky=tk.E, padx=("2p", 0))
 
         # ---- 输入框 ----
         self.input_text = self.editor.input_text
         self.input_text.bind("<<Modified>>", self._on_text_modified)
+        self.input_text.bind("<KeyPress>", self._check_input)
+        self.input_text.bind("<<Paste>>", partial(self._check_input, selection="CLIPBOARD"))
+        self.input_text.bind("<<PasteSelection>>", partial(self._check_input, selection="PRIMARY"))
         self.input_text.bind("<Return>", self._on_input_enter)
 
         # ---- 输出区域头（标签 + 操作按钮） ----
@@ -197,7 +200,7 @@ class TranslatorApp:
 
     def _on_input_enter(self, event):
         if event.state & (0x0001 | 0x0004):  # Shift 或 Ctrl 时交给 Text 原生换行和撤销。
-            return
+            return self._check_input(event)
         self._do_translate()
         return "break"
 
@@ -238,10 +241,46 @@ class TranslatorApp:
         if self.input_text.edit_modified():
             self._on_input_change()
 
+    def _check_input(self, event, *, selection=None):
+        field = self.input_text
+        text = event.char
+        if selection:
+            try:
+                text = field.selection_get(selection=selection)
+            except tk.TclError:
+                return
+        elif not text.isprintable() and text not in ("\r", "\n", "\t"):
+            return
+        room = MAX_SOURCE_CHARS - len(text)
+        if len(self._accepted_source) <= room:
+            return
+        if room < 0:
+            return "break"
+        # PRIMARY 和 X11 上的剪贴板粘贴都直接插入，不替换选区。
+        if not selection or (selection == "CLIPBOARD" and field.tk.call("tk", "windowingsystem") != "x11"):
+            bounds = field.tag_ranges(tk.SEL)
+            if bounds and len(field.get("1.0", bounds[0])) + len(field.get(bounds[1], "end-1c")) <= room:
+                return
+        return "break"
+
+    def _set_source(self, text):
+        if len(text) > MAX_SOURCE_CHARS:
+            return False
+        replace_text(self.input_text, text)
+        return True
+
     def _on_input_change(self, *, auto_translate=True):
-        self.input_text.edit_modified(False)
         text = self.editor.source_text
-        self._update_char_count(text)
+        if len(text) > MAX_SOURCE_CHARS:
+            # 部分原生编辑可绕过按键绑定，Tk 的一次撤销也可能包含先前的键入。
+            self.input_text.edit_undo()
+            if self.editor.source_text != self._accepted_source:
+                self.input_text.replace("1.0", "end-1c", self._accepted_source)
+            self.input_text.edit_modified(False)
+            return
+        self._accepted_source = text
+        self.input_text.edit_modified(False)
+        self._update_char_count()
         self._cancel_auto_translate()
         if self._pending is not None and self._pending.text == text:
             return
@@ -256,20 +295,15 @@ class TranslatorApp:
                 self.config["auto_translate_delay_ms"], self._do_translate, pending
             )
 
-    def _update_char_count(self, text=None):
-        if text is None:
-            text = self.editor.source_text
-        n = len(text)
+    def _update_char_count(self):
+        n = min(len(self._accepted_source), MAX_SOURCE_CHARS)
         limit = self._get_max_chars()
         color = self._count_gray
         if n >= limit:
             color = ERROR_COLOR
         elif n >= limit * 0.85:
             color = "#C45A00"
-        previous_width = self.char_label.winfo_reqwidth()
         self.char_label.configure(text=str(n), foreground=color)
-        if self.char_label.winfo_reqwidth() != previous_width:
-            self.editor.update_minimum_size()
 
     def _cancel_auto_translate(self):
         if self._auto_translate_job is not None:
@@ -304,6 +338,9 @@ class TranslatorApp:
         self._clipboard.configure(self.config["clipboard_poll_ms"] if enabled else None)
 
     def _translate_clipboard_text(self, text):
+        if len(text) > MAX_SOURCE_CHARS:
+            self._manual_copies += 1  # 正在翻译的旧请求应保留这次复制的长原文。
+            return
         if not text.strip():
             return
         if text != self.editor.source_text:
@@ -451,13 +488,13 @@ class TranslatorApp:
     # ========== 其他操作 ==========
 
     def _do_swap(self):
+        if self._result_text and not self._set_source(self._result_text):
+            return
         src = self.src_combo.code
         tgt = self.tgt_combo.code
         self.src_combo.select(tgt)
         self.tgt_combo.select(src)
 
-        if self._result_text:
-            replace_text(self.input_text, self._result_text)
         self._show_output("")
         self._on_selection_change()
         self.input_text.focus_set()
@@ -536,12 +573,13 @@ class TranslatorApp:
         )
 
     def _on_history_select(self, entry):
+        source = entry.get("source_text", "")
+        if not self._set_source(source):
+            return
         self._cancel_translation()
         self.engine_combo.select(entry.get("engine"))
         self.src_combo.select(entry.get("source_lang"))
         self.tgt_combo.select(entry.get("target_lang"))
-        source = entry.get("source_text", "")
-        replace_text(self.input_text, source)
         self._show_output(entry.get("target_text", ""), source=source)
 
         self._save_config()
