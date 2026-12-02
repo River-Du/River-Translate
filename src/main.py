@@ -169,10 +169,9 @@ class TranslatorApp:
         # ---- 输入框 ----
         self.input_text = self.editor.input_text
         self.input_text.bind("<<Modified>>", self._on_text_modified)
-        self.input_text.bind("<KeyPress>", self._check_input)
-        self.input_text.bind("<<Paste>>", partial(self._check_input, selection="CLIPBOARD"))
-        self.input_text.bind("<<PasteSelection>>", partial(self._check_input, selection="PRIMARY"))
-        self.input_text.bind("<Return>", self._on_input_enter)
+        self.input_text.bind("<KeyPress>", self._on_input_key)
+        self.input_text.bind("<<Paste>>", self._check_paste)
+        self.input_text.bind("<<PasteSelection>>", partial(self._check_paste, selection="PRIMARY"))
 
         # ---- 输出区域头（标签 + 操作按钮） ----
         out_header = self.editor.output_header
@@ -198,11 +197,14 @@ class TranslatorApp:
             self._do_clear()
         return "break"
 
-    def _on_input_enter(self, event):
-        if event.state & (0x0001 | 0x0004):  # Shift 或 Ctrl 时交给 Text 原生换行和撤销。
-            return self._check_input(event)
-        self._do_translate()
-        return "break"
+    def _on_input_key(self, event):
+        if event.keysym == "Return" and not event.state & (0x0001 | 0x0004):
+            self._do_translate()
+            return "break"
+        if (len(self._accepted_source) + len(event.char) > MAX_SOURCE_CHARS and event.char
+                and (event.char.isprintable() or event.char in "\r\n\t")
+                and not self.input_text.tag_ranges(tk.SEL)):
+            return "break"
 
     def _on_close(self):
         if self._closed:
@@ -241,27 +243,19 @@ class TranslatorApp:
         if self.input_text.edit_modified():
             self._on_input_change()
 
-    def _check_input(self, event, *, selection=None):
+    def _check_paste(self, _event, selection="CLIPBOARD"):
         field = self.input_text
-        text = event.char
-        if selection:
-            try:
-                text = field.selection_get(selection=selection)
-            except tk.TclError:
-                return
-        elif not text.isprintable() and text not in ("\r", "\n", "\t"):
+        try:
+            size = len(field.selection_get(selection=selection))
+        except tk.TclError:
             return
-        room = MAX_SOURCE_CHARS - len(text)
-        if len(self._accepted_source) <= room:
+        if size + len(self._accepted_source) <= MAX_SOURCE_CHARS:
             return
-        if room < 0:
+        replaces = selection == "CLIPBOARD" and field.tk.call("tk", "windowingsystem") != "x11"
+        bounds = field.tag_ranges(tk.SEL) if replaces else ()
+        if not bounds or (len(field.get("1.0", bounds[0])) + len(field.get(bounds[1], "end-1c"))
+                          > MAX_SOURCE_CHARS - size):
             return "break"
-        # PRIMARY 和 X11 上的剪贴板粘贴都直接插入，不替换选区。
-        if not selection or (selection == "CLIPBOARD" and field.tk.call("tk", "windowingsystem") != "x11"):
-            bounds = field.tag_ranges(tk.SEL)
-            if bounds and len(field.get("1.0", bounds[0])) + len(field.get(bounds[1], "end-1c")) <= room:
-                return
-        return "break"
 
     def _set_source(self, text):
         if len(text) > MAX_SOURCE_CHARS:
