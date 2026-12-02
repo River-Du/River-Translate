@@ -226,14 +226,13 @@ class HistoryDialog:
         self.tree = add_scrollable_field(main, 0, ttk.Treeview, columns=("source", "time"), show="headings",
                                          height=4, selectmode="browse", style="History.Treeview")
         self.tree.heading("source", text="原文", anchor=tk.W)
-        self.tree.heading("time", text="时间")
-        widest_digit = max("0123456789", key=table_font.measure)
-        side_padding = max(4, self.tree.winfo_pixels("3p"))
-        time_width = table_font.measure("00-00 00:00".replace("0", widest_digit)) + 2 * side_padding
+        self.tree.heading("time", text="时间", anchor=tk.W)
+        time_width = table_font.measure("00-00 00:00") + max(8, self.tree.winfo_pixels("6p"))
         self.tree.column("source", minwidth=80)
-        self.tree.column("time", width=time_width, minwidth=time_width, stretch=False, anchor=tk.CENTER)
+        self.tree.column("time", width=time_width, minwidth=time_width, stretch=False, anchor=tk.W)
 
-        self.tree.bind("<ButtonPress-1>", self._allow_time_resize)
+        self.dialog.bind("<ButtonPress-1>", self._allow_time_resize)
+        self.tree.bind("<ButtonRelease-1>", lambda _: self.tree.column("time", stretch=False))
         self.tree.bind("<Double-Button-1>", self._on_double_click)
         self.tree.bind("<Return>", self._on_select)
         self.tree.bind("<Delete>", self._delete_selected)
@@ -241,10 +240,8 @@ class HistoryDialog:
         self._refresh_buttons()
 
     def _allow_time_resize(self, event):
-        # 首次按住表头分隔线后，两列交给 Tk 原生拖动和伸缩。
-        if self.tree.identify_region(event.x, event.y) == "separator":
+        if event.widget is self.tree and self.tree.identify_region(event.x, event.y) == "separator":
             self.tree.column("time", stretch=True)
-            self.tree.unbind("<ButtonPress-1>")
 
     def _on_double_click(self, event):
         row = self.tree.identify_row(event.y)
