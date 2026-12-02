@@ -19,6 +19,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from threading import Thread
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 REPOSITORY = "River-Du/River-Translate"
@@ -81,6 +82,10 @@ class Package:
     sha256: str
 
 
+class PackageMismatch(ValueError):
+    """附件不可用或与发布信息不符，重试前应重新查询。"""
+
+
 def select_package(release):
     tag = release["tag_name"]
     assets = release.get("assets")
@@ -125,20 +130,29 @@ def _download(package, archive, cancelled, report):
     checksum = hashlib.sha256()
     size = 0
     last_percent = 0
-    with urlopen(package.url, timeout=30) as response:
+    try:
+        connection = urlopen(package.url, timeout=30)
+    except HTTPError as error:
+        error.close()
+        if error.code in (404, 410):
+            raise PackageMismatch("发布附件已不可用，请重新检查更新") from error
+        raise
+    with connection as response:
         for chunk in _read_chunks(response, cancelled):
             size += len(chunk)
             if size > package.size:
-                raise ValueError("更新包大小异常")
+                raise PackageMismatch("更新包大小与发布信息不符")
             archive.write(chunk)
             checksum.update(chunk)
             percent = size * 100 // package.size
             if percent >= last_percent + 5 or percent == 100:
                 report(f"已下载 {percent}%")
                 last_percent = percent
+        if size < package.size and response.headers.get("Content-Length") == str(package.size):
+            raise OSError("连接提前结束，更新包未下载完整")
     _check_cancelled(cancelled)
     if size != package.size or checksum.hexdigest() != package.sha256:
-        raise ValueError("更新包校验失败")
+        raise PackageMismatch("更新包与发布信息不符，请重新检查更新")
 
 
 def _read_chunks(stream, cancelled):

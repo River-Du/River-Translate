@@ -167,11 +167,14 @@ class _UpdateFooter(ttk.Frame):
     def _finish(self, future):
         cancelled = self.cancelled.is_set()
         self.cancelled = None
+        retry = {"text": "重新下载"}
         try:
             confirm = future.result()
             confirm(not cancelled)
         except Exception as error:
             message = f"更新失败：{error}"
+            if not cancelled and isinstance(error, updates.PackageMismatch):
+                retry = {"text": "检查更新", "command": self._check}
         else:
             if not cancelled:
                 self.close_app()
@@ -183,7 +186,7 @@ class _UpdateFooter(ttk.Frame):
             else:
                 self.status.set(message, ERROR_COLOR)
             self.secondary.configure(text="主页", state=tk.NORMAL)
-            self.action.configure(text="重新下载", state=tk.NORMAL)
+            self.action.configure(state=tk.NORMAL, **retry)
 
 
 class HistoryDialog:
