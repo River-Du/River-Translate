@@ -176,8 +176,9 @@ class TranslatorApp:
         self.input_text = self.editor.input_text
         self.input_text.bind("<<Modified>>", self._on_text_modified)
         self.input_text.bind("<Return>", self._on_input_enter)
+        # 下拉列表收起后将焦点交回原文，展开时保留列表的原生操作。
         for combo in (self.engine_combo, self.src_combo, self.tgt_combo):
-            combo.bind("<FocusIn>", self._focus_source_after_choice)
+            combo.bind("<FocusIn>", lambda e: e.widget.instate(["focus", "!pressed"], self.input_text.focus_set))
 
         # ---- 输出区域头（标签 + 操作按钮） ----
         out_header = self.editor.output_header
@@ -222,11 +223,6 @@ class TranslatorApp:
         self.root.destroy()
 
     # ========== 语言/引擎切换 ==========
-
-    def _focus_source_after_choice(self, event):
-        # 展开的列表保留原生焦点，收起后即可继续输入原文。
-        if event.widget.instate(["focus", "!pressed"]):
-            self.input_text.focus_set()
 
     def _on_selection_change(self):
         self._translated_source = None
@@ -458,6 +454,7 @@ class TranslatorApp:
             replace_text(self.input_text, self._result_text)
         self._show_output("")
         self._on_selection_change()
+        self.input_text.focus_set()
 
     def _do_copy(self):
         if self._result_text:
@@ -541,6 +538,7 @@ class TranslatorApp:
 
         self._save_config()
         self._on_input_change(auto_translate=False)
+        self.input_text.focus_set()
 
     # ========== 运行 ==========
 

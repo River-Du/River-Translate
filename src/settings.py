@@ -61,7 +61,7 @@ class SettingsDialog:
         self._build_ui(config)
         self.dialog.bind("<Control-s>", self._save)
         show_dialog(self.dialog, parent, 420, modal=True)
-        self._focus_first_field(self._active_tab)
+        self.dialog.focus_set()
 
     def _close(self):
         if not self._saving:
@@ -77,7 +77,7 @@ class SettingsDialog:
         for code in self.TABS:
             self.notebook.add(self._make_tab_frame(code, config), text=self.TAB_LABELS[code])
         self.notebook.select(self.TABS.index(self._active_tab))
-        self.notebook.bind("<Button-1>", self._keep_field_focus)
+        self.notebook.bind("<Button-1>", self._select_tab)
 
         bottom = ttk.Frame(main)
         bottom.pack(side=tk.BOTTOM, fill=tk.X)
@@ -138,17 +138,13 @@ class SettingsDialog:
         if unit:
             ttk.Label(form, text=unit).grid(row=row, column=2, sticky=tk.W, padx=(6, 0))
 
-    def _focus_first_field(self, tab):
-        for (page, _), entry in self.entries.items():
-            if page == tab and entry.instate(["!disabled"]):
-                entry.focus_set()
-                return
-
-    def _keep_field_focus(self, event):
-        # 再点当前页签时，光标和选区留在正在编辑的字段中。
+    def _select_tab(self, event):
+        # 鼠标只切页。Tk 默认还会进入第一个输入框并全选文字。
         tab = self.notebook.tk.call(self.notebook, "index", f"@{event.x},{event.y}")
-        if tab == self.notebook.index("current"):
-            return "break"
+        if tab != "" and tab != self.notebook.index("current"):
+            self.notebook.select(tab)
+            self.dialog.focus_set()
+        return "break"
 
     def _sync_tab(self, event=None):
         tab = self.TABS[self.notebook.index("current")]
@@ -269,7 +265,8 @@ class SettingsDialog:
             self._draft[key] = value
             if field == "current_api":
                 self._on_api_mode_change(tab)
-                self._focus_first_field(tab)
+                key_field = ENGINE_API_OPTIONS[tab][value][1]
+                self.entries.get((tab, key_field), self.dialog).focus_set()
             self._reset_feedback()
 
     def _reset_feedback(self):
