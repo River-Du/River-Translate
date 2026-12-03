@@ -48,6 +48,7 @@ def setup_style(root):
     style.map("TNotebook.Tab", font=[("selected", (*control_font, "-weight", "bold"))])
     for widget_class in ("Button", "TButton", "TCheckbutton", "TRadiobutton", "TCombobox", "TNotebook"):
         root.option_add(f"*{widget_class}.takeFocus", 0)
+    root.option_add("*Menu.font", FONT)
     root.option_add("*TCombobox*Listbox.font", FONT)
     root.option_add("*Text.font", FONT_TEXT)
 
@@ -207,7 +208,7 @@ class StatusLabel(ttk.Label):
     """保留完整提示，让 Tk 按可用宽度从右侧裁剪。"""
 
     def __init__(self, parent):
-        super().__init__(parent, width=1, anchor=tk.W, font="TkDefaultFont")
+        super().__init__(parent, width=1, anchor=tk.W)
 
     def set(self, message, foreground=""):
         self.configure(text=" ".join(message.splitlines()), foreground=foreground)

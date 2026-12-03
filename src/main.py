@@ -163,7 +163,7 @@ class TranslatorApp:
 
         self.tgt_combo = self._add_choice("target_lang", TARGET_LANGUAGE_DISPLAY, row=2, column=3)
 
-        self.char_label = ttk.Label(header, width=5, anchor=tk.E, font="TkDefaultFont")
+        self.char_label = ttk.Label(header, width=5, anchor=tk.E)
         self._count_gray = ttk.Style(header).lookup("TLabel", "foreground", ("disabled",))
         self.char_label.grid(row=2, column=4, sticky=tk.E, padx=("2p", 0))
 
