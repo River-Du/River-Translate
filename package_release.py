@@ -36,7 +36,7 @@ def main():
             for chunk in iter(lambda: file.read(1024 * 1024), b""):
                 digest.update(chunk)
         archive.replace(target)
-    print(f"[OK] {target}\nSHA-256: {digest.hexdigest()}")
+    print(f"[OK] {target}\nSize: {target.stat().st_size} bytes\nSHA-256: {digest.hexdigest()}")
 
 
 if __name__ == "__main__":

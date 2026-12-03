@@ -268,13 +268,11 @@ class SettingsDialog:
     def _on_saved(self, fields, message, on_success, future):
         self._set_saving(False)
         try:
-            saved = future.result()
+            future.result()
         except ProviderNameConflict as error:
             self.settings_status.set(str(error), ERROR_COLOR)
             return
         except (OSError, ValueError):
-            saved = False
-        if not saved:
             self.settings_status.set("配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。", ERROR_COLOR)
             return
         self.callback(fields)

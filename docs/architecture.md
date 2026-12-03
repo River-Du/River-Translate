@@ -27,7 +27,7 @@
 | --- | --- |
 | [run.bat](../run.bat) | 从 Windows 双击运行源码。优先选择项目虚拟环境里的 `pythonw.exe`，以仓库为工作目录启动 `src.main`。 |
 | [build.bat](../build.bat) | 在 `build/` 暂存 PyInstaller 目录版或单文件版，再将产物放入 `dist/River Translate/`，保留 `user_data/`。替换失败时尝试恢复旧运行时。如果构建中途退出，重跑脚本会先处理留下的备份。 |
-| [package_release.py](../package_release.py) | 构建机上的发布工具，由同目录的 `build.bat release` 调用。检查目录版的必需文件，将 EXE 和 `_internal/` 封装为 ZIP，输出附件路径和 SHA-256。版本号和附件名规则复用应用代码。 |
+| [package_release.py](../package_release.py) | 由 `build.bat release` 调用。检查目录版必需文件，把 EXE 和 `_internal/` 封装为 ZIP，输出路径、字节数和 SHA-256。版本号和附件名规则复用应用代码。 |
 | [assets/apply-update.ps1](../assets/apply-update.ps1) | 随 Windows 目录版分发。收到安装许可并等到旧进程退出后，替换 EXE 和 `_internal/`，再启动新版。启动确认后清理备份，新版提前退出时尝试恢复旧文件。 |
 
 ## 文档、资源与仓库文件

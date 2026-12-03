@@ -523,14 +523,19 @@ class TranslatorApp:
         )
 
     def _on_settings_saved(self, fields):
-        previous_engines = self.config["engines"]
+        engine = self.config["current_engine"]
+        previous = self.config["engines"][engine]
+        previous_names = engine_names(self.config)
         self.config.update(fields)
-        if self.config["engines"] != previous_engines:
-            engine = self.config["current_engine"]
-            if translation_options_changed(engine, previous_engines[engine], self.config["engines"][engine]):
+        if "engines" in fields:
+            current = fields["engines"][engine]
+            if translation_options_changed(engine, previous, current):
                 self._translated_source = None
-            self.engine_combo.set_choices(engine_names(self.config), engine)
-            self._update_char_count(self.editor.source_text)
+            names = engine_names(self.config)
+            if names != previous_names:
+                self.engine_combo.set_choices(names, engine)
+            if current["max_chars"] != previous["max_chars"]:
+                self._update_char_count(self.editor.source_text)
         limit = self.config["history_max_items"]
         if limit != self.history_mgr.max_items:
             # 已排队的操作继续使用提交时的上限。

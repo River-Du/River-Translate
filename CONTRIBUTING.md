@@ -91,9 +91,9 @@ python (Join-Path $trial 'src/main.py')
 
 - [ ] **确定版本。** 核对远程 `main`、已有标签及 GitHub Latest。新版本高于上一正式版。在 `src/main.py` 核对 `APP_VERSION` 和实际发布日期 `APP_RELEASE_DATE`（YYYY-MM-DD）。发布说明从上一正式版写起，突出用户能看到的变化。
 - [ ] **固定提交。** 完成相关验证，提交候选源码，从干净工作区构建并记录 `git rev-parse HEAD`。候选源码发生变化后，重新构建和验证。
-- [ ] **生成附件。** 运行 `.\build.bat release`，记下输出的 ZIP 路径和 SHA-256。附件大小取该 ZIP 的字节数（PowerShell 中可用 `(Get-Item -LiteralPath $zip).Length`，其中 `$zip` 为附件路径）。ZIP 顶层为 `River Translate/`，其下是 EXE 和 `_internal/`。许可证、图标和更新助手随包分发。
+- [ ] **生成附件。** 运行 `.\build.bat release`，记录输出的 ZIP 路径、字节数和 SHA-256。ZIP 顶层是 `River Translate/`，内含 EXE 和 `_internal/`。许可证、图标和更新助手随包分发。
 - [ ] **验证成品。** 将该 ZIP 完整解压到空目录，启动 EXE，核对帮助页版本和日期。确认包中没有 `user_data/`。在独立目录用上一正式目录版的更新助手验证下载、校验、替换、重启、备份清理及数据保留。发布前可用本地下载服务提供候选包。
-- [ ] **准备发布记录。** 记下提交号、附件 SHA-256、验证平台和结果。这样即使 `dist/` 里同时放着几份候选包，也能辨认经过验证的那一份。
+- [ ] **准备发布记录。** 将验证平台、结果与以上提交号和附件摘要记在一起。核对发布说明中的按钮名称和操作方式与最终成品一致。
 
 ### 发布到 GitHub
 

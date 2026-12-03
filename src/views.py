@@ -162,23 +162,22 @@ class _UpdateFooter(ttk.Frame):
         cancelled = self.cancelled.is_set()
         self.cancelled = None
         retry = {"text": "重新下载"}
+        message, color = "已取消更新。", ""
         try:
             confirm = future.result()
             confirm(not cancelled)
         except Exception as error:
-            message = f"更新失败：{error}"
-            if not cancelled and isinstance(error, updates.PackageMismatch):
-                retry = {"text": "检查更新", "command": self._check}
+            if not cancelled:
+                message, color = f"更新失败：{error}", ERROR_COLOR
+                if isinstance(error, updates.PackageMismatch):
+                    retry = {"text": "检查更新", "command": self._check}
         else:
             if not cancelled:
                 self.close_app()
                 return
         if self.winfo_exists():
             self.winfo_toplevel().grab_release()
-            if cancelled:
-                self.status.set("已取消更新。")
-            else:
-                self.status.set(message, ERROR_COLOR)
+            self.status.set(message, color)
             self.secondary.configure(text="主页", state=tk.NORMAL)
             self.action.configure(state=tk.NORMAL, **retry)
 
