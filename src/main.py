@@ -384,7 +384,7 @@ class TranslatorApp:
 
         max_chars = self._get_max_chars()
         if len(text) > max_chars:
-            self._show_output(f"文本过长（{len(text)}/{max_chars}），请精简后重试", tag="error")
+            self._show_output(f"原文 {len(text)} 字，请缩至 {max_chars} 字以内", tag="error")
             return
 
         request = TranslationRequest.from_config(text, self.config)
@@ -402,7 +402,7 @@ class TranslatorApp:
             return
         self._pending = None
         if request.text != text:
-            self._show_output("输入内容已更改，已忽略本次翻译结果", tag="status")
+            self._show_output("原文已修改，已忽略本次结果", tag="status")
             return
         try:
             result = future.result()

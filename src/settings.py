@@ -262,7 +262,7 @@ class SettingsDialog:
     def _submit_save(self, fields, message, *, replace=False, on_success=None):
         self._set_saving(True)
         self._tested_client = None
-        self.settings_status.set("正在保存配置…")
+        self.settings_status.set("正在保存…")
         self._save_fields(fields, replace=replace, on_done=partial(self._on_saved, fields, message, on_success))
 
     def _on_saved(self, fields, message, on_success, future):
@@ -272,8 +272,11 @@ class SettingsDialog:
         except ProviderNameConflict as error:
             self.settings_status.set(str(error), ERROR_COLOR)
             return
-        except (OSError, ValueError):
-            self.settings_status.set("配置保存失败，请检查 config.json 格式及 user_data 目录读写权限。", ERROR_COLOR)
+        except OSError:
+            self.settings_status.set("保存失败，请检查 user_data 读写权限", ERROR_COLOR)
+            return
+        except ValueError:
+            self.settings_status.set("保存失败，请检查 config.json 格式", ERROR_COLOR)
             return
         self.callback(fields)
         if on_success is not None:
@@ -335,18 +338,15 @@ class SettingsDialog:
         self.settings_status.set(f"正在测试 {name}…")
         self.test_btn.state(["disabled"])
         self._tasks.submit(client.translate, "hello", "auto", "zh",
-                           on_done=partial(self._show_test_result, client, name))
+                           on_done=partial(self._show_test_result, client))
 
-    def _show_test_result(self, client, name, future):
+    def _show_test_result(self, client, future):
         if client is not self._tested_client or not self.dialog.winfo_exists():
             return
         try:
-            message = future.result()
+            result = future.result()
         except Exception as error:
-            message = str(error)
-            label, color = "连接失败", ERROR_COLOR
+            self.settings_status.set(f"连接失败：{error}", ERROR_COLOR)
         else:
-            label, color = "连接成功", SUCCESS_COLOR
-        unsaved = "（设置尚未保存）" if self._draft != self._saved else ""
-        self.settings_status.set(f"{name} {label}{unsaved}: {message}", color)
+            self.settings_status.set(f"连接成功：{result}", SUCCESS_COLOR)
         self.test_btn.state(["!disabled"])

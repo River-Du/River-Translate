@@ -110,10 +110,10 @@ class _UpdateFooter(ttk.Frame):
         try:
             release = future.result()
         except Exception:
-            self.status.set("检查失败，可重试或打开项目主页。", ERROR_COLOR)
+            self.status.set("检查失败，请重试", ERROR_COLOR)
             return
         if release is None:
-            self.status.set(f"当前版本 {self.version}，暂无更新。")
+            self.status.set("暂无更新")
             return
         tag = release["tag_name"]
         install = updates.onedir_install()
@@ -139,12 +139,12 @@ class _UpdateFooter(ttk.Frame):
                 return
         except (OSError, webbrowser.Error):
             pass
-        self.status.set("无法打开浏览器，请稍后重试。", ERROR_COLOR)
+        self.status.set("无法打开默认浏览器", ERROR_COLOR)
 
     def _download(self, package, install):
         self.cancelled = stop = Event()
         self.secondary.configure(text="取消更新")
-        self.status.set("正在连接下载服务器…")
+        self.status.set("正在连接…")
         self.winfo_toplevel().grab_set()
 
         progress = deque(maxlen=1)
