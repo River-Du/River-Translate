@@ -151,7 +151,7 @@ class SettingsDialog:
     def _add_field_row(form, label):
         row = form.grid_size()[1]
         form.rowconfigure(row, uniform="fields")
-        ttk.Label(form, text=f"{label}:").grid(row=row, column=0, sticky=tk.E, padx=(0, 8))
+        ttk.Label(form, text=f"{label}:").grid(row=row, column=0, sticky=tk.W, padx=(0, 8))
         return row
 
     def _make_entry(self, form, tab, field, value, *, secret):
