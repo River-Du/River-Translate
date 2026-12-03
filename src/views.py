@@ -268,7 +268,7 @@ class HistoryDialog:
         if not row:
             return
         if self._copy_text(self._entries[row][field]):
-            self._show_count(" · 已复制")
+            self._show_count()
         else:
             self.status_label.set("复制失败，请重试。", ERROR_COLOR)
 
@@ -311,10 +311,9 @@ class HistoryDialog:
         self._show_count()
         self._refresh_buttons()
 
-    def _show_count(self, suffix=""):
+    def _show_count(self):
         count, limit = len(self._entries), self.history_mgr.max_items
-        status = f"共 {count}/{limit} 条" if limit else f"共 {count} 条（已暂停记录）"
-        self.status_label.set(status + suffix)
+        self.status_label.set(f"共 {count}/{limit} 条" if limit else f"共 {count} 条（已暂停记录）")
 
     @staticmethod
     def _preview(text):
