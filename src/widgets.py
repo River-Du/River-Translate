@@ -21,7 +21,7 @@ FONT_BOLD = "RiverHeadingFont"
 
 FIELD_BORDER = "#B9C3CC"
 FIELD_TEXT = "#202830"
-ERROR_COLOR = "#AD3039"
+ERROR_COLOR = "#FF0000"
 SUCCESS_COLOR = "#236943"
 
 _NON_ALNUM = re.compile(r"[\W_]+")
