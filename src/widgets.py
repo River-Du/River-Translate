@@ -21,6 +21,7 @@ FONT_BOLD = "RiverHeadingFont"
 
 FIELD_BORDER = "#B9C3CC"
 FIELD_TEXT = "#202830"
+ACCENT_COLOR = "#0078D4"
 ERROR_COLOR = "#FF0000"
 SUCCESS_COLOR = "#236943"
 
@@ -52,13 +53,13 @@ def setup_style(root):
 
 
 def style_toolbar(parent):
-    """为两种原生按钮统一图标样式，按可用字体返回图钉、齿轮和问号。"""
+    """工具栏共用按钮边框，按可用字体返回图钉、齿轮和问号。"""
     families = parent.tk.splitlist(parent.tk.call("font", "families"))
     family = next((name for name in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if name in families), None)
     font = (family, parent.tk.call("font", "actual", FONT, "-size")) if family else FONT
     style = ttk.Style(parent)
-    for name in ("Icon.Toolbutton", "Icon.TButton"):
-        style.configure(name, font=font, anchor=tk.CENTER, width=0, padding=("4p", "2p"))
+    style.configure("Icon.TButton", font=font, anchor=tk.CENTER, width=0, padding=("4p", "2p"), default=tk.NORMAL)
+    style.map("Icon.TButton", foreground=[("selected", ACCENT_COLOR)], relief=[("selected", tk.SUNKEN)])
     return ("\ue718", "\ue713", "\ue897") if family else ("📌", "⚙", "?")
 
 

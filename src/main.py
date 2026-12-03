@@ -27,7 +27,7 @@ from src.translator import AuthError, TranslationRequest, translation_options_ch
 from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
 from src.widgets import (
-    ERROR_COLOR, FONT_BOLD, ChoiceBox, TextPanes,
+    ACCENT_COLOR, ERROR_COLOR, FONT_BOLD, ChoiceBox, TextPanes,
     apply_window_icon, bind_edit_menu, replace_text, set_window_size, setup_style, style_toolbar,
     text_selection, update_text_wrap,
 )
@@ -37,7 +37,7 @@ APP_VERSION = "V1.7.0"
 APP_AUTHOR = "River Du"
 APP_RELEASE_DATE = "2026-12-03"
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
-TRANSLATE_BUTTON_OPTIONS = {"text": "翻译", "bg": "#0078D4", "activebackground": "#106EBE"}
+TRANSLATE_BUTTON_OPTIONS = {"text": "翻译", "bg": ACCENT_COLOR, "activebackground": "#106EBE"}
 STOP_BUTTON_OPTIONS = {"text": "终止", "bg": "#D83B01", "activebackground": "#A4262C"}
 
 
@@ -129,11 +129,12 @@ class TranslatorApp:
         self.editor = TextPanes(main)
         self.editor.pack(fill=tk.BOTH, expand=True)
         header = self.editor.header
+        header.columnconfigure(0, pad="5p")
         header.columnconfigure(4, weight=1)
         header.rowconfigure((0, 2), uniform="choices")
 
         # ---- 引擎、设置和置顶 ----
-        ttk.Label(header, text="引擎：").grid(row=0, column=0, sticky=tk.W)
+        ttk.Label(header, text="引擎", font=FONT_BOLD).grid(row=0, column=0, sticky=tk.W)
         self.engine_combo = self._add_choice("current_engine", engine_names(self.config), row=0, column=1)
 
         toolbar = ttk.Frame(header)
@@ -142,7 +143,7 @@ class TranslatorApp:
         pin, gear, question = style_toolbar(toolbar)
         self.topmost_var = tk.BooleanVar(self.root, value=self.config["always_on_top"])
         self.topmost_btn = ttk.Checkbutton(
-            toolbar, text=pin, variable=self.topmost_var, command=self._apply_topmost,
+            toolbar, text=pin, style="Icon.TButton", variable=self.topmost_var, command=self._apply_topmost,
         )
         self.settings_btn = ttk.Button(toolbar, text=gear, style="Icon.TButton", command=self._open_settings)
         self.help_btn = ttk.Button(toolbar, text=question, style="Icon.TButton", command=self._open_help)
@@ -347,7 +348,6 @@ class TranslatorApp:
 
     def _apply_topmost(self, *, save=True):
         pinned = self.topmost_var.get()
-        self.topmost_btn.configure(style="Icon.Toolbutton" if pinned else "Icon.TButton")
         self.root.attributes("-topmost", pinned)
         if self.help_window is not None and self.help_window.winfo_exists():
             self.help_window.attributes("-topmost", pinned)
