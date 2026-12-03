@@ -25,6 +25,7 @@ set "BUILD_MODE=%~1"
 set "UPDATE_DATA="
 
 if "%BUILD_MODE%"=="" set "BUILD_MODE=%DEFAULT_MODE%"
+if /I "%BUILD_MODE%"=="release" set "BUILD_MODE=onedir"
 
 if /I "%BUILD_MODE%"=="onefile" (
     set "BUILD_MODE=onefile"
@@ -35,7 +36,7 @@ if /I "%BUILD_MODE%"=="onefile" (
     set UPDATE_DATA=--add-data "%PROJECT_DIR%\assets\apply-update.ps1;assets"
 ) else (
     echo [ERROR] Unknown build mode: "%BUILD_MODE%"
-    echo Usage: build.bat [onefile^|onedir]
+    echo Usage: build.bat [onefile^|onedir^|release]
     echo Default mode: %DEFAULT_MODE%
     exit /b 1
 )
@@ -142,6 +143,10 @@ if /I "%BUILD_MODE%"=="onedir" (
     if exist "%STAGE_RUNTIME%\" goto :publish_failed
 )
 move /y "%STAGE_EXE%" "%OUTPUT_EXE%" >nul || goto :publish_failed
+
+if /I "%~1"=="release" (
+    "%VENV_PY%" "%PROJECT_DIR%\package_release.py" || exit /b 1
+)
 
 echo.
 echo [OK] Build finished: "%OUTPUT_EXE%"

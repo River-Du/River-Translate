@@ -8,6 +8,7 @@ ChoiceBox 将显示名称映射到稳定的引擎或语言编号。TextPanes 管
 """
 
 import tkinter as tk
+from functools import partial
 from tkinter import ttk
 
 from src.config import APP_ICON_PATH, DEFAULT_WINDOW_WIDTH
@@ -107,6 +108,36 @@ def replace_text(widget, text, tags=()):
     widget.replace("1.0", "end-1c", text, tags)
     widget.mark_set(tk.INSERT, "1.0")
     widget.yview_moveto(0)
+
+
+def bind_edit_menu(*fields):
+    """同一窗口的文本框共用右键菜单，编辑操作沿用 Tk 的快捷键事件。"""
+    menu = tk.Menu(fields[0].winfo_toplevel(), tearoff=False)
+
+    def popup(event):
+        field = event.widget
+        field.focus_set()
+        if isinstance(field, ttk.Entry):
+            selected = field.selection_present()
+            if not selected:
+                field.icursor(f"@{event.x}")
+            can_copy = selected and not field.cget("show")  # 密钥框复制出来的只是掩码。
+        else:
+            can_copy = field.tag_ranges(tk.SEL)
+            if not can_copy:
+                field.mark_set(tk.INSERT, f"@{event.x},{event.y}")
+        editable = str(field.cget("state")) == tk.NORMAL
+        menu.delete(0, tk.END)
+        for label, action, enabled in (
+            ("剪切", "<<Cut>>", editable and can_copy), ("复制", "<<Copy>>", can_copy),
+            ("粘贴", "<<Paste>>", editable), ("全选", "<<SelectAll>>", True),
+        ):
+            menu.add_command(label=label, command=partial(field.event_generate, action),
+                             state=tk.NORMAL if enabled else tk.DISABLED)
+        menu.tk_popup(event.x_root, event.y_root)
+
+    for field in fields:
+        field.bind("<<ContextMenu>>", popup)
 
 
 def add_footer_button(parent, column, text, command, *, min_chars=7):

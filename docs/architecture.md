@@ -6,7 +6,7 @@
 
 一次翻译从 `TranslatorApp._do_translate()` 开始。主窗口固定本次请求的原文和引擎设置，`WindowTasks` 在后台执行 `TranslationRequest.translate()`。结果回到 Tk 主线程后，主窗口核对请求和原文，再显示译文、按设置复制和记录历史。
 
-主窗口记录译文对应的原文，供“复制即译”识别重复复制。翻译期间只保留最新的待译原文，关闭“自动翻译”只取消自动请求。每个请求记下发起时的手动复制次数，等待期间若从历史复制了文字，返回的译文仍会显示，剪贴板保留用户的复制内容。
+主窗口记录译文对应的原文，供语言交换和“复制即译”判断。翻译期间只保留最新的待译原文，关闭“自动翻译”只取消自动请求。每个请求记下发起时的手动复制次数，等待期间若在主窗口或历史页复制了文字，返回的译文仍会显示，剪贴板保留用户的复制内容。
 
 | 文件 | 职责 |
 | --- | --- |
@@ -27,6 +27,7 @@
 | --- | --- |
 | [run.bat](../run.bat) | 从 Windows 双击运行源码。优先选择项目虚拟环境里的 `pythonw.exe`，以仓库为工作目录启动 `src.main`。 |
 | [build.bat](../build.bat) | 在 `build/` 暂存 PyInstaller 目录版或单文件版，再将产物放入 `dist/River Translate/`，保留 `user_data/`。替换失败时尝试恢复旧运行时。如果构建中途退出，重跑脚本会先处理留下的备份。 |
+| [package_release.py](../package_release.py) | 由 `build.bat release` 调用，检查目录版必需文件，将 EXE 和 `_internal/` 封装为更新器识别的 ZIP，并输出 SHA-256。 |
 | [assets/apply-update.ps1](../assets/apply-update.ps1) | 随 Windows 目录版分发。收到安装许可并等到旧进程退出后，替换 EXE 和 `_internal/`，再启动新版。启动确认后清理备份，新版提前退出时尝试恢复旧文件。 |
 
 ## 文档、资源与仓库文件

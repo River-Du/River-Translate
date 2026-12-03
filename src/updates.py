@@ -89,9 +89,13 @@ class PackageMismatch(ValueError):
     """附件不可用或与发布信息不符，重试前应重新查询。"""
 
 
+def package_filename(tag):
+    return f"River.Translate.{tag}.windows-x64.zip"
+
+
 def select_package(release):
     tag = release["tag_name"]
-    name = f"River.Translate.{tag}.windows-x64.zip"
+    name = package_filename(tag)
     assets = release.get("assets")
     if not isinstance(assets, list):
         return None

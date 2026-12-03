@@ -25,7 +25,7 @@ from src.desktop import open_directory
 from src.translator import create_translator
 from src.widgets import (
     DIALOG_PADDING, ERROR_COLOR, FONT, SUCCESS_COLOR, StatusLabel, add_footer_button,
-    create_dialog, set_window_size, show_dialog,
+    bind_edit_menu, create_dialog, set_window_size, show_dialog,
 )
 
 
@@ -46,7 +46,7 @@ class SettingsDialog:
         "ai2": "AI 2",
     }
 
-    def __init__(self, parent, config, tasks, save_fields, callback, initial_tab=None, topmost=False):
+    def __init__(self, parent, config, tasks, save_fields, callback, *, topmost=False):
         self._tasks = tasks
         self._save_fields = save_fields
         self.callback = callback
@@ -58,7 +58,7 @@ class SettingsDialog:
 
         self.dialog = create_dialog(parent, "设置", topmost)
         self.dialog.protocol("WM_DELETE_WINDOW", self._close)
-        self._active_tab = initial_tab if initial_tab in self.TABS else config["current_engine"]
+        self._active_tab = config["current_engine"]
 
         self._build_ui(config)
         self.dialog.bind("<Control-s>", self._save)
@@ -77,6 +77,7 @@ class SettingsDialog:
         self.notebook = ttk.Notebook(main)
         for code in self.TABS:
             self.notebook.add(self._make_tab_frame(code, config), text=self.TAB_LABELS[code])
+        bind_edit_menu(*self.entries.values())
         self.notebook.select(self.TABS.index(self._active_tab))
         self.notebook.bind("<Button-1>", self._select_tab)
 
@@ -328,7 +329,7 @@ class SettingsDialog:
         if timeout is None:
             return
         fields = self._collect_engine_values(code)
-        name = self.TAB_LABELS[code]
+        name = fields.get("name", self.TAB_LABELS[code])
         if code in ENGINE_API_OPTIONS:
             name = ENGINE_API_OPTIONS[code][fields["current_api"]][0]
         config = {"request_timeout_seconds": timeout, "engines": {code: fields}}

@@ -47,10 +47,9 @@ Windows 双击 `run.bat` 时优先使用项目的 `.venv`，否则使用 PATH �
 ### 发布前准备清单
 
 - [ ] **版本与说明**　在 `src/main.py` 更新 `APP_VERSION` 和实际发布日期 `APP_RELEASE_DATE`（YYYY-MM-DD）。根据上个正式版以来用户能感受到的变化撰写发布说明，按需同步 README 和帮助页。
-- [ ] **确定发布提交**　运行 `python -m compileall -q src`，用独立数据验证本次改动。从干净的工作区构建，记录 `git rev-parse HEAD`，并用同一提交打标签。
-- [ ] **构建目录版**　在 Windows 运行 `build.bat`。脚本使用项目 `.venv` 和 PyInstaller 6+，支持 Python 3.8+（排除 3.10.0）。用 `.venv\Scripts\python -c "import sysconfig; print(sysconfig.get_platform())"` 确认打包解释器为 `win-amd64`。
-- [ ] **新建 ZIP**　将 `dist/River Translate/` 中的 `River Translate.exe` 和完整的 `_internal/` 打成 `River.Translate.<tag>.windows-x64.zip`，保留顶层 `River Translate/`。检查条目名唯一、已排除 `user_data/`，并确认 `_internal/` 下有 `LICENSE`、`assets/app.ico` 和 `assets/apply-update.ps1`。如需单文件版，先封存目录版 ZIP，再运行 `build.bat onefile`，两种构建共用输出目录。
-- [ ] **验证最终附件**　将 ZIP 完整解压到空目录，启动程序，核对帮助页的版本和发布日期。涉及更新流程时，用上一正式目录版自带的助手演练升级，验证新版重启、设置和历史保留、备份清理。用 PowerShell 的 `Get-FileHash` 记录这份已测试 ZIP 的 SHA-256。
+- [ ] **确定发布提交**　运行 `python -m compileall -q src package_release.py`，用独立数据验证本次改动。从干净的工作区构建，记录 `git rev-parse HEAD`，并用同一提交打标签。
+- [ ] **生成发布附件**　在 Windows x64 运行 `build.bat release`。脚本用项目 `.venv` 和 PyInstaller 6+ 构建目录版，在 `dist/` 生成按版本命名的 ZIP，并输出 SHA-256。记录摘要供上传后核对。日常构建使用 `build.bat`，单文件版使用 `build.bat onefile`。打包解释器支持 Python 3.8+，排除 3.10.0。
+- [ ] **验证最终附件**　将生成的 ZIP 完整解压到空目录，启动程序，核对帮助页的版本和发布日期。涉及更新流程时，用上一正式目录版自带的助手演练升级，验证新版重启、设置和历史保留、备份清理。
 
 ### 发布与核验
 

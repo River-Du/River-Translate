@@ -50,14 +50,14 @@ class WindowTasks:
         finally:
             self._schedule()
 
-    def close(self, *, wait=False):
+    def close(self):
         self._closed = True
         if self._timer is not None:
             self._root.after_cancel(self._timer)
             self._timer = None
         self._callbacks.clear()
         if self._executor is not None:
-            self._executor.shutdown(wait=wait)
+            self._executor.shutdown(wait=False)
 
 
 def _run(future, operation, args, kwargs):

@@ -28,7 +28,7 @@ from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
 from src.widgets import (
     ERROR_COLOR, FONT_BOLD, ChoiceBox, TextPanes,
-    apply_window_icon, replace_text, set_window_size, setup_style, style_toolbar,
+    apply_window_icon, bind_edit_menu, replace_text, set_window_size, setup_style, style_toolbar,
 )
 
 APP_DISPLAY_NAME = "River Translate"
@@ -183,6 +183,10 @@ class TranslatorApp:
         self.output_text = self.editor.output_text
         self.output_text.tag_configure("error", foreground=ERROR_COLOR)
         self.output_text.tag_configure("status", foreground="#59636D")
+        bind_edit_menu(self.input_text, self.output_text)
+        for field in (self.input_text, self.output_text):
+            field.bind("<<Copy>>", self._copy_selection)
+        self.input_text.bind("<<Cut>>", partial(self._copy_selection, cut=True))
 
     # ========== 快捷键 ==========
 
@@ -377,27 +381,29 @@ class TranslatorApp:
     def _on_translated(self, request, manual_copies, future):
         if request is not self._active_request:
             return
-        if request.text != self.editor.source_text:
-            self._show_output("输入内容已更改，已忽略本次翻译结果", tag="status")
-        else:
-            try:
-                result = future.result()
-            except AuthError as error:
-                self._show_output(str(error), tag="error")
-            except Exception as error:
-                self._show_output(f"错误: {error}", tag="error")
-            else:
-                self._show_output(result, source=request.text)
-                # 从发起翻译到收到译文，期间手动复制的文字优先。
-                if (manual_copies == self._manual_copies and self.auto_copy_var.get()
-                        and self._clipboard.pending_sequence() is None):
-                    self._clipboard.copy(result)
-                if self.history_mgr.max_items:
-                    self._save_history(request, result)
-
         self._set_active_request(None)
-        if self._pending is not None:
-            self.root.after(0, self._run_pending_translation, self._pending)
+        text = self.editor.source_text
+        if self._pending is not None and self._pending.text == text:
+            self._do_translate(self._pending)
+            return
+        self._pending = None
+        if request.text != text:
+            self._show_output("输入内容已更改，已忽略本次翻译结果", tag="status")
+            return
+        try:
+            result = future.result()
+        except AuthError as error:
+            self._show_output(str(error), tag="error")
+        except Exception as error:
+            self._show_output(f"错误: {error}", tag="error")
+        else:
+            self._show_output(result, source=request.text)
+            # 从发起翻译到收到译文，期间手动复制的文字优先。
+            if (manual_copies == self._manual_copies and self.auto_copy_var.get()
+                    and self._clipboard.pending_sequence() is None):
+                self._clipboard.copy(result)
+            if self.history_mgr.max_items:
+                self._save_history(request, result)
 
     def _save_history(self, request, result):
         entry = {
@@ -409,10 +415,6 @@ class TranslatorApp:
             "time": datetime.now().isoformat(timespec="seconds"),
         }
         self._history_tasks.submit(self.history_mgr.add, entry)
-
-    def _run_pending_translation(self, pending):
-        if self._pending is pending:
-            self._do_translate(pending)
 
     def _set_active_request(self, request):
         self._active_request = request
@@ -439,15 +441,26 @@ class TranslatorApp:
         self.src_combo.select(tgt)
         self.tgt_combo.select(src)
 
-        if self._result_text:
+        if self._result_text and self._translated_source == self.editor.source_text:
             replace_text(self.input_text, self._result_text)
         self._show_output("")
         self._on_selection_change()
         self.input_text.focus_set()
 
     def _copy_text(self, text):
-        if self._clipboard.copy(text):
+        copied = self._clipboard.copy(text)
+        if copied:
             self._manual_copies += 1
+        return copied
+
+    def _copy_selection(self, event, *, cut=False):
+        field = event.widget
+        selection = field.tag_ranges(tk.SEL)
+        if selection:
+            copied = self._copy_text(field.get(*selection))
+            if cut and copied:
+                field.event_generate("<<Clear>>")
+        return "break"
 
     def _do_clear(self):
         self._cancel_translation()
