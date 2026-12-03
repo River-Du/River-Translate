@@ -447,6 +447,7 @@ class TranslatorApp:
             self.src_combo.select(tgt)
             self.tgt_combo.select(src)
             self._save_selection()
+        self._on_input_change()
         self.input_text.focus_set()
 
     def _swap_with_result(self, _event):
@@ -455,7 +456,6 @@ class TranslatorApp:
                 replace_text(self.input_text, self._result_text)
             self._show_output("")
             self._swap_languages()
-            self._on_input_change()
         return "break"
 
     def _copy_text(self, text):
