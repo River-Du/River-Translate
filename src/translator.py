@@ -311,10 +311,10 @@ class BaiduTranslator(BaseTranslator):
 
 class OpenAITranslator(BaseTranslator):
     def __init__(self, config):
-        self.api_key = str(config.get("api_key") or "")
-        self.base_url = str(config.get("base_url") or "").strip()
-        self.model = str(config.get("model") or "").strip()
-        self.instructions = str(config.get("domain") or "").strip()
+        self.api_key = config.get("api_key", "")
+        self.base_url = config.get("base_url", "")
+        self.model = config.get("model", "")
+        self.instructions = config.get("domain", "")
 
     def translate(self, text, source_lang, target_lang):
         if not self.base_url:

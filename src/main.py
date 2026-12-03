@@ -383,7 +383,7 @@ class TranslatorApp:
             try:
                 result = future.result()
             except AuthError as error:
-                self._show_output(str(error) or "请先配置 API 密钥", tag="error")
+                self._show_output(str(error), tag="error")
             except Exception as error:
                 self._show_output(f"错误: {error}", tag="error")
             else:

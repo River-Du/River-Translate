@@ -323,14 +323,11 @@ class HistoryManager:
             _write_json(self.path, [normalized, *islice(older, self.max_items - 1)])
 
     def delete(self, entry):
-        """删除选中的那一条，并返回最新的可见记录。其他窗口已替换的记录予以保留。"""
-        selected = self._normalize_entry(entry)
-        if selected is None:
-            return self.get_all()
+        """按历史列表中的完整记录删除，保留其他窗口已替换的记录。"""
         with _json_lock(self.path):
             records = self._read()
             for index, record in enumerate(records):
-                if self._normalize_entry(record) == selected:
+                if self._normalize_entry(record) == entry:
                     del records[index]
                     _write_json(self.path, records)
                     break
