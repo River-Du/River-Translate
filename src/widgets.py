@@ -24,8 +24,9 @@ FIELD_TEXT = "#202830"
 ERROR_COLOR = "#AD3039"
 SUCCESS_COLOR = "#236943"
 
+_NON_ALNUM = re.compile(r"[\W_]+")
 _HAN_KANA_RUN = re.compile(
-    r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002ffff\U00030000-\U0003ffff]+"
+    r"[\u3005\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff]+"
 )
 
 
@@ -115,11 +116,20 @@ def replace_text(widget, text, tags=()):
     widget.yview_moveto(0)
 
 
+def _prefers_char_wrap(line):
+    """只比较字母和数字，空格和标点不影响段落的换行方式。"""
+    if line.isascii() or not _HAN_KANA_RUN.search(line):
+        return False
+    content = _NON_ALNUM.sub("", line)
+    other_count = len(_HAN_KANA_RUN.sub("", content))
+    return len(content) - other_count > other_count
+
+
 def update_text_wrap(field, text):
     """汉字或假名占多数的段落按字换行，其余沿用 Text 原生的按词换行。"""
     ranges = []
     for number, line in enumerate(text.split("\n"), 1):
-        if line.isascii() or 2 * len(_HAN_KANA_RUN.sub("", line)) >= len(line):
+        if not _prefers_char_wrap(line):
             continue
         start, end = f"{number}.0", f"{number + 1}.0"
         if ranges and ranges[-1] == start:
