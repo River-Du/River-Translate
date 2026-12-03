@@ -57,10 +57,11 @@ def style_toolbar(parent):
     families = parent.tk.splitlist(parent.tk.call("font", "families"))
     family = next((name for name in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if name in families), None)
     icon_family = family or parent.tk.call("font", "actual", FONT, "-family")
-    font = (icon_family, parent.tk.call("font", "actual", FONT, "-size"), "bold")
+    font = (icon_family, parent.tk.call("font", "actual", FONT, "-size"))
     style = ttk.Style(parent)
     style.configure("Icon.TButton", font=font, anchor=tk.CENTER, width=0, padding=("4p", "2p"), default=tk.NORMAL)
-    style.map("Icon.TButton", foreground=[("selected", ACCENT_COLOR)], relief=[("selected", tk.SUNKEN)])
+    style.map("Icon.TButton", font=[("selected", (*font, "bold"))],
+              foreground=[("selected", ACCENT_COLOR)], relief=[("selected", tk.SUNKEN)])
     return ("\ue718", "\ue713", "\ue897") if family else ("📌", "⚙", "?")
 
 
