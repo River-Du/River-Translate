@@ -134,6 +134,13 @@ def _api_credentials(engine, config):
     return mode, str(key or "")
 
 
+def translation_options_changed(engine, previous, current):
+    """判断当前翻译接口用到的配置是否改变。"""
+    if engine in ENGINE_API_OPTIONS:
+        return _api_credentials(engine, previous) != _api_credentials(engine, current)
+    return any(previous[key] != current[key] for key in current.keys() - {"name", "max_chars"})
+
+
 def _is_html_page(text, content_type=""):
     media_type = content_type.partition(";")[0].strip().lower()
     return media_type in ("text/html", "application/xhtml+xml") or bool(

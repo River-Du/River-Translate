@@ -23,7 +23,7 @@ from src.config import LANGUAGES, ConfigManager, HistoryManager, engine_names
 from src.desktop import ClipboardMonitor, configure_windows_process
 from src.settings import SettingsDialog
 from src.tasks import WindowTasks
-from src.translator import AuthError, TranslationRequest
+from src.translator import AuthError, TranslationRequest, translation_options_changed
 from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
 from src.widgets import (
@@ -253,7 +253,9 @@ class TranslatorApp:
         self._pending = None
         if not auto_translate or not self.auto_translate_var.get() or self._settings_window is not None:
             return
-        if not text.strip() or (self._active_request is not None and text == self._active_request.text):
+        if not text.strip() or text == self._translated_source:
+            return
+        if self._active_request is not None and text == self._active_request.text:
             return
         pending = _PendingTranslation(text, True, self._manual_copies)
         self._auto_translate_job = self.root.after(
@@ -511,9 +513,7 @@ class TranslatorApp:
         self.config.update(fields)
         if self.config["engines"] != previous_engines:
             engine = self.config["current_engine"]
-            settings = self.config["engines"][engine]
-            translation_fields = settings.keys() - {"name", "max_chars"}
-            if any(settings[key] != previous_engines[engine][key] for key in translation_fields):
+            if translation_options_changed(engine, previous_engines[engine], self.config["engines"][engine]):
                 self._translated_source = None
             self.engine_combo.set_choices(engine_names(self.config), engine)
             self._update_char_count(self.editor.source_text)
