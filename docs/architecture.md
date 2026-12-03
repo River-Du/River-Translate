@@ -1,54 +1,53 @@
 # 工程结构与文件职责
 
-应用代码在 `src/`。仓库根目录放置启动和构建工具，`assets/` 存放图标及随目录版分发的更新助手。查找某项行为时，可先看下列入口，再按文件表定位实现。
+River Translate 的应用代码在 `src/`，启动和构建脚本在仓库根目录，图标与 Windows 更新助手在 `assets/`。界面通过主窗口协调翻译、剪贴板和数据写入。定位问题时，可以从触发操作的窗口沿下列流程查到负责模块。
+
+## 主要流程
+
+| 操作 | 数据怎样流动 |
+| --- | --- |
+| 翻译一段原文 | `TranslatorApp._do_translate()` 检查原文和字数，`TranslationRequest.from_config()` 固定本次使用的语言、客户端和超时。`WindowTasks` 在后台执行翻译。主线程的 `_on_translated()` 核对当前请求和原文，再显示译文、处理译后复制和写入历史。 |
+| 编辑、交换语言或接收剪贴板文字 | 主窗口分别处理原文显示和翻译触发。编辑及交换方向共用自动翻译的延时，外部复制的新原文可立即提交。历史回填直接恢复保存的译文。剪贴板序号由 `ClipboardMonitor` 管理。 |
+| 测试和保存设置 | 设置页持有表单草稿。测试连接用当前参数创建客户端。保存时校验所有页签，将快照交给配置队列。写盘成功后主窗口应用该快照，表单保留写盘期间的新输入。历史使用另一条有序队列。 |
+| 检查并安装更新 | 帮助页发起查询并显示结果。`updates.py` 比较版本、选择附件并校验下载。Windows x64 目录版由当前安装自带的 PowerShell 助手等待旧进程退出，再替换文件。新版主窗口完成初始化后确认启动，助手随即清理备份。 |
 
 ## 应用源码
 
-- **一次翻译。** 主窗口创建 `TranslationRequest`，由 `WindowTasks` 在后台调用客户端。结果回到主线程后，主窗口核对请求和原文，再显示译文、按设置复制和记录历史。排队、语言交换与剪贴板优先级均在主窗口协调。具体跟踪步骤见[开发时从哪里入手](guides.md#开发时从哪里入手)。
-- **一次保存。** 设置页提交本次修改的字段，主窗口交给配置队列，`ConfigManager` 在锁内合并并写盘。写入成功后再将提交的值应用到主窗口。历史读写使用独立队列。
-- **一次更新。** 帮助页显示操作和进度，`updates.py` 查询发布信息、下载并校验附件。Windows 目录版由当前安装自带的 PowerShell 助手在程序退出后替换文件。
-
-| 文件 | 职责 |
+| 文件 | 负责什么 |
 | --- | --- |
-| [src/main.py](../src/main.py) | 应用入口和主窗口。连接手动翻译、自动翻译和复制即译，管理当前请求、待译原文和译文，响应交换、终止、复制与历史回填。维护软件名称、版本、作者和发布日期，供帮助页展示。更新检查共用该版本号。 |
-| [src/translator.py](../src/translator.py) | 定义请求快照和翻译客户端，解析「自动中英」的目标语言。各客户端转换语言编号、提交请求和提取译文，共用 HTTP 错误处理。 |
-| [src/config.py](../src/config.py) | 定义数据路径、语言和配置规则。`ConfigManager` 校验字段并合并不同窗口的修改，合并结果有变化时才写盘。`HistoryManager` 负责去重、条数限制和删除。两个文件分别加锁并原子替换。 |
-| [src/tasks.py](../src/tasks.py) | 将后台操作和 Tk 回调连接起来。不同网络请求可独立完成，配置和历史各自按提交顺序读写。窗口关闭时移除界面回调，文件队列继续处理已接收的操作。 |
-| [src/widgets.py](../src/widgets.py) | 管理字体、控件样式、滚动条和子窗口布局。`ChoiceBox` 将显示名称映射到稳定编号。`TextPanes` 管理两栏分隔条、等量伸缩和最小高度。两个文本框共用按段落选择换行方式的逻辑。 |
-| [src/settings.py](../src/settings.py) | 管理设置页签和表单。测试连接读取当前引擎，保存时校验全部页签。主窗口尺寸可单独提交。写盘成功后通知主窗口，其他未提交的修改留在草稿中。 |
-| [src/views.py](../src/views.py) | 历史表格显示原文摘要和时间，按表格行标识找到完整记录，供右键菜单、回填和删除共用。原文列随窗口伸缩，时间列可手动调宽。帮助窗口显示使用指南，底栏提供主页、更新检查、下载进度和取消操作。 |
-| [src/desktop.py](../src/desktop.py) | 配置 Windows DPI 感知和任务栏标识，调用系统文件管理器打开目录。`ClipboardMonitor` 负责读写剪贴板，在 Windows 上按序号区分外部复制和程序自己的复制。 |
-| [src/updates.py](../src/updates.py) | 查询 GitHub 正式版并比较版本。为 Windows x64 目录版选择可验证的附件，校验下载大小、SHA-256 和包内布局，将安装交给更新助手，并在新版启动后写入确认。 |
-| [src/__init__.py](../src/__init__.py) | 将 `src` 标记为 Python 包，供应用模块统一通过 `src.*` 导入。 |
+| [src/main.py](../src/main.py) | 程序入口和主窗口。协调翻译请求的排队、终止与交付，处理语言交换、剪贴板优先级和历史回填。软件名、版本号、作者和发布日期也在这里定义。 |
+| [src/translator.py](../src/translator.py) | 翻译请求、客户端工厂和各引擎协议。解析「自动中英」的实际目标语言，共用请求和错误处理，各客户端负责语言映射、认证参数和译文提取。 |
+| [src/config.py](../src/config.py) | 数据路径、稳定编号和配置字段规则。`ConfigManager` 合并修改、校验并写入配置，`HistoryManager` 管理历史去重、条数限制和删除。两个文件分别加锁并原子替换。 |
+| [src/tasks.py](../src/tasks.py) | 在后台执行任务，通过 Tk 主线程交付结果。网络请求可以独立完成，文件队列按提交顺序处理。窗口关闭后，已接收的文件写入继续完成。 |
+| [src/desktop.py](../src/desktop.py) | 与操作系统交互，包括 Windows DPI 感知、任务栏标识、打开数据目录和剪贴板。Windows 上用剪贴板序号识别外部复制。 |
+| [src/widgets.py](../src/widgets.py) | 共用的字体、控件样式、子窗口布局和正文编辑操作。`ChoiceBox` 对应显示名与稳定编号，`TextPanes` 负责分隔条、等量伸缩和两行最小高度。显示折行在这里按段落处理。 |
+| [src/settings.py](../src/settings.py) | 设置窗口、各页签草稿、校验与保存反馈。负责测试当前连接、忽略过期测试结果，以及单独保存主窗口尺寸。 |
+| [src/views.py](../src/views.py) | 历史窗口与帮助窗口。历史表格将摘要行关联到完整记录，供复制、回填和删除使用。帮助正文在 `_help_sections()`，底栏负责版本检查和下载交互。 |
+| [src/updates.py](../src/updates.py) | 查询 GitHub 正式版、比较版本、识别目录版安装，按附件名、大小和 SHA-256 选择及校验更新包，检查包内布局，并与更新助手交接。 |
+| [src/__init__.py](../src/__init__.py) | 将 `src` 标记为 Python 包，供各模块通过 `src.*` 导入。 |
+
+增加语言、引擎或配置字段的具体入口见[常见开发任务](guides.md#开发时从哪里入手)。
 
 ## 启动、构建与更新脚本
 
-| 文件 | 职责 |
+| 文件 | 负责什么 |
 | --- | --- |
-| [run.bat](../run.bat) | 从 Windows 双击运行源码。优先选择项目虚拟环境里的 `pythonw.exe`，以仓库为工作目录启动 `src.main`。 |
-| [build.bat](../build.bat) | 在 `build/` 暂存 PyInstaller 目录版或单文件版，再将产物放入 `dist/River Translate/`，保留 `user_data/`。替换失败时尝试恢复旧运行时。如果构建中途退出，重跑脚本会先处理留下的备份。 |
-| [package_release.py](../package_release.py) | 由 `build.bat release` 调用。检查目录版必需文件，把 EXE 和 `_internal/` 封装为 ZIP，输出路径、字节数和 SHA-256。版本号和附件名规则复用应用代码。 |
-| [assets/apply-update.ps1](../assets/apply-update.ps1) | 随 Windows 目录版分发。收到安装许可并等到旧进程退出后，替换 EXE 和 `_internal/`，再启动新版。启动确认后清理备份，新版提前退出时尝试恢复旧文件。 |
+| [run.bat](../run.bat) | 在 Windows 双击运行源码，以仓库根目录为工作目录，优先使用项目虚拟环境的 `pythonw.exe`。 |
+| [build.bat](../build.bat) | 管理构建用虚拟环境，在 `build/` 暂存 PyInstaller 产物，再替换 `dist/River Translate/` 下的 EXE 和运行文件，保留已有用户数据。替换失败时尝试恢复上一份运行文件。 |
+| [package_release.py](../package_release.py) | 由 `build.bat release` 调用。检查目录版必需文件，封装 ZIP 并输出路径、字节数和 SHA-256。附件名规则与应用更新共用。 |
+| [assets/apply-update.ps1](../assets/apply-update.ps1) | 随 Windows 目录版分发。收到安装许可后替换 EXE 和 `_internal/`，启动新版并等待确认。若新版提前退出，尝试恢复旧文件。 |
 
 ## 文档、资源与仓库文件
 
 | 文件 | 用途 |
 | --- | --- |
-| [README.md](../README.md) | 项目首页，介绍软件、首次翻译与源码启动方式。 |
-| [docs/guides.md](guides.md) | 用户操作、参数含义、异常处理，以及常见开发任务的实现入口。 |
-| [CONTRIBUTING.md](../CONTRIBUTING.md) | 贡献者的设计取舍、验证方法、Git 提交与发布流程。 |
-| [AGENTS.md](../AGENTS.md) | 智能体的修改边界、需保留的行为和交付检查。 |
-| [docs/architecture.md](architecture.md) | 本文，按文件定位实现、脚本和资源，并说明一次翻译怎样经过相关模块。 |
-| [LICENSE](../LICENSE) | MIT 许可正文，规定使用、修改和分发本项目时的授权与版权声明要求。 |
-| [.gitignore](../.gitignore) | 让 Git 忽略用户配置与翻译历史、虚拟环境、缓存、编辑器文件和本地构建产物。 |
-| [assets/app.svg](../assets/app.svg) | 可编辑的矢量标志，也是 README 首页展示的图标。 |
-| [assets/app.ico](../assets/app.ico) | 包含多个像素尺寸的 Windows 图标。Tk 窗口加载此文件，PyInstaller 也将其用作 EXE 图标并打入资源目录。 |
-| [docs/images/app.png](images/app.png) | 原始图标的位图参考，可用来与重绘的矢量标志比对。 |
-| [docs/images/homepage.png](images/homepage.png) | README 中的主窗口截图，展示原文、译文和翻译控件的布局。 |
-| [docs/images/setting.png](images/setting.png) | 使用指南中的引擎配置示例。 |
-| [docs/images/general.png](images/general.png) | 展示通用设置和保存、恢复主窗口大小的入口。 |
-| [docs/images/history.png](images/history.png) | 使用指南中的历史列表与操作按钮示例。 |
+| [README.md](../README.md) · [docs/guides.md](guides.md) | README 帮用户完成第一次翻译，指南说明日常操作、排错、数据迁移和常见开发任务。 |
+| [docs/architecture.md](architecture.md) · [CONTRIBUTING.md](../CONTRIBUTING.md) · [AGENTS.md](../AGENTS.md) | 本文定位实现与资源。贡献指南记录开发、验证和发布步骤。智能体维护约定规定修改边界、须保留的行为和每轮提交要求。 |
+| [assets/app.svg](../assets/app.svg) · [assets/app.ico](../assets/app.ico) · [docs/images/app.png](images/app.png) | SVG 是可编辑的矢量标志，用于 README。ICO 包含多个尺寸，用于 Windows 窗口、EXE 和随包资源。PNG 是原始图标参考。 |
+| [主窗口截图](images/homepage.png) · [引擎设置](images/setting.png) · [通用设置](images/general.png) · [历史窗口](images/history.png) | 主窗口截图用于 README，其余三张供使用指南对照。 |
+| [LICENSE](../LICENSE) · [.gitignore](../.gitignore) | MIT 许可正文与版权声明随包分发。Git 忽略规则排除个人数据、虚拟环境、缓存和本地构建产物。 |
 
 ## 本地生成的文件
 
-配置和翻译历史分别保存在 `user_data/config.json` 和 `user_data/history.json`。源码运行时以仓库根目录为基准，打包版以 EXE 所在目录为基准。两个管理类使用各自的 `.lock` 文件协调多个窗口。打包产生的 `.venv/`、`build/` 和 `dist/` 分别存放构建环境、中间文件和可运行程序。
+- `user_data/` 保存 `config.json`、`history.json` 及各自的 `.lock` 文件。源码版以仓库根目录为基准，打包版以 EXE 所在目录为基准。迁移方法见[更新与迁移](guides.md#更新与迁移)。
+- `.venv/` 存放构建环境，`build/` 存放可重新生成的中间文件，`dist/` 存放可运行程序和发布附件。构建命令及附件命名见[构建与发布](../CONTRIBUTING.md#构建与发布)。
