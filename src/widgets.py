@@ -128,7 +128,8 @@ def _prefers_char_wrap(line):
 def update_text_wrap(field, text):
     """汉字或假名占多数的段落按字换行，其余沿用 Text 原生的按词换行。"""
     ranges = []
-    for number, line in enumerate(text.split("\n"), 1):
+    lines = () if text.isascii() else text.split("\n")
+    for number, line in enumerate(lines, 1):
         if not _prefers_char_wrap(line):
             continue
         start, end = f"{number}.0", f"{number + 1}.0"
