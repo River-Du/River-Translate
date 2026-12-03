@@ -311,20 +311,16 @@ class HistoryManager:
             return []
 
     def add(self, entry):
+        if not self.max_items:
+            return
         normalized = self._normalize_entry(entry)
         if normalized is None:
-            return False
-        if self.max_items == 0:
-            return True  # 暂停记录，保留已有历史。
+            return
         dedupe_key = _history_key(normalized)
-        try:
-            with _json_lock(self.path):
-                entries = self._normalized_entries(self._read())
-                older = (item for item in entries if _history_key(item) != dedupe_key)
-                _write_json(self.path, [normalized, *islice(older, self.max_items - 1)])
-            return True
-        except (OSError, ValueError):
-            return False
+        with _json_lock(self.path):
+            entries = self._normalized_entries(self._read())
+            older = (item for item in entries if _history_key(item) != dedupe_key)
+            _write_json(self.path, [normalized, *islice(older, self.max_items - 1)])
 
     def delete(self, entry):
         """删除选中的那一条，并返回最新的可见记录。其他窗口已替换的记录予以保留。"""

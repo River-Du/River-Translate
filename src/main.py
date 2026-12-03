@@ -63,7 +63,6 @@ class TranslatorApp:
         self._config_tasks = WindowTasks(self.root, ordered=True)
         self.history_mgr = HistoryManager(max_items=self.config["history_max_items"])
         self._history_tasks = WindowTasks(self.root, ordered=True)
-        self._history_save = None
         self._clipboard = ClipboardMonitor(self.root, self._translate_clipboard_text)
 
         # 用刚加载的快照在后台补齐配置文件。
@@ -85,7 +84,7 @@ class TranslatorApp:
         self._setup_ui()
         self._apply_topmost(save=False)
         self._update_char_count("")
-        self.editor.update_minimum_size()
+        self.editor.set_initial_minimum_size()
         self.root.bind("<Escape>", self._on_global_clear)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self.root.deiconify()
@@ -409,15 +408,7 @@ class TranslatorApp:
             "engine": request.engine,
             "time": datetime.now().isoformat(timespec="seconds"),
         }
-        self._history_save = self._history_tasks.submit(
-            self.history_mgr.add, entry, on_done=self._on_history_saved
-        )
-
-    def _on_history_saved(self, future):
-        if future is self._history_save:
-            self._history_save = None
-            if not future.result():
-                self.editor.set_notice("历史未保存，请检查 history.json 和目录权限。")
+        self._history_tasks.submit(self.history_mgr.add, entry)
 
     def _run_pending_translation(self, pending):
         if self._pending is pending:
@@ -435,8 +426,6 @@ class TranslatorApp:
         """显示译文或提示。记录译文对应的原文，供复制、交换和剪贴板去重使用。"""
         self._result_text = text if source is not None and text.strip() else ""
         self._translated_source = source if self._result_text else None
-        self._history_save = None
-        self.editor.set_notice()
         self.copy_btn.state(["!disabled" if self._result_text else "disabled"])
         self.output_text.configure(state=tk.NORMAL)
         replace_text(self.output_text, text, (tag,) if tag else ())

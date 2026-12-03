@@ -45,14 +45,6 @@ CJK_CHARACTER_NAME_PREFIXES = (
     "CJK COMPATIBILITY IDEOGRAPH-",
 )
 
-CJK_CODEPOINT_RANGES = (
-    (0x3400, 0x4DBF),
-    (0xF900, 0xFAFF),
-    (0x20000, 0x2A6DF),
-    (0x2A700, 0x2EBEF),
-    (0x30000, 0x3134F),
-)
-
 BAIDU_AUTH_ERROR_CODES = ("52003", "58000", "58002", "90107")
 BAIDU_NETWORK_ERROR_CODES = ("52001", "52002")
 BAIDU_QUOTA_ERROR_CODES = ("54003", "54004", "54005")
@@ -67,24 +59,13 @@ def resolve_target_language(target_language: str, text: str) -> str:
 
     han = other_letters = 0
     for character in text:
-        if is_chinese_character(character):
+        if not character.isalpha():
+            continue
+        if unicodedata.name(character, "").startswith(CJK_CHARACTER_NAME_PREFIXES):
             han += 1
-        elif character.isalpha():
+        else:
             other_letters += 1
     return "en" if 3 * han > other_letters else "zh"
-
-
-def is_chinese_character(character: str) -> bool:
-    """判断单个字符是否为 CJK 汉字，并兼容旧版 Python 的 Unicode 数据库。"""
-    if len(character) != 1 or character < "\u3400":
-        return False
-    if "\u4e00" <= character <= "\u9fff":
-        return True
-    name = unicodedata.name(character, "")
-    if name:
-        return name.startswith(CJK_CHARACTER_NAME_PREFIXES)
-    codepoint = ord(character)
-    return any(start <= codepoint <= end for start, end in CJK_CODEPOINT_RANGES)
 
 
 class TranslationError(Exception):

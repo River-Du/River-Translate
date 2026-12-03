@@ -19,7 +19,6 @@ FONT_BOLD = "RiverHeadingFont"
 
 FIELD_BORDER = "#B9C3CC"
 FIELD_TEXT = "#202830"
-WARNING_COLOR = "#9A4300"
 ERROR_COLOR = "#AD3039"
 SUCCESS_COLOR = "#236943"
 
@@ -179,13 +178,10 @@ class TextPanes(ttk.Frame):
         self.sash.grid(row=2, column=0, sticky="ew")
         self.output_header = ttk.Frame(self)
         self.output_header.grid(row=3, column=0, sticky="ew", pady=(0, 4))
-        self.notice = StatusLabel(self)
-        self.output_text = add_scrollable_field(self, 5, tk.Text, state=tk.DISABLED,
+        self.output_text = add_scrollable_field(self, 4, tk.Text, state=tk.DISABLED,
                                                 background="#F3F7FB", **text_options)
 
         self._split_difference = 0
-        self._pane_min_height = 0
-        self.bind("<Configure>", self._on_pane_resize)
         for button in (1, 2):
             self.sash.bind(f"<ButtonPress-{button}>", self._start_sash_drag)
             self.sash.bind(f"<B{button}-Motion>", self._drag_text_sash)
@@ -196,24 +192,12 @@ class TextPanes(ttk.Frame):
         """保留用户输入的换行，只排除 Tk 自动附加的最后一个换行。"""
         return self.input_text.get("1.0", "end-1c")
 
-    def set_notice(self, message=""):
-        if message:
-            self.notice.set(message, WARNING_COLOR)
-            self.notice.grid(row=4, column=0, sticky="ew", pady=(0, 2))
-        elif self.notice.winfo_manager():
-            self.notice.grid_remove()
-        else:
-            return
-        self.update_minimum_size()
-
-    def update_minimum_size(self):
+    def set_initial_minimum_size(self):
         window = self.winfo_toplevel()
         window.update_idletasks()
-        # 拖动产生的行间距属于可分配空间，不计入两行正文所需的最小高度。
-        padding = abs(self._split_difference)
-        self._pane_min_height = self.winfo_reqheight() - padding
-        window.minsize(window.winfo_reqwidth(), window.winfo_reqheight() - padding)
-        self._set_text_split(self._split_difference)
+        self._pane_min_height = self.winfo_reqheight()
+        window.minsize(window.winfo_reqwidth(), window.winfo_reqheight())
+        self.bind("<Configure>", self._on_pane_resize)
 
     def _start_sash_drag(self, event):
         self._drag_origin = event.y_root, self._split_difference
@@ -231,4 +215,4 @@ class TextPanes(ttk.Frame):
         if difference != self._split_difference:
             self._split_difference = difference
             self.rowconfigure(1, pad=max(0, difference))
-            self.rowconfigure(5, pad=max(0, -difference))
+            self.rowconfigure(4, pad=max(0, -difference))
