@@ -26,7 +26,13 @@ River Translate 的应用代码在 `src/`，启动和构建脚本在仓库根目
 | [src/updates.py](../src/updates.py) | 查询 GitHub 正式版、比较版本、识别目录版安装，按附件名、大小和 SHA-256 选择及校验更新包，检查包内布局，并与更新助手交接。 |
 | [src/__init__.py](../src/__init__.py) | 将 `src` 标记为 Python 包，供各模块通过 `src.*` 导入。 |
 
-增加语言、引擎或配置字段的具体入口见[常见开发任务](guides.md#开发时从哪里入手)。
+## 扩展入口
+
+| 变更 | 涉及的实现与验证 |
+| --- | --- |
+| 增加语种 | 在 `config.LANGUAGES` 添加稳定编号和显示名，补齐 `translator.py` 中百度与 DeepL 的语言映射。分别验证源语言、目标语言和旧历史回填。DeepL 的英语目标使用 `EN-US`。 |
+| 接入翻译服务 | 兼容 Chat Completions 的服务可以直接使用现有 AI 配置。接入新协议时，在 `config.py` 定义默认字段，在 `translator.py` 实现客户端并接入工厂，在 `settings.py` 提供相应字段。多接口引擎通过 `ENGINE_API_OPTIONS` 关联接口与密钥。用测试连接和主窗口翻译验证同一组参数。 |
+| 增加配置项 | 在 `DEFAULT_CONFIG` 定义默认值，数值范围沿用现有字段校验。明确由主窗口自动保存还是由设置表单提交。用缺少该字段的旧配置验证启动、保存和重开；字段改名时迁移有效旧值。 |
 
 ## 启动、构建与更新脚本
 
@@ -41,7 +47,7 @@ River Translate 的应用代码在 `src/`，启动和构建脚本在仓库根目
 
 | 文件 | 用途 |
 | --- | --- |
-| [README.md](../README.md) · [docs/guides.md](guides.md) | README 帮用户完成第一次翻译，指南说明日常操作、排错、数据迁移和常见开发任务。 |
+| [README.md](../README.md) · [docs/guides.md](guides.md) | README 介绍软件特色、下载和首次翻译。使用指南详述操作、设置、API 获取、本地数据和故障处理。 |
 | [docs/architecture.md](architecture.md) · [CONTRIBUTING.md](../CONTRIBUTING.md) · [AGENTS.md](../AGENTS.md) | 本文定位实现与资源。贡献指南记录开发、验证和发布步骤。智能体维护约定规定修改边界、须保留的行为和每轮提交要求。 |
 | [assets/app.svg](../assets/app.svg) · [assets/app.ico](../assets/app.ico) · [docs/images/app.png](images/app.png) | SVG 是可编辑的矢量标志，用于 README。ICO 包含多个尺寸，用于 Windows 窗口、EXE 和随包资源。PNG 是原始图标参考。 |
 | [主窗口截图](images/homepage.png) · [引擎设置](images/setting.png) · [通用设置](images/general.png) · [历史窗口](images/history.png) | 主窗口截图用于 README，其余三张供使用指南对照。 |
