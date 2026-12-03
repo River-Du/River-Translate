@@ -35,7 +35,7 @@ from src.widgets import (
 APP_DISPLAY_NAME = "River Translate"
 APP_VERSION = "V1.7.0"
 APP_AUTHOR = "River Du"
-APP_RELEASE_DATE = "2026-12-03"
+APP_RELEASE_DATE = "2026-12-04"
 TARGET_LANGUAGE_DISPLAY = {**LANGUAGES, "auto": "自动中英"}
 TRANSLATE_BUTTON_OPTIONS = {"text": "翻译", "bg": ACCENT_COLOR, "activebackground": "#106EBE"}
 STOP_BUTTON_OPTIONS = {"text": "终止", "bg": "#D83B01", "activebackground": "#A4262C"}
