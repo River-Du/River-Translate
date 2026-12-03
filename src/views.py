@@ -56,7 +56,7 @@ def _help_sections(app_name, version, author, release_date):
 
 
 def open_help(parent, app_name, version, tasks, close_app, *, author, release_date, topmost=False):
-    window = create_dialog(parent, f"帮助 · {app_name} {version}", topmost)
+    window = create_dialog(parent, "帮助", topmost)
     main = ttk.Frame(window, padding=DIALOG_PADDING)
     main.pack(fill=tk.BOTH, expand=True)
     footer = _UpdateFooter(main, version, tasks, close_app)
