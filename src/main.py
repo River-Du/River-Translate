@@ -27,7 +27,7 @@ from src.translator import AuthError, TranslationRequest, translation_options_ch
 from src.updates import confirm_update_startup
 from src.views import HistoryDialog, open_help
 from src.widgets import (
-    ACCENT_COLOR, ERROR_COLOR, FONT_BOLD, ChoiceBox, TextPanes,
+    ACCENT_COLOR, ERROR_COLOR, FONT_BOLD, FONT_TEXT, ChoiceBox, TextPanes,
     apply_window_icon, bind_edit_menu, replace_text, set_window_size, setup_style, style_toolbar,
     text_selection, update_text_wrap,
 )
@@ -134,7 +134,7 @@ class TranslatorApp:
         header.rowconfigure((0, 2), uniform="choices")
 
         # ---- 引擎、设置和置顶 ----
-        ttk.Label(header, text="引擎", font=FONT_BOLD).grid(row=0, column=0, sticky=tk.W)
+        ttk.Label(header, text="引擎", font=FONT_TEXT).grid(row=0, column=0, sticky=tk.W)
         self.engine_combo = self._add_choice("current_engine", engine_names(self.config), row=0, column=1)
 
         toolbar = ttk.Frame(header)

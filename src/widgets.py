@@ -56,7 +56,8 @@ def style_toolbar(parent):
     """工具栏共用按钮边框，按可用字体返回图钉、齿轮和问号。"""
     families = parent.tk.splitlist(parent.tk.call("font", "families"))
     family = next((name for name in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if name in families), None)
-    font = (family, parent.tk.call("font", "actual", FONT, "-size")) if family else FONT
+    icon_family = family or parent.tk.call("font", "actual", FONT, "-family")
+    font = (icon_family, parent.tk.call("font", "actual", FONT, "-size"), "bold")
     style = ttk.Style(parent)
     style.configure("Icon.TButton", font=font, anchor=tk.CENTER, width=0, padding=("4p", "2p"), default=tk.NORMAL)
     style.map("Icon.TButton", foreground=[("selected", ACCENT_COLOR)], relief=[("selected", tk.SUNKEN)])
