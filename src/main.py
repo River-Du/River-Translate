@@ -227,7 +227,10 @@ class TranslatorApp:
             combo.selection_clear()
             if combo.code != self.config[field]:
                 self._save_selection()
-                self._on_input_change()
+                text = self.editor.source_text
+                if field == "current_engine":
+                    self._update_char_count(text)
+                self._schedule_auto_translate(text)
 
         combo.bind("<<ComboboxSelected>>", selected)
         # 列表展开时保留原生焦点，收起后可直接在原文框继续输入。
@@ -240,19 +243,26 @@ class TranslatorApp:
 
     def _on_text_modified(self, event):
         if self.input_text.edit_modified():
-            self._on_input_change()
-
-    def _on_input_change(self, text=None, *, auto_translate=True):
-        self.input_text.edit_modified(False)
-        if text is None:
             text = self.editor.source_text
+            self._refresh_input(text)
+            self._schedule_auto_translate(text)
+
+    def _replace_input(self, text):
+        replace_text(self.input_text, text)
+        self._refresh_input(text)
+
+    def _refresh_input(self, text):
+        # 已同步处理本次修改，避免排队的 <<Modified>> 再次刷新或触发翻译。
+        self.input_text.edit_modified(False)
         update_text_wrap(self.input_text, text)
         self._update_char_count(text)
+
+    def _schedule_auto_translate(self, text):
         self._cancel_auto_translate()
         if self._pending is not None and self._pending.text == text:
             return
         self._pending = None
-        if not auto_translate or not self.auto_translate_var.get() or self._settings_window is not None:
+        if not self.auto_translate_var.get() or self._settings_window is not None:
             return
         if not text.strip() or text == self._translated_source:
             return
@@ -291,7 +301,7 @@ class TranslatorApp:
     def _on_auto_translate_toggle(self):
         self._save_config()
         if self.auto_translate_var.get():
-            self._on_input_change()
+            self._schedule_auto_translate(self.editor.source_text)
         else:
             self._cancel_auto_translate()
             if self._pending is not None and self._pending.automatic:
@@ -309,8 +319,7 @@ class TranslatorApp:
         if not text.strip():
             return
         if text != self.editor.source_text:
-            replace_text(self.input_text, text)
-            self._on_input_change(text, auto_translate=False)
+            self._replace_input(text)
         elif text == self._translated_source:
             return
         self._do_translate()
@@ -447,13 +456,13 @@ class TranslatorApp:
             self.src_combo.select(tgt)
             self.tgt_combo.select(src)
             self._save_selection()
-        self._on_input_change()
+        self._schedule_auto_translate(self.editor.source_text)
         self.input_text.focus_set()
 
     def _swap_with_result(self, _event):
         if self.swap_btn.instate(["!disabled"]):
             if self._translated_source is not None and self._translated_source == self.editor.source_text:
-                replace_text(self.input_text, self._result_text)
+                self._replace_input(self._result_text)
             self._show_output("")
             self._swap_languages()
         return "break"
@@ -475,9 +484,8 @@ class TranslatorApp:
 
     def _do_clear(self):
         self._cancel_translation()
-        replace_text(self.input_text, "")
+        self._replace_input("")
         self._show_output("")
-        self._on_input_change("", auto_translate=False)
         self.input_text.focus_set()
 
     # ========== 设置弹窗 ==========
@@ -545,12 +553,10 @@ class TranslatorApp:
         self.engine_combo.select(entry.get("engine"))
         self.src_combo.select(entry.get("source_lang"))
         self.tgt_combo.select(entry.get("target_lang"))
-        source = entry.get("source_text", "")
-        replace_text(self.input_text, source)
-        self._show_output(entry.get("target_text", ""), source=source)
-
         self._save_config()
-        self._on_input_change(source, auto_translate=False)
+        source = entry.get("source_text", "")
+        self._replace_input(source)
+        self._show_output(entry.get("target_text", ""), source=source)
         self.input_text.focus_set()
 
     # ========== 运行 ==========
