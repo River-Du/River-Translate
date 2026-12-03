@@ -302,16 +302,12 @@ class HistoryManager:
         self.path = Path(path) if path else USER_DATA_DIR / "history.json"
         self.max_items = coerce_config_int("history_max_items", max_items)
 
-    def get_all(self, *, raise_on_error=False):
+    def get_all(self):
         try:
             with _json_lock(self.path, reading=True):
                 records = self._read()
             return self._visible_entries(records)
         except FileNotFoundError:
-            return []
-        except (OSError, ValueError):
-            if raise_on_error:
-                raise
             return []
 
     def add(self, entry):
@@ -334,7 +330,7 @@ class HistoryManager:
         """删除选中的那一条，并返回最新的可见记录。其他窗口已替换的记录予以保留。"""
         selected = self._normalize_entry(entry)
         if selected is None:
-            return self.get_all(raise_on_error=True)
+            return self.get_all()
         with _json_lock(self.path):
             records = self._read()
             for index, record in enumerate(records):
@@ -345,12 +341,9 @@ class HistoryManager:
         return self._visible_entries(records)
 
     def clear(self):
-        try:
-            with _json_lock(self.path):
-                _write_json(self.path, [])
-            return True
-        except OSError:
-            return False
+        with _json_lock(self.path):
+            _write_json(self.path, [])
+        return []
 
     # ------- private -------
 

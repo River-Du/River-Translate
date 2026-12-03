@@ -187,7 +187,6 @@ class HistoryDialog:
 
     def __init__(self, parent, history_mgr, tasks, callback, *, copy_text, topmost=False):
         self._entries = {}
-        self._busy = True
         self.history_mgr = history_mgr
         self._tasks = tasks
         self.callback = callback
@@ -195,8 +194,8 @@ class HistoryDialog:
 
         self.dialog = create_dialog(parent, "翻译历史", topmost)
         self._build_ui()
+        self._run_history(self.history_mgr.get_all)
         show_dialog(self.dialog, parent, 440, modal=True)
-        self._tasks.submit(self.history_mgr.get_all, raise_on_error=True, on_done=self._loaded)
 
     def _build_ui(self):
         main = ttk.Frame(self.dialog, padding=DIALOG_PADDING)
@@ -206,10 +205,11 @@ class HistoryDialog:
         footer.grid(row=1, column=0, sticky=tk.EW, pady=(8, 0))
         footer.columnconfigure(0, weight=1)
 
-        self.status_label = StatusLabel(footer)
-        self.status_label.set("正在读取历史…")
-        self.status_label.grid(row=0, column=0, sticky=tk.EW, padx=(0, 4))
-        self.clear_history_btn = add_footer_button(footer, 1, "清空历史", self._clear)
+        self.count_label = StatusLabel(footer)
+        self.count_label.grid(row=0, column=0, sticky=tk.EW, padx=(0, 4))
+        self.clear_history_btn = add_footer_button(
+            footer, 1, "清空历史", partial(self._run_history, self.history_mgr.clear)
+        )
         self.delete_btn = add_footer_button(footer, 2, "删除", self._delete_selected)
         self.restore_btn = add_footer_button(footer, 3, "回填", self._on_select)
 
@@ -241,7 +241,6 @@ class HistoryDialog:
         self.tree.bind("<Return>", self._on_select)
         self.tree.bind("<Delete>", self._delete_selected)
         self.tree.bind("<<TreeviewSelect>>", self._refresh_buttons)
-        self._refresh_buttons()
 
     def _allow_time_resize(self, event):
         if event.widget is self.tree and self.tree.identify_region(event.x, event.y) == "separator":
@@ -265,12 +264,8 @@ class HistoryDialog:
 
     def _copy_selected(self, field):
         row = self._selected_row()
-        if not row:
-            return
-        if self._copy_text(self._entries[row][field]):
-            self._show_count()
-        else:
-            self.status_label.set("复制失败，请重试。", ERROR_COLOR)
+        if row:
+            self._copy_text(self._entries[row][field])
 
     def _on_double_click(self, event):
         row = self._row_at(event)
@@ -283,19 +278,20 @@ class HistoryDialog:
         self.tree.selection_set(row)
         return "break"
 
-    def _loaded(self, future, error_message="无法读取 history.json", select=None):
+    def _run_history(self, operation, *args, select=None):
+        self._busy = True
+        self._refresh_buttons()
+        self._tasks.submit(operation, *args, on_done=partial(self._loaded, select=select))
+
+    def _loaded(self, future, *, select):
         if not self.dialog.winfo_exists():
             return
         self._busy = False
         try:
             entries = future.result()
         except (OSError, ValueError):
-            self.status_label.set(error_message, ERROR_COLOR)
             self._refresh_buttons()
             return
-        self._show_entries(entries, select)
-
-    def _show_entries(self, entries, select=None):
         self.tree.delete(*self.tree.get_children())
         self._entries.clear()
         for entry in entries:
@@ -308,12 +304,9 @@ class HistoryDialog:
                 self.tree.focus(row)
                 self.tree.see(row)
                 select = None
-        self._show_count()
-        self._refresh_buttons()
-
-    def _show_count(self):
         count, limit = len(self._entries), self.history_mgr.max_items
-        self.status_label.set(f"共 {count}/{limit} 条" if limit else f"共 {count} 条（已暂停记录）")
+        self.count_label.set(f"共 {count}/{limit} 条" if limit else f"共 {count} 条（已暂停记录）")
+        self._refresh_buttons()
 
     @staticmethod
     def _preview(text):
@@ -352,33 +345,7 @@ class HistoryDialog:
             return
         entry = self._entries[row]
         adjacent = self.tree.next(row) or self.tree.prev(row)
-        select = self._entries.get(adjacent)
-        self._set_busy("正在删除记录…")
-        self._tasks.submit(
-            self.history_mgr.delete, entry,
-            on_done=lambda future: self._loaded(future, "删除失败，请检查历史文件和目录权限", select),
-        )
-
-    def _clear(self):
-        if self._busy or not self._entries:
-            return
-        self._set_busy("正在清空历史…")
-        self._tasks.submit(self.history_mgr.clear, on_done=self._cleared)
-
-    def _cleared(self, future):
-        if not self.dialog.winfo_exists():
-            return
-        self._busy = False
-        if not future.result():
-            self.status_label.set("清空失败，请检查数据目录写入权限", ERROR_COLOR)
-            self._refresh_buttons()
-            return
-        self._show_entries([])
-
-    def _set_busy(self, message):
-        self._busy = True
-        self.status_label.set(message)
-        self._refresh_buttons()
+        self._run_history(self.history_mgr.delete, entry, select=self._entries.get(adjacent))
 
     def _refresh_buttons(self, event=None):
         has_history = not self._busy and bool(self._entries)

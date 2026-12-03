@@ -457,10 +457,8 @@ class TranslatorApp:
         self.input_text.focus_set()
 
     def _copy_text(self, text):
-        copied = self._clipboard.copy(text)
-        if copied:
+        if self._clipboard.copy(text):
             self._manual_copies += 1
-        return copied
 
     def _do_clear(self):
         self._cancel_translation()
