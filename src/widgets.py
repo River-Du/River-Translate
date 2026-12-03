@@ -110,34 +110,51 @@ def replace_text(widget, text, tags=()):
     widget.yview_moveto(0)
 
 
+def text_selection(field):
+    """返回正文选区，排除 Tk 在最后一行末尾附加的换行。"""
+    bounds = field.tag_ranges(tk.SEL)
+    if bounds:
+        start, end = bounds
+        if field.compare(end, "==", tk.END):
+            end = "end-1c"
+        if field.compare(start, "<", end):
+            return start, end
+    return ()
+
+
 def bind_edit_menu(*fields):
     """同一窗口的文本框共用右键菜单，编辑操作沿用 Tk 的快捷键事件。"""
     menu = tk.Menu(fields[0].winfo_toplevel(), tearoff=False)
 
-    def popup(event):
+    def popup(event, actions):
         field = event.widget
         field.focus_set()
         if isinstance(field, ttk.Entry):
             selected = field.selection_present()
             if not selected:
                 field.icursor(f"@{event.x}")
-            can_copy = selected and not field.cget("show")  # 密钥框复制出来的只是掩码。
         else:
-            can_copy = field.tag_ranges(tk.SEL)
-            if not can_copy:
+            selected = text_selection(field)
+            if not selected:
                 field.mark_set(tk.INSERT, f"@{event.x},{event.y}")
-        editable = str(field.cget("state")) == tk.NORMAL
         menu.delete(0, tk.END)
-        for label, action, enabled in (
-            ("剪切", "<<Cut>>", editable and can_copy), ("复制", "<<Copy>>", can_copy),
-            ("粘贴", "<<Paste>>", editable), ("全选", "<<SelectAll>>", True),
-        ):
+        for label, action, allowed in actions:
+            enabled = allowed and (selected or action not in ("<<Cut>>", "<<Copy>>"))
             menu.add_command(label=label, command=partial(field.event_generate, action),
                              state=tk.NORMAL if enabled else tk.DISABLED)
         menu.tk_popup(event.x_root, event.y_root)
 
     for field in fields:
-        field.bind("<<ContextMenu>>", popup)
+        editable = str(field.cget("state")) == tk.NORMAL
+        copyable = not (isinstance(field, ttk.Entry) and field.cget("show"))
+        actions = (
+            ("剪切", "<<Cut>>", editable and copyable), ("复制", "<<Copy>>", copyable),
+            ("粘贴", "<<Paste>>", editable), ("全选", "<<SelectAll>>", True),
+        )
+        for _, action, allowed in actions:
+            if not allowed:
+                field.bind(action, lambda _: "break")
+        field.bind("<<ContextMenu>>", partial(popup, actions=actions))
 
 
 def add_footer_button(parent, column, text, command, *, min_chars=7):

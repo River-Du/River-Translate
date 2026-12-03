@@ -29,6 +29,7 @@ from src.views import HistoryDialog, open_help
 from src.widgets import (
     ERROR_COLOR, FONT_BOLD, ChoiceBox, TextPanes,
     apply_window_icon, bind_edit_menu, replace_text, set_window_size, setup_style, style_toolbar,
+    text_selection,
 )
 
 APP_DISPLAY_NAME = "River Translate"
@@ -455,7 +456,7 @@ class TranslatorApp:
 
     def _copy_selection(self, event, *, cut=False):
         field = event.widget
-        selection = field.tag_ranges(tk.SEL)
+        selection = text_selection(field)
         if selection:
             copied = self._copy_text(field.get(*selection))
             if cut and copied:
@@ -508,7 +509,9 @@ class TranslatorApp:
         self.config.update(fields)
         if self.config["engines"] != previous_engines:
             engine = self.config["current_engine"]
-            if self.config["engines"][engine] != previous_engines[engine]:
+            settings = self.config["engines"][engine]
+            translation_fields = settings.keys() - {"name", "max_chars"}
+            if any(settings[key] != previous_engines[engine][key] for key in translation_fields):
                 self._translated_source = None
             self.engine_combo.set_choices(engine_names(self.config), engine)
             self._update_char_count(self.editor.source_text)
