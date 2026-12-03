@@ -157,7 +157,7 @@ def _read_json_response(response):
         if _is_html_page(prefix, response.headers.get("Content-Type", "")):
             raise ParseError("接口返回了网页，请检查接口地址、网络或代理设置") from error
         reason = "响应编码异常" if isinstance(error, UnicodeDecodeError) else "响应格式异常"
-        raise ParseError(f"{reason}，无法解析") from error
+        raise ParseError(reason) from error
 
 
 class BaseTranslator(ABC):
@@ -249,7 +249,7 @@ class DeepLTranslator(BaseTranslator):
 
     def translate(self, text, source_lang, target_lang):
         if not self.api_key:
-            raise AuthError("请先配置 DeepL API 密钥")
+            raise AuthError("请填写 DeepL API Key")
         _validate_language_pair(source_lang, target_lang, LANG_DEEPL)
 
         host = "api-free.deepl.com" if self.current_api == "free" else "api.deepl.com"
@@ -274,7 +274,7 @@ class BaiduTranslator(BaseTranslator):
 
     def translate(self, text, source_lang, target_lang):
         if not self.app_id or not self.secret_key:
-            raise AuthError("请先配置百度翻译 AppID 和 SecretKey")
+            raise AuthError("请填写百度 AppID 和 SecretKey")
         _validate_language_pair(source_lang, target_lang, LANG_BAIDU)
 
         url = "https://fanyi-api.baidu.com/api/trans/vip/translate"
@@ -325,9 +325,9 @@ class OpenAITranslator(BaseTranslator):
 
     def translate(self, text, source_lang, target_lang):
         if not self.base_url:
-            raise AuthError("请先配置 Base URL")
+            raise AuthError("请填写 Base URL")
         if not self.model:
-            raise AuthError("请先配置 Model")
+            raise AuthError("请填写 Model")
         _validate_language_pair(source_lang, target_lang)
 
         url = self._chat_completions_url()
@@ -359,7 +359,7 @@ class OpenAITranslator(BaseTranslator):
         except (KeyError, IndexError, TypeError):
             content = None
         if not isinstance(content, str):
-            raise ParseError("响应格式异常，请检查 Base URL 和 Model 是否正确")
+            raise ParseError("响应格式异常，请核对 Base URL 和 Model")
         content = content.strip()
         if not content:
             raise ParseError("未获得翻译结果")
@@ -371,7 +371,7 @@ class OpenAITranslator(BaseTranslator):
             if url.scheme not in ("http", "https") or not url.hostname or url.port == 0:
                 raise ValueError
         except ValueError:
-            raise AuthError("Base URL 需填写完整的 http:// 或 https:// 地址。若指定端口，请填 1–65535。") from None
+            raise AuthError("Base URL 无效，请检查地址或端口") from None
         path = url.path.rstrip("/")
         if not path.endswith("/chat/completions"):
             path += "/chat/completions" if path.endswith("/v1") else "/v1/chat/completions"
@@ -417,7 +417,7 @@ class GoogleTranslator(BaseTranslator):
 
     def _translate_cloud(self, text, src, tgt):
         if not self.api_key:
-            raise AuthError("请先配置 Google Cloud API Key")
+            raise AuthError("请填写 Google Cloud API Key")
 
         url = "https://translation.googleapis.com/language/translate/v2"
         body = {"q": text, "target": tgt, "format": "text"}

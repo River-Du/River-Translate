@@ -175,7 +175,7 @@ def _normalize_fields(values, defaults):
 class ProviderNameConflict(ValueError):
     def __init__(self, engine, name):
         self.engine = engine
-        super().__init__(f"Provider 名称“{name}”已被使用，请更换名称。")
+        super().__init__(f"Provider 名称“{name}”已被占用")
 
 
 def check_provider_names(engines, *, repair=False):
