@@ -14,7 +14,7 @@
 | [src/translator.py](../src/translator.py) | “自动中英”使用 Python 自带的 Unicode 数据识别汉字。每个汉字计 3 票，其他字母各计 1 票，汉字票数更多时译为英语。各引擎负责转换语言编号、提交请求和提取译文，共用 HTTP 错误处理。 |
 | [src/config.py](../src/config.py) | 定义数据路径、语言和配置规则。`ConfigManager` 校验字段并合并不同窗口的修改，合并结果有变化时才写盘。`HistoryManager` 负责去重、条数限制和删除。两个文件分别加锁并原子替换。 |
 | [src/tasks.py](../src/tasks.py) | 将后台操作和 Tk 回调连接起来。不同网络请求可独立完成，配置和历史各自按提交顺序读写。窗口关闭时移除界面回调，文件队列继续处理已接收的操作。 |
-| [src/widgets.py](../src/widgets.py) | 管理字体、控件样式、滚动条和子窗口的公共布局。`ChoiceBox` 将界面显示的名称映射到稳定编号。`TextPanes` 管理原文和译文的分隔条、等量伸缩和两行最小高度。 |
+| [src/widgets.py](../src/widgets.py) | 管理字体、控件样式、滚动条和子窗口的公共布局。`ChoiceBox` 将显示名称映射到稳定编号。`TextPanes` 管理原文和译文的分隔条、等量伸缩和两行最小高度。两个文本框按段落使用 Tk 的按字或按词换行，仅影响显示。 |
 | [src/settings.py](../src/settings.py) | 管理设置页签和表单。测试连接读取当前引擎，保存时校验全部页签。主窗口尺寸可单独提交。写盘成功后通知主窗口，其他未提交的修改留在草稿中。 |
 | [src/views.py](../src/views.py) | 历史表格显示原文摘要和时间，按表格行标识找到完整记录，供右键菜单、回填和删除共用。原文列随窗口伸缩，时间列可手动调宽。帮助窗口显示使用指南，底栏提供主页、更新检查、下载进度和取消操作。 |
 | [src/desktop.py](../src/desktop.py) | 配置 Windows DPI 感知和任务栏标识，调用系统文件管理器打开目录。`ClipboardMonitor` 负责读写剪贴板，在 Windows 上按序号区分外部复制和程序自己的复制。 |

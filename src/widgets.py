@@ -7,6 +7,7 @@ ChoiceBox 将显示名称映射到稳定的引擎或语言编号。TextPanes 管
 计算分隔条的拖动范围、等量伸缩和两行正文所需的最小高度。
 """
 
+import re
 import tkinter as tk
 from functools import partial
 from tkinter import ttk
@@ -22,6 +23,10 @@ FIELD_BORDER = "#B9C3CC"
 FIELD_TEXT = "#202830"
 ERROR_COLOR = "#AD3039"
 SUCCESS_COLOR = "#236943"
+
+_HAN_KANA_RUN = re.compile(
+    r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002ffff\U00030000-\U0003ffff]+"
+)
 
 
 def setup_style(root):
@@ -108,6 +113,25 @@ def replace_text(widget, text, tags=()):
     widget.replace("1.0", "end-1c", text, tags)
     widget.mark_set(tk.INSERT, "1.0")
     widget.yview_moveto(0)
+
+
+def update_text_wrap(field, text):
+    """汉字或假名占多数的段落按字换行，其余沿用 Text 原生的按词换行。"""
+    ranges = []
+    for number, line in enumerate(text.split("\n"), 1):
+        if line.isascii() or 2 * len(_HAN_KANA_RUN.sub("", line)) >= len(line):
+            continue
+        start, end = f"{number}.0", f"{number + 1}.0"
+        if ranges and ranges[-1] == start:
+            ranges[-1] = end
+        else:
+            ranges.extend((start, end))
+
+    # 连续段落共用一个标签范围；编辑未改变范围时，避免重新排版。
+    if ranges != list(map(str, field.tag_ranges("char_wrap"))):
+        field.tag_remove("char_wrap", "1.0", tk.END)
+        if ranges:
+            field.tag_add("char_wrap", *ranges)
 
 
 def text_selection(field):
@@ -228,6 +252,8 @@ class TextPanes(ttk.Frame):
         self.output_header.grid(row=3, column=0, sticky="ew", pady=(0, 4))
         self.output_text = add_scrollable_field(self, 4, tk.Text, state=tk.DISABLED,
                                                 background="#F3F7FB", **text_options)
+        for field in (self.input_text, self.output_text):
+            field.tag_configure("char_wrap", wrap=tk.CHAR)
 
         self._split_difference = 0
         for button in (1, 2):

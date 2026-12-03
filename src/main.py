@@ -29,7 +29,7 @@ from src.views import HistoryDialog, open_help
 from src.widgets import (
     ERROR_COLOR, FONT_BOLD, ChoiceBox, TextPanes,
     apply_window_icon, bind_edit_menu, replace_text, set_window_size, setup_style, style_toolbar,
-    text_selection,
+    text_selection, update_text_wrap,
 )
 
 APP_DISPLAY_NAME = "River Translate"
@@ -245,6 +245,7 @@ class TranslatorApp:
         self.input_text.edit_modified(False)
         if text is None:
             text = self.editor.source_text
+        update_text_wrap(self.input_text, text)
         self._update_char_count(text)
         self._cancel_auto_translate()
         if self._pending is not None and self._pending.text == text:
@@ -432,6 +433,7 @@ class TranslatorApp:
         self.copy_btn.state(["!disabled" if self._result_text else "disabled"])
         self.output_text.configure(state=tk.NORMAL)
         replace_text(self.output_text, text, (tag,) if tag else ())
+        update_text_wrap(self.output_text, text)
         self.output_text.configure(state=tk.DISABLED)
 
     # ========== 其他操作 ==========
