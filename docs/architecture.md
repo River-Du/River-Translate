@@ -6,14 +6,12 @@
 
 一次翻译从 `TranslatorApp._do_translate()` 开始。主窗口固定本次请求的原文和引擎设置，`WindowTasks` 在后台执行 `TranslationRequest.translate()`。结果回到 Tk 主线程后，主窗口核对请求和原文，再显示译文、按设置复制和记录历史。
 
-主窗口记录译文对应的原文，供语言交换、自动翻译和复制即译共用。已有匹配的译文时可跳过重复请求，手动点击「翻译」仍可重译。切换语言、引擎或修改当前接口使用的参数，会清除这项对应关系。
-
-翻译期间只保留最新的待译原文，关闭「自动翻译」只取消自动请求。每个请求记下发起时的手动复制次数，等待期间若在主窗口或历史页复制了文字，剪贴板会保留用户的复制内容。
+主窗口持有当前请求、最新待译原文，以及已显示译文对应的原文。语言交换和自动翻译共用这份对应关系。`ClipboardMonitor` 跟踪系统剪贴板序号，主窗口另行记录手动复制次数，两者共同决定译文返回时是否还能写入剪贴板。
 
 | 文件 | 职责 |
 | --- | --- |
 | [src/main.py](../src/main.py) | 应用入口和主窗口。连接手动翻译、自动翻译和复制即译，管理当前请求、待译原文和译文，响应交换、终止、复制与历史回填。维护软件名称、版本、作者和发布日期，供帮助页展示。更新检查共用该版本号。 |
-| [src/translator.py](../src/translator.py) | “自动中英”使用 Python 自带的 Unicode 数据识别汉字。每个汉字计 3 票，其他字母各计 1 票，汉字票数更多时译为英语。各引擎负责转换语言编号、提交请求和提取译文，共用 HTTP 错误处理。 |
+| [src/translator.py](../src/translator.py) | 定义请求快照和翻译客户端，解析「自动中英」的目标语言。各客户端转换语言编号、提交请求和提取译文，共用 HTTP 错误处理。 |
 | [src/config.py](../src/config.py) | 定义数据路径、语言和配置规则。`ConfigManager` 校验字段并合并不同窗口的修改，合并结果有变化时才写盘。`HistoryManager` 负责去重、条数限制和删除。两个文件分别加锁并原子替换。 |
 | [src/tasks.py](../src/tasks.py) | 将后台操作和 Tk 回调连接起来。不同网络请求可独立完成，配置和历史各自按提交顺序读写。窗口关闭时移除界面回调，文件队列继续处理已接收的操作。 |
 | [src/widgets.py](../src/widgets.py) | 管理字体、控件样式、滚动条和子窗口的公共布局。`ChoiceBox` 将显示名称映射到稳定编号。`TextPanes` 管理原文和译文的分隔条、等量伸缩和两行最小高度。两个文本框按段落换行，仅影响显示。汉字和假名在该段的字母与数字中超过半数时按字换行，其余按词换行。 |
@@ -36,8 +34,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [README.md](../README.md) | 用户指南，说明下载、日常操作、引擎设置、备份和升级。 |
-| [AGENTS.md](../AGENTS.md) | 维护指南，说明如何运行源码、用独立数据验证改动，以及构建和发布 Windows 版本。 |
+| [README.md](../README.md) | 项目首页，介绍软件、首次翻译与源码启动方式。 |
+| [docs/GUIDES.md](GUIDES.md) | 用户操作、参数含义、异常处理，以及常见开发任务的实现入口。 |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | 贡献者的设计取舍、验证方法、Git 提交与发布流程。 |
+| [AGENTS.md](../AGENTS.md) | 智能体的修改边界、需保留的行为和交付检查。 |
 | [docs/architecture.md](architecture.md) | 本文，按文件定位实现、脚本和资源，并说明一次翻译怎样经过相关模块。 |
 | [LICENSE](../LICENSE) | MIT 许可正文，规定使用、修改和分发本项目时的授权与版权声明要求。 |
 | [.gitignore](../.gitignore) | 让 Git 忽略用户配置与翻译历史、虚拟环境、缓存、编辑器文件和本地构建产物。 |
@@ -45,9 +45,9 @@
 | [assets/app.ico](../assets/app.ico) | 包含多个像素尺寸的 Windows 图标。Tk 窗口加载此文件，PyInstaller 也将其用作 EXE 图标并打入资源目录。 |
 | [docs/images/app.png](images/app.png) | 原始图标的位图参考，可用来与重绘的矢量标志比对。 |
 | [docs/images/homepage.png](images/homepage.png) | README 中的主窗口截图，展示原文、译文和翻译控件的布局。 |
-| [docs/images/setting.png](images/setting.png) | README 中的设置窗口截图，供使用者辨认配置界面。 |
+| [docs/images/setting.png](images/setting.png) | 使用指南中的引擎配置示例。 |
 | [docs/images/general.png](images/general.png) | 展示通用设置和保存、恢复主窗口大小的入口。 |
-| [docs/images/history.png](images/history.png) | README 中的翻译历史截图，展示记录列表的外观。 |
+| [docs/images/history.png](images/history.png) | 使用指南中的历史列表与操作按钮示例。 |
 
 ## 本地生成的文件
 
