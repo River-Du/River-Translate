@@ -1,12 +1,12 @@
 # 工程结构与文件职责
 
-`main.py` 连接 Tk 界面与后台服务。翻译客户端、配置与历史管理、更新程序都可独立于 Tk 使用，下表按职责列出入口。
+应用代码在 `src/`。仓库根目录放置启动和构建工具，`assets/` 存放图标及随目录版分发的更新助手。查找某项行为时，可先看下列入口，再按文件表定位实现。
 
 ## 应用源码
 
-一次翻译从 `TranslatorApp._do_translate()` 开始。主窗口固定本次请求的原文和引擎设置，`WindowTasks` 在后台执行 `TranslationRequest.translate()`。结果回到 Tk 主线程后，主窗口核对请求和原文，再显示译文、按设置复制和记录历史。
-
-主窗口持有当前请求、最新待译原文，以及已显示译文对应的原文。语言交换和自动翻译共用这份对应关系。`ClipboardMonitor` 跟踪系统剪贴板序号，主窗口另行记录手动复制次数，两者共同决定译文返回时是否还能写入剪贴板。
+- **一次翻译。** 主窗口创建 `TranslationRequest`，由 `WindowTasks` 在后台调用客户端。结果回到主线程后，主窗口核对请求和原文，再显示译文、按设置复制和记录历史。排队、语言交换与剪贴板优先级均在主窗口协调。具体跟踪步骤见[开发时从哪里入手](guides.md#开发时从哪里入手)。
+- **一次保存。** 设置页提交本次修改的字段，主窗口交给配置队列，`ConfigManager` 在锁内合并并写盘。写入成功后再将提交的值应用到主窗口。历史读写使用独立队列。
+- **一次更新。** 帮助页显示操作和进度，`updates.py` 查询发布信息、下载并校验附件。Windows 目录版由当前安装自带的 PowerShell 助手在程序退出后替换文件。
 
 | 文件 | 职责 |
 | --- | --- |
@@ -14,7 +14,7 @@
 | [src/translator.py](../src/translator.py) | 定义请求快照和翻译客户端，解析「自动中英」的目标语言。各客户端转换语言编号、提交请求和提取译文，共用 HTTP 错误处理。 |
 | [src/config.py](../src/config.py) | 定义数据路径、语言和配置规则。`ConfigManager` 校验字段并合并不同窗口的修改，合并结果有变化时才写盘。`HistoryManager` 负责去重、条数限制和删除。两个文件分别加锁并原子替换。 |
 | [src/tasks.py](../src/tasks.py) | 将后台操作和 Tk 回调连接起来。不同网络请求可独立完成，配置和历史各自按提交顺序读写。窗口关闭时移除界面回调，文件队列继续处理已接收的操作。 |
-| [src/widgets.py](../src/widgets.py) | 管理字体、控件样式、滚动条和子窗口的公共布局。`ChoiceBox` 将显示名称映射到稳定编号。`TextPanes` 管理原文和译文的分隔条、等量伸缩和两行最小高度。两个文本框按段落换行，仅影响显示。汉字和假名在该段的字母与数字中超过半数时按字换行，其余按词换行。 |
+| [src/widgets.py](../src/widgets.py) | 管理字体、控件样式、滚动条和子窗口布局。`ChoiceBox` 将显示名称映射到稳定编号。`TextPanes` 管理两栏分隔条、等量伸缩和最小高度。两个文本框共用按段落选择换行方式的逻辑。 |
 | [src/settings.py](../src/settings.py) | 管理设置页签和表单。测试连接读取当前引擎，保存时校验全部页签。主窗口尺寸可单独提交。写盘成功后通知主窗口，其他未提交的修改留在草稿中。 |
 | [src/views.py](../src/views.py) | 历史表格显示原文摘要和时间，按表格行标识找到完整记录，供右键菜单、回填和删除共用。原文列随窗口伸缩，时间列可手动调宽。帮助窗口显示使用指南，底栏提供主页、更新检查、下载进度和取消操作。 |
 | [src/desktop.py](../src/desktop.py) | 配置 Windows DPI 感知和任务栏标识，调用系统文件管理器打开目录。`ClipboardMonitor` 负责读写剪贴板，在 Windows 上按序号区分外部复制和程序自己的复制。 |
@@ -27,7 +27,7 @@
 | --- | --- |
 | [run.bat](../run.bat) | 从 Windows 双击运行源码。优先选择项目虚拟环境里的 `pythonw.exe`，以仓库为工作目录启动 `src.main`。 |
 | [build.bat](../build.bat) | 在 `build/` 暂存 PyInstaller 目录版或单文件版，再将产物放入 `dist/River Translate/`，保留 `user_data/`。替换失败时尝试恢复旧运行时。如果构建中途退出，重跑脚本会先处理留下的备份。 |
-| [package_release.py](../package_release.py) | 由 `build.bat release` 调用，检查目录版必需文件，将 EXE 和 `_internal/` 封装为更新器识别的 ZIP，并输出 SHA-256。 |
+| [package_release.py](../package_release.py) | 构建机上的发布工具，由同目录的 `build.bat release` 调用。检查目录版的必需文件，将 EXE 和 `_internal/` 封装为 ZIP，输出附件路径和 SHA-256。版本号和附件名规则复用应用代码。 |
 | [assets/apply-update.ps1](../assets/apply-update.ps1) | 随 Windows 目录版分发。收到安装许可并等到旧进程退出后，替换 EXE 和 `_internal/`，再启动新版。启动确认后清理备份，新版提前退出时尝试恢复旧文件。 |
 
 ## 文档、资源与仓库文件
@@ -35,7 +35,7 @@
 | 文件 | 用途 |
 | --- | --- |
 | [README.md](../README.md) | 项目首页，介绍软件、首次翻译与源码启动方式。 |
-| [docs/GUIDES.md](GUIDES.md) | 用户操作、参数含义、异常处理，以及常见开发任务的实现入口。 |
+| [docs/guides.md](guides.md) | 用户操作、参数含义、异常处理，以及常见开发任务的实现入口。 |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | 贡献者的设计取舍、验证方法、Git 提交与发布流程。 |
 | [AGENTS.md](../AGENTS.md) | 智能体的修改边界、需保留的行为和交付检查。 |
 | [docs/architecture.md](architecture.md) | 本文，按文件定位实现、脚本和资源，并说明一次翻译怎样经过相关模块。 |

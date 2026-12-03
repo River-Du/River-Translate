@@ -4,13 +4,13 @@ River Translate 是一款轻量桌面翻译工具。你可以边输入边翻译�
 
 ## 下载与首次翻译
 
-1. 打开 GitHub 发布页，在 **Assets** 中下载文件名以 `windows-x64.zip` 结尾的 Windows 目录版。[下载正式版](https://github.com/River-Du/River-Translate/releases/latest)
-2. 完整解压到「文档」等可写文件夹，双击其中的 `River Translate.exe`。
+1. 在正式版的 **Assets** 中下载 Windows x64 程序包，文件名以 `windows-x64.zip` 结尾。`Source code` 是供开发者使用的源码。[下载正式版](https://github.com/River-Du/River-Translate/releases/latest)
+2. 把 ZIP 完整解压到「文档」等可写文件夹，双击 `River Translate.exe`。以后要移动程序，直接移动整个文件夹即可保留运行文件、设置和历史。
 3. 默认的谷歌免费接口无需密钥。在「原文」框输入 `Good morning.`，按 `Enter` 或点击「翻译」，即可在下方看到中文译文。部分网络访问谷歌需要代理。
 
 ![主窗口，上方输入原文，下方查看译文](docs/images/homepage.png)
 
-**阅读外部文档时**，勾选「复制即译」，在其他窗口选中文字并按 `Ctrl+C`。**写作时**，勾选「自动翻译」，停笔后即可看译文；需要另起一段时按 `Shift+Enter`。在线引擎会收到原文，复制密码或密钥前请先关闭「复制即译」。
+**阅读文档**时，勾选「复制即译」，在其他窗口选中文字并按 `Ctrl+C`，即可查看译文。**写作**时，勾选「自动翻译」，停止输入后即可看译文。要在原文中换行，按 `Shift+Enter`。在线引擎会收到原文，复制密码或密钥前请先关闭「复制即译」。
 
 ## 从源码运行
 
@@ -24,8 +24,8 @@ python -m src.main
 
 ## 文档
 
-- **使用与配置**：选择翻译方向、配置 API、设置 AI 翻译要求、找回历史、备份或排查问题。[使用与开发指南](docs/GUIDES.md)
-- **了解实现**：追踪一次翻译，定位窗口、翻译客户端、后台任务和更新程序。[工程结构与文件职责](docs/architecture.md)
-- **参与维护**：提出改进、验证界面改动、提交代码或准备正式发布。[贡献指南](CONTRIBUTING.md)
+- 选择语言、配置 API、设置 AI 翻译要求、迁移数据或排查问题，见[使用与开发指南](docs/guides.md)。
+- 查找窗口、翻译客户端、数据存储和更新程序的实现，见[工程结构与文件职责](docs/architecture.md)。
+- 报告问题、验证改动或准备正式发布，见[贡献指南](CONTRIBUTING.md)。
 
 项目采用 [MIT 许可证](LICENSE)。
