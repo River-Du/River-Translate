@@ -113,7 +113,7 @@ class _UpdateFooter(ttk.Frame):
             self.status.set("检查失败，请重试", ERROR_COLOR)
             return
         if release is None:
-            self.status.set("暂无更新")
+            self.status.set("已是最新")
             return
         tag = release["tag_name"]
         install = updates.onedir_install()
