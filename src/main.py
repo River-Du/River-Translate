@@ -156,7 +156,8 @@ class TranslatorApp:
         ttk.Label(header, text="原文", font=FONT_BOLD).grid(row=2, column=0, sticky=tk.W)
         self.src_combo = self._add_choice("source_lang", LANGUAGES, row=2, column=1)
 
-        self.swap_btn = ttk.Button(header, text="⇄", width=-2, command=self._do_swap)
+        self.swap_btn = ttk.Button(header, text="⇄", width=-2, command=self._swap_languages)
+        self.swap_btn.bind("<<ContextMenu>>", self._swap_with_result)
         self.swap_btn.grid(row=2, column=2, sticky=tk.NS, padx="2p")
 
         self.tgt_combo = self._add_choice("target_lang", TARGET_LANGUAGE_DISPLAY, row=2, column=3)
@@ -225,17 +226,17 @@ class TranslatorApp:
         def selected(_):
             combo.selection_clear()
             if combo.code != self.config[field]:
-                self._on_selection_change()
+                self._save_selection()
+                self._on_input_change()
 
         combo.bind("<<ComboboxSelected>>", selected)
         # 列表展开时保留原生焦点，收起后可直接在原文框继续输入。
         combo.bind("<FocusIn>", lambda _: combo.instate(["focus", "!pressed"], self.input_text.focus_set))
         return combo
 
-    def _on_selection_change(self):
+    def _save_selection(self):
         self._translated_source = None
         self._save_config()
-        self._on_input_change()
 
     def _on_text_modified(self, event):
         if self.input_text.edit_modified():
@@ -440,17 +441,22 @@ class TranslatorApp:
 
     # ========== 其他操作 ==========
 
-    def _do_swap(self):
-        src = self.src_combo.code
-        tgt = self.tgt_combo.code
-        self.src_combo.select(tgt)
-        self.tgt_combo.select(src)
-
-        if self._result_text and self._translated_source == self.editor.source_text:
-            replace_text(self.input_text, self._result_text)
-        self._show_output("")
-        self._on_selection_change()
+    def _swap_languages(self):
+        src, tgt = self.src_combo.code, self.tgt_combo.code
+        if src != tgt:
+            self.src_combo.select(tgt)
+            self.tgt_combo.select(src)
+            self._save_selection()
         self.input_text.focus_set()
+
+    def _swap_with_result(self, _event):
+        if self.swap_btn.instate(["!disabled"]):
+            if self._translated_source is not None and self._translated_source == self.editor.source_text:
+                replace_text(self.input_text, self._result_text)
+            self._show_output("")
+            self._swap_languages()
+            self._on_input_change()
+        return "break"
 
     def _copy_text(self, text):
         copied = self._clipboard.copy(text)
